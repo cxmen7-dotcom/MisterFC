@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -196,7 +198,12 @@ fun FitnessBar(fitness: Int, modifier: Modifier = Modifier) {
 
 /** Escudo simple generado: círculo de color según el club con sus iniciales. */
 @Composable
-fun ClubBadge(name: String, id: Int, size: Dp = 56.dp) {
+fun ClubBadge(name: String, id: Int, size: Dp = 56.dp, crest: ImageBitmap? = null) {
+    if (crest != null) {
+        Image(bitmap = crest, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(CircleShape))
+        return
+    }
     val col = Color.hsv(((id * 47) % 360).toFloat(), 0.55f, 0.72f)
     val ini = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
     Box(Modifier.size(size).clip(CircleShape).background(col), contentAlignment = Alignment.Center) {

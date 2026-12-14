@@ -61,7 +61,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ClubBadge(c.name, c.id, 68.dp)
+                    ClubBadge(c.name, c.id, 68.dp, vm.crest)
                     Spacer(Modifier.width(16.dp))
                     Column {
                         Text(c.name, fontSize = 24.sp, fontWeight = FontWeight.Black)
@@ -96,9 +96,9 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                     val myPts = table.firstOrNull { it.clubId == c.id }?.points ?: 0
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
-                        TeamCol(c, rank, myPts)
+                        TeamCol(c, rank, myPts, vm.crest)
                         Text("VS", fontSize = 22.sp, fontWeight = FontWeight.Black, color = C.Dim)
-                        TeamCol(o, oRank, oPts)
+                        TeamCol(o, oRank, oPts, null)
                     }
                 } else if (next != null && !next.playing) {
                     Text("Tu equipo ya fue eliminado de la copa. Esta ronda se simula sin ti.")
@@ -163,9 +163,9 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
 }
 
 @Composable
-private fun TeamCol(club: Club, rank: Int, pts: Int) {
+private fun TeamCol(club: Club, rank: Int, pts: Int, crest: androidx.compose.ui.graphics.ImageBitmap?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(112.dp)) {
-        ClubBadge(club.name, club.id, 64.dp)
+        ClubBadge(club.name, club.id, 64.dp, crest)
         Spacer(Modifier.height(6.dp))
         Text(club.name, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text("${rank}º · $pts pts", color = C.Dim, fontSize = 13.sp)
@@ -718,6 +718,9 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
             KeyValue("Premios esta temporada", g.money(c.seasonPrize))
             KeyValue("Bonos de patrocinador", g.money(c.seasonBonus))
         }
+
+        SectionTitle("Escudo del club")
+        CrestPanel(vm, c)
 
         SectionTitle("Entradas")
         Panel {

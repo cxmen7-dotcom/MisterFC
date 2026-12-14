@@ -12,7 +12,7 @@ android {
         applicationId = "com.example.misterfc"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
+        versionCode = 4
         versionName = "1.0"
     }
 
@@ -49,4 +49,7 @@ dependencies {
 
     // Anuncios (AdMob). Es lo único del proyecto que necesita internet.
     implementation("com.google.android.gms:play-services-ads:23.6.0")
+
+    // Reconocimiento de texto en el teléfono (sin internet) para revisar el escudo personalizado.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }

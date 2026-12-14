@@ -5,7 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
+import android.graphics.Bitmap
 import com.example.misterfc.engine.Game
 import com.example.misterfc.engine.MatchReport
 import com.example.misterfc.engine.OfferResult
@@ -33,6 +36,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var summary by mutableStateOf<SeasonSummary?>(null)
         private set
     var toast by mutableStateOf<String?>(null)
+    var crest by mutableStateOf<ImageBitmap?>(null)
+        private set
 
     private var pendingAd = false
 
@@ -41,6 +46,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         game = loadFromDisk() ?: Game.create(System.nanoTime())
+        crest = CrestManager.load(getApplication())?.asImageBitmap()
     }
 
     private fun loadFromDisk(): Game? = try {
@@ -96,8 +102,19 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         act { it.startCareer(name, clubId) }
     }
 
+    fun setCrest(bmp: Bitmap) {
+        CrestManager.save(getApplication(), bmp)
+        crest = bmp.asImageBitmap()
+    }
+
+    fun clearCrest() {
+        CrestManager.delete(getApplication())
+        crest = null
+    }
+
     fun newCareer() {
         saveFile.delete()
+        clearCrest()
         game = Game.create(System.nanoTime())
         report = null
         summary = null
