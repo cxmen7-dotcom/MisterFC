@@ -2,104 +2,215 @@
 
 package com.example.misterfc
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.misterfc.engine.EventType
 import com.example.misterfc.engine.Game
 import com.example.misterfc.engine.MatchReport
+import com.example.misterfc.engine.Pos
 import com.example.misterfc.engine.SeasonSummary
 
-private val Green = Color(0xFF1B7F4B)
+// ---------------------------------------------------------------- colores y tema (diseño propio, oscuro)
+
+object C {
+    val Bg = Color(0xFF0B0D12)
+    val Card = Color(0xFF16181F)
+    val CardHi = Color(0xFF1F222B)
+    val Line = Color(0xFF2A2E39)
+    val Accent = Color(0xFF3DDC97)
+    val Gold = Color(0xFFF5B83D)
+    val Dim = Color(0xFF8B91A0)
+    val Red = Color(0xFFE5484D)
+    val Text = Color(0xFFF2F4F8)
+}
+
+fun ratingColor(o: Int): Color = when {
+    o >= 70 -> Color(0xFF8A5A2B)
+    o >= 58 -> Color(0xFF6A47C9)
+    o >= 46 -> Color(0xFF2F6FDB)
+    else -> Color(0xFF50566A)
+}
+
+fun posColor(p: Pos): Color = when (p) {
+    Pos.GK -> Color(0xFFF59E0B)
+    Pos.DEF -> Color(0xFF3B82F6)
+    Pos.MID -> Color(0xFF22C55E)
+    Pos.FWD -> Color(0xFFEF4444)
+}
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = lightColorScheme(
-            primary = Green,
-            secondary = Color(0xFF8A6D00),
-            background = Color(0xFFF6F8F5),
-            surface = Color(0xFFFFFFFF)
+        colorScheme = darkColorScheme(
+            primary = C.Accent,
+            onPrimary = Color(0xFF05120C),
+            secondary = C.Gold,
+            background = C.Bg,
+            onBackground = C.Text,
+            surface = C.Card,
+            onSurface = C.Text,
+            surfaceVariant = C.CardHi,
+            onSurfaceVariant = C.Dim,
+            outline = C.Line,
+            error = C.Red
         ),
         content = content
     )
 }
 
-// ---------------------------------------------------------------- piezas reutilizables
+// ---------------------------------------------------------------- componentes reutilizables
 
 @Composable
-fun SectionTitle(text: String) {
-    Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+fun Panel(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    color: Color = C.Card,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(22.dp)
+    val m = modifier.fillMaxWidth().padding(vertical = 5.dp)
+    if (onClick != null) {
+        Surface(onClick = onClick, modifier = m, shape = shape, color = color) {
+            Column(Modifier.padding(14.dp), content = content)
+        }
+    } else {
+        Surface(modifier = m, shape = shape, color = color) {
+            Column(Modifier.padding(14.dp), content = content)
+        }
+    }
 }
 
 @Composable
-fun InfoCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Card(
-        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) { Column(Modifier.padding(12.dp)) { content() } }
+fun SectionTitle(text: String) {
+    Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = C.Text,
+        modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+}
+
+@Composable
+fun ScreenTitle(text: String) {
+    Text(text, fontSize = 30.sp, fontWeight = FontWeight.Black, color = C.Text,
+        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+}
+
+@Composable
+fun KeyValue(k: String, v: String, bold: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(k, color = C.Dim)
+        Text(v, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+    }
 }
 
 @Composable
 fun <T> ChipRow(items: List<T>, selected: T?, label: (T) -> String, onPick: (T) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (it in items) FilterChip(selected = it == selected, onClick = { onPick(it) }, label = { Text(label(it)) })
+        for (it in items) FilterChip(
+            selected = it == selected, onClick = { onPick(it) }, label = { Text(label(it)) },
+            colors = FilterChipDefaults.filterChipColors(
+                selectedContainerColor = C.Accent, selectedLabelColor = Color(0xFF05120C)
+            )
+        )
     }
 }
 
 @Composable
-fun KeyValue(k: String, v: String, bold: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(k, color = Color.Gray)
-        Text(v, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+fun SegTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Surface(shape = RoundedCornerShape(18.dp), color = C.Card, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(Modifier.padding(5.dp)) {
+            labels.forEachIndexed { i, l ->
+                Surface(
+                    onClick = { onSelect(i) }, shape = RoundedCornerShape(14.dp),
+                    color = if (i == selected) C.CardHi else Color.Transparent, modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        l, textAlign = TextAlign.Center, fontSize = 14.sp,
+                        fontWeight = if (i == selected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (i == selected) C.Text else C.Dim,
+                        modifier = Modifier.padding(vertical = 11.dp).fillMaxWidth()
+                    )
+                }
+            }
+        }
     }
 }
 
+@Composable
+fun Pill(text: String, color: Color = C.Text) {
+    Surface(shape = RoundedCornerShape(50), color = Color(0x33000000)) {
+        Text(text, color = color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+    }
+}
+
+@Composable
+fun Tag(text: String, bg: Color, fg: Color) {
+    Surface(shape = RoundedCornerShape(8.dp), color = bg) {
+        Text(text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+    }
+}
+
+@Composable
+fun PosChip(p: Pos) {
+    Surface(shape = RoundedCornerShape(10.dp), color = posColor(p).copy(alpha = 0.22f)) {
+        Text(p.label, color = posColor(p), fontWeight = FontWeight.Bold, fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+    }
+}
+
+@Composable
+fun RatingBadge(ovr: Int, size: Dp = 46.dp) {
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(ratingColor(ovr)),
+        contentAlignment = Alignment.Center
+    ) { Text("$ovr", color = Color.White, fontWeight = FontWeight.Black, fontSize = (size.value * 0.42f).sp) }
+}
+
+@Composable
+fun FitnessBar(fitness: Int, modifier: Modifier = Modifier) {
+    val f = fitness.coerceIn(0, 100) / 100f
+    val col = when { fitness >= 70 -> C.Accent; fitness >= 40 -> C.Gold; else -> C.Red }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("⚡", fontSize = 12.sp, color = col)
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(C.Line)) {
+            Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(col))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text("$fitness%", fontSize = 12.sp, color = col)
+    }
+}
+
+/** Escudo simple generado: círculo de color según el club con sus iniciales. */
+@Composable
+fun ClubBadge(name: String, id: Int, size: Dp = 56.dp) {
+    val col = Color.hsv(((id * 47) % 360).toFloat(), 0.55f, 0.72f)
+    val ini = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+    Box(Modifier.size(size).clip(CircleShape).background(col), contentAlignment = Alignment.Center) {
+        Text(ini, fontWeight = FontWeight.Black, fontSize = (size.value * 0.36f).sp, color = Color.White)
+    }
+}
+
+@Composable
+fun HSpace(w: Int = 8) = Spacer(Modifier.width(w.dp))
+
 // ---------------------------------------------------------------- raíz
 
-private enum class Tab(val label: String, val icon: String) {
-    HOME("Inicio", "🏠"), SQUAD("Plantilla", "👕"), MARKET("Mercado", "🔁"), CLUB("Club", "🏟"), LEAGUE("Liga", "🏆")
+private enum class MainTab(val label: String, val icon: String) {
+    HOME("Inicio", "🏠"), SQUAD("Equipo", "👕"), MARKET("Mercado", "🔁"), WORLD("Mundo", "🌍"), MORE("Más", "⚙️")
 }
 
 @Composable
@@ -113,31 +224,42 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
         vm.toast?.let { snack.showSnackbar(it); vm.toast = null }
     }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize(), color = C.Bg) {
         if (g == null) return@Surface
         when {
             !g.careerStarted -> StartScreen(vm, g)
             g.fired -> FiredScreen(vm, g)
             else -> Scaffold(
+                containerColor = C.Bg,
                 snackbarHost = { SnackbarHost(snack) },
                 bottomBar = {
-                    NavigationBar {
-                        Tab.values().forEachIndexed { i, tb ->
+                    NavigationBar(containerColor = C.Card) {
+                        MainTab.values().forEachIndexed { i, tb ->
                             NavigationBarItem(
                                 selected = tab == i, onClick = { tab = i },
-                                icon = { Text(tb.icon, fontSize = 20.sp) }, label = { Text(tb.label, fontSize = 11.sp) }
+                                colors = NavigationBarItemDefaults.colors(
+                                    indicatorColor = C.CardHi, selectedTextColor = C.Text, unselectedTextColor = C.Dim
+                                ),
+                                icon = {
+                                    if (i == 2 && g.offers.isNotEmpty()) {
+                                        BadgedBox(badge = { Badge { Text("${g.offers.size}") } }) {
+                                            Text(tb.icon, fontSize = 22.sp)
+                                        }
+                                    } else Text(tb.icon, fontSize = 22.sp)
+                                },
+                                label = { Text(tb.label, fontSize = 11.sp) }
                             )
                         }
                     }
                 }
             ) { pad ->
-                Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 12.dp)) {
-                    when (Tab.values()[tab]) {
-                        Tab.HOME -> HomeScreen(vm, g)
-                        Tab.SQUAD -> SquadScreen(vm, g)
-                        Tab.MARKET -> MarketScreen(vm, g)
-                        Tab.CLUB -> ClubScreen(vm, g)
-                        Tab.LEAGUE -> LeagueScreen(vm, g)
+                Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 14.dp)) {
+                    when (MainTab.values()[tab]) {
+                        MainTab.HOME -> HomeScreen(vm, g) { tab = it }
+                        MainTab.SQUAD -> SquadScreen(vm, g)
+                        MainTab.MARKET -> MarketScreen(vm, g)
+                        MainTab.WORLD -> WorldScreen(vm, g)
+                        MainTab.MORE -> MoreScreen(vm, g)
                     }
                 }
             }
@@ -155,45 +277,40 @@ fun StartScreen(vm: GameViewModel, g: Game) {
     var name by rememberSaveable { mutableStateOf("") }
     var club by rememberSaveable { mutableStateOf(-1) }
     val options = g.clubsInTier(4)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Mister FC", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text("Gestiona un club desde la última división hasta la gloria. Sin internet.", color = Color.Gray)
+    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Mister FC", fontSize = 36.sp, fontWeight = FontWeight.Black, color = C.Accent)
+        Text("Gestiona un club desde la última división hasta la gloria. Sin internet.", color = C.Dim)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(name, { name = it }, label = { Text("Tu nombre de entrenador") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth())
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
         SectionTitle("Elige tu club (División 4)")
         for (c in options) {
             val sel = club == c.id
-            Card(
-                onClick = { club = c.id },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface
-                )
-            ) {
-                Row(Modifier.padding(12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column {
+            Panel(onClick = { club = c.id }, color = if (sel) Color(0xFF173B2D) else C.Card) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ClubBadge(c.name, c.id, 48.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(c.name, fontWeight = FontWeight.Bold)
-                        Text("Nivel ${"%.1f".format(g.teamStrength(c))} · Estadio ${c.capacity}", color = Color.Gray, fontSize = 13.sp)
+                        Text("Nivel ${"%.1f".format(g.teamStrength(c))} · Estadio ${c.capacity}", color = C.Dim, fontSize = 13.sp)
                     }
-                    Text(g.money(c.money), fontWeight = FontWeight.Bold)
+                    Text(g.money(c.money), fontWeight = FontWeight.Bold, color = C.Gold)
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
-        Button(onClick = { vm.startCareer(name, club) }, enabled = club >= 0, modifier = Modifier.fillMaxWidth()) {
-            Text("Empezar carrera")
-        }
+        Button(onClick = { vm.startCareer(name, club) }, enabled = club >= 0,
+            modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Empezar carrera", fontWeight = FontWeight.Bold) }
     }
 }
 
 @Composable
 fun FiredScreen(vm: GameViewModel, g: Game) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Has sido despedido", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text("Has sido despedido", fontSize = 28.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.height(8.dp))
-        Text("La directiva perdió la confianza en ti tras ${g.history.size} temporada(s).")
+        Text("La directiva perdió la confianza en ti tras ${g.history.size} temporada(s).", color = C.Dim)
         Spacer(Modifier.height(20.dp))
         Button(onClick = { vm.newCareer() }) { Text("Empezar una nueva carrera") }
     }
@@ -209,7 +326,7 @@ fun MatchDialog(r: MatchReport, onContinue: () -> Unit) {
         confirmButton = { Button(onClick = onContinue) { Text("Continuar") } },
         title = {
             Column {
-                Text(r.round, fontSize = 13.sp, color = Color.Gray)
+                Text(r.round, fontSize = 13.sp, color = C.Dim)
                 Text("${r.homeName} ${res.homeGoals} - ${res.awayGoals} ${r.awayName}", fontWeight = FontWeight.Bold)
                 if (res.penHome >= 0) Text("Penales: ${res.penHome}-${res.penAway}", fontSize = 14.sp)
             }
@@ -221,12 +338,12 @@ fun MatchDialog(r: MatchReport, onContinue: () -> Unit) {
                     r.userLost -> "Derrota"
                     else -> "Empate"
                 }
-                Text(headline, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text(headline, fontWeight = FontWeight.Bold, color = if (r.userLost) C.Red else C.Accent, fontSize = 18.sp)
                 Spacer(Modifier.height(6.dp))
                 KeyValue("Tiros", "${res.homeShots} - ${res.awayShots}")
                 KeyValue("Posesión", "${res.homePossession}% - ${100 - res.homePossession}%")
                 KeyValue("Asistencia", "${r.attendance} (taquilla €${r.gate})")
-                if (res.extraTime) Text("Hubo prórroga", color = Color.Gray, fontSize = 13.sp)
+                if (res.extraTime) Text("Hubo prórroga", color = C.Dim, fontSize = 13.sp)
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 for (e in res.events) {
                     val icon = when (e.type) {
@@ -235,7 +352,7 @@ fun MatchDialog(r: MatchReport, onContinue: () -> Unit) {
                     }
                     Text("${e.minute}' $icon ${e.text}", fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp))
                 }
-                if (res.events.isEmpty()) Text("Partido sin incidencias.", color = Color.Gray)
+                if (res.events.isEmpty()) Text("Partido sin incidencias.", color = C.Dim)
             }
         }
     )
@@ -255,8 +372,8 @@ fun SeasonDialog(s: SeasonSummary, g: Game, onClose: () -> Unit) {
                 KeyValue("Objetivo", if (s.objectiveMet) "Cumplido ✔" else "No cumplido ✘")
                 KeyValue("Confianza directiva", (if (s.confidenceDelta >= 0) "+" else "") + s.confidenceDelta)
                 KeyValue("Premio de liga", g.money(s.prize))
-                if (s.promoted) Text("🎉 ¡Ascenso a la División ${s.newTier}!", fontWeight = FontWeight.Bold)
-                if (s.relegated) Text("Descenso a la División ${s.newTier}", fontWeight = FontWeight.Bold, color = Color.Red)
+                if (s.promoted) Text("🎉 ¡Ascenso a la División ${s.newTier}!", fontWeight = FontWeight.Bold, color = C.Accent)
+                if (s.relegated) Text("Descenso a la División ${s.newTier}", fontWeight = FontWeight.Bold, color = C.Red)
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 for (n in s.notes) Text("• $n", fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp))
             }
@@ -273,6 +390,3 @@ fun ConfirmDialog(title: String, text: String, ok: String, onOk: () -> Unit, onC
         title = { Text(title) }, text = { Text(text) }
     )
 }
-
-@Composable
-fun HSpace(w: Int = 8) = Spacer(Modifier.width(w.dp))
