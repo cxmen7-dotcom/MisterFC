@@ -158,6 +158,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Número del día local (para el entrenamiento diario). */
+    fun today(): Long {
+        val now = System.currentTimeMillis()
+        return Math.floorDiv(now + java.util.TimeZone.getDefault().getOffset(now).toLong(), 86_400_000L)
+    }
+
+    fun trainToday(): com.example.misterfc.engine.SessionResult? {
+        val r = act { it.trainSession(today()) }
+        if (r != null) toast = r.message
+        return r
+    }
+
+    fun createYouth(pos: com.example.misterfc.engine.Pos, name: String): com.example.misterfc.engine.YouthResult? {
+        val r = act { it.createYouth(pos, name) }
+        if (r != null) toast = r.message
+        return r
+    }
+
     fun closeReport() { report = null }
     fun closeCatchUp() { catchUp = null }
 
@@ -182,6 +200,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun checkSchedule() {
         val g = game ?: return
         refreshEvents()
+        tickAuctions(g)
         if (report != null || summary != null || catchUp != null) return
         val r = g.runDue() ?: return
         if (r.slotsPlayed == 1 && r.reports.size == 1) report = r.reports[0]
@@ -191,6 +210,14 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         tick++
         save()
     }
+    private fun tickAuctions(g: Game) {
+        if (!g.careerStarted || g.fired) return
+        val sig = { g.auctions.size * 31 + g.auctions.sumOf { it.bid.toLong() + it.bidderId * 7L + it.id }.toInt() }
+        val before = sig()
+        g.auctionTick()
+        if (sig() != before) { tick++; save() }
+    }
+
     fun closeSummary() { summary = null }
 
     /** true una sola vez cuando toca intentar mostrar el anuncio. */

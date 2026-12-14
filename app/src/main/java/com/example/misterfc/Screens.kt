@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +31,7 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.example.misterfc.engine.Auction
 import com.example.misterfc.engine.Club
 import com.example.misterfc.engine.Cup
 import com.example.misterfc.engine.Economy
@@ -293,93 +295,55 @@ private fun PreviewRow(label: String, a: String, b: String) {
 @Composable
 fun SquadScreen(vm: GameViewModel, g: Game) {
     val c = g.userClub
-    var showTactics by remember { mutableStateOf(false) }
+    var sub by rememberSaveable { mutableStateOf(0) }   // 0 plantilla, 1 táctica, 2 entrenamiento, 3 juvenil
+    var sort by rememberSaveable { mutableStateOf(0) }
     var openPlayer by remember { mutableIntStateOf(-1) }
-    var pickSlot by remember { mutableIntStateOf(-1) }
-    val xi = g.resolveLineup(c)
-    val xiIds = xi.map { it.id }.toSet()
-    val slots = c.formation.slots()
+    when (sub) {
+        1 -> { TacticsScreen(vm, g) { sub = 0 }; return }
+        2 -> { TrainingScreen(vm, g) { sub = 0 }; return }
+        3 -> { YouthScreen(vm, g) { sub = 0 }; return }
+    }
+    val xiIds = g.resolveLineup(c).map { it.id }.toSet()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 ScreenTitle("Equipo")
-                Button(
-                    onClick = { showTactics = !showTactics },
-                    colors = ButtonDefaults.buttonColors(containerColor = if (showTactics) C.Accent else C.CardHi,
-                        contentColor = if (showTactics) Color(0xFF05120C) else C.Text)
-                ) { Text("Táctica ${c.formation.label}") }
+                Text("${c.formation.label} · ${c.style.label}", color = C.Dim, fontSize = 13.sp)
             }
         }
-        if (showTactics) item {
-            Panel {
-                Text("Formación", color = C.Dim, fontSize = 13.sp)
-                ChipRow(Formation.values().toList(), c.formation, { it.label }) { f -> vm.act { it.setFormation(f) } }
-                Spacer(Modifier.height(8.dp))
-                Text("Estilo de juego", color = C.Dim, fontSize = 13.sp)
-                ChipRow(Style.values().toList(), c.style, { it.label }) { s -> vm.act { it.setStyle(s) } }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Cambios automáticos por cansancio")
-                    Switch(checked = c.autoSubs, onCheckedChange = { b -> vm.act { it.setAutoSubs(b) } })
-                }
-                SectionTitle("Once inicial (toca un puesto para cambiarlo)")
-                for (i in xi.indices) {
-                    val p = xi[i]
-                    Row(Modifier.fillMaxWidth().clickable { pickSlot = i }.padding(vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        PosChip(slots[i])
+        item { SquadHeader(g) }
+        item {
+            ShortcutRow(listOf<Pair<String, () -> Unit>>(
+                "📋 Táctica" to { sub = 1 },
+                "🏋️ Entrenar" to { sub = 2 },
+                "🎓 Crear juvenil" to { sub = 3 }
+            ))
+        }
+        item { SegTabs(listOf("Posición", "Media", "Valor", "Edad"), sort) { sort = it } }
+        if (sort == 0) {
+            for (pos in Pos.values()) {
+                val list = c.players.filter { it.pos == pos }.sortedByDescending { it.ovr }
+                item(key = "h${pos.name}") {
+                    Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(posColor(pos)))
                         Spacer(Modifier.width(10.dp))
-                        Text(p.name, Modifier.weight(1f), fontWeight = if (p.pos == slots[i]) FontWeight.Normal else FontWeight.Bold)
-                        Text(if (p.available) "" else "🩹 ", fontSize = 13.sp)
-                        RatingBadge(p.ovr, 34.dp)
+                        Text(posTitles[pos] ?: "", Modifier.weight(1f), color = C.Dim, fontWeight = FontWeight.SemiBold)
+                        Tag("${list.size}", C.CardHi, C.Text)
                     }
-                    HorizontalDivider(color = C.Line)
                 }
-                TextButton(onClick = { vm.act { it.resetLineup() } }) { Text("Alineación automática") }
+                items(list, key = { it.id }) { p -> PlayerCard(g, p, p.id in xiIds) { openPlayer = p.id } }
             }
-        }
-        for (pos in Pos.values()) {
-            val list = c.players.filter { it.pos == pos }.sortedByDescending { it.ovr }
-            item(key = "h${pos.name}") {
-                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(posColor(pos)))
-                    Spacer(Modifier.width(10.dp))
-                    Text(posTitles[pos] ?: "", Modifier.weight(1f), color = C.Dim, fontWeight = FontWeight.SemiBold)
-                    Tag("${list.size}", C.CardHi, C.Text)
-                }
+        } else {
+            val list = when (sort) {
+                1 -> c.players.sortedByDescending { it.ovr }
+                2 -> c.players.sortedByDescending { Economy.value(it) }
+                else -> c.players.sortedBy { it.age }
             }
             items(list, key = { it.id }) { p -> PlayerCard(g, p, p.id in xiIds) { openPlayer = p.id } }
         }
     }
-
-    if (pickSlot >= 0) {
-        val slot = slots[pickSlot]
-        val cands = c.players.sortedWith(compareBy({ !it.available }, { -Sim.eff(it, slot, it.fitness.toDouble()) }))
-        AlertDialog(
-            onDismissRequest = { pickSlot = -1 },
-            confirmButton = { TextButton(onClick = { pickSlot = -1 }) { Text("Cerrar") } },
-            title = { Text("Puesto: ${slot.label}") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    for (p in cands) Row(
-                        Modifier.fillMaxWidth().clickable {
-                            val id = p.id; val s = pickSlot
-                            vm.act { it.setLineupSlot(s, id) }; pickSlot = -1
-                        }.padding(vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PosChip(p.pos)
-                        Spacer(Modifier.width(10.dp))
-                        Text(p.name, Modifier.weight(1f))
-                        Text(if (p.available) "" else "🩹 ", fontSize = 13.sp)
-                        RatingBadge(p.ovr, 32.dp)
-                    }
-                }
-            }
-        )
-    }
-    if (openPlayer >= 0) PlayerDialog(vm, g, openPlayer) { openPlayer = -1 }
+    if (openPlayer >= 0) PlayerSheet(vm, g, openPlayer) { openPlayer = -1 }
 }
 
 @Composable
@@ -408,6 +372,15 @@ private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         FitnessBar(p.fitness)
+        if (p.ovr < p.pot) {
+            Spacer(Modifier.height(5.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("XP", fontSize = 11.sp, color = C.Dim, modifier = Modifier.width(22.dp))
+                SmallBar(p.xp / 100f, C.Accent, Modifier.weight(1f), 4)
+                Spacer(Modifier.width(8.dp))
+                Text("${p.xp}/100", fontSize = 11.sp, color = C.Dim)
+            }
+        }
         if (p.injured > 0 || p.suspended > 0 || p.contract <= 1) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -417,56 +390,6 @@ private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
             }
         }
     }
-}
-
-@Composable
-fun PlayerDialog(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
-    val p = g.userClub.players.firstOrNull { it.id == id }
-    if (p == null) { onClose(); return }
-    var confirm by remember { mutableStateOf("") }
-    val value = Economy.value(p)
-    AlertDialog(
-        onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("Cerrar") } },
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RatingBadge(p.ovr, 44.dp)
-                Spacer(Modifier.width(12.dp))
-                Text(p.name)
-            }
-        },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                KeyValue("Posición / edad", "${p.pos.label} · ${p.age}")
-                KeyValue("Nivel / potencial", "${p.ovr} / ${p.pot}")
-                KeyValue("Valor", g.money(value))
-                KeyValue("Sueldo", "${g.money(p.wage)}/sem")
-                KeyValue("Contrato", "${p.contract} temporada(s)")
-                KeyValue("Goles / asist. / partidos", "${p.goals} / ${p.assists} / ${p.apps}")
-                if (p.listedPrice > 0) KeyValue("En venta por", g.money(p.listedPrice), true)
-                Spacer(Modifier.height(8.dp))
-                if (p.contract <= 2) OutlinedButton(onClick = {
-                    vm.doAction { it.renew(id, 3) }; onClose()
-                }, modifier = Modifier.fillMaxWidth()) { Text("Renovar 3 temp. (${g.money(g.renewalWage(p))}/sem)") }
-                OutlinedButton(onClick = {
-                    vm.act { if (p.listedPrice > 0) it.listPlayer(id, 0) else it.listPlayer(id, (value * 1.1).toInt()) }
-                    onClose()
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (p.listedPrice > 0) "Quitar de la lista de transferibles" else "Poner en venta (${g.money((value * 1.1).toInt())})")
-                }
-                OutlinedButton(onClick = { confirm = "sell" }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Vender ya por ${g.money(g.sellNowValue(p))}")
-                }
-                OutlinedButton(onClick = { confirm = "release" }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Liberar (indemnización ${g.money(g.releaseCost(p))})")
-                }
-            }
-        }
-    )
-    if (confirm == "sell") ConfirmDialog("Vender a ${p.name}", "Se vende al mercado por ${g.money(g.sellNowValue(p))}.", "Vender",
-        { vm.doAction { it.sellNow(id) } }, { confirm = ""; onClose() })
-    if (confirm == "release") ConfirmDialog("Liberar a ${p.name}", "Pagas ${g.money(g.releaseCost(p))} y queda libre.", "Liberar",
-        { vm.doAction { it.release(id) } }, { confirm = ""; onClose() })
 }
 
 // ================================================================ MERCADO
@@ -481,7 +404,11 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
     var offerFor by remember { mutableIntStateOf(-1) }
     var openPlayer by remember { mutableIntStateOf(-1) }
     var sellId by remember { mutableIntStateOf(-1) }
+    var bidFor by remember { mutableIntStateOf(-1) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15000) } }
     val c = g.userClub
+    val mine = remember(vm.tick, now) { g.myAuctions() }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
@@ -489,16 +416,18 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
             Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 8.dp)) {
                 Text("Tu saldo", color = C.Dim, fontSize = 13.sp)
                 Text("💰 ${g.money(c.money)}", color = C.Gold, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                val bl = g.blockedMoney()
+                if (bl > 0) Text("${g.money(bl)} en pujas", color = C.Dim, fontSize = 11.sp)
             }
         }
-        SegTabs(listOf("Comprar", "Vender", "Ofertas (${g.offers.size})"), main) { main = it }
+        SegTabs(listOf("Comprar", "Vender", "Mis pujas${if (mine.isNotEmpty() || g.offers.isNotEmpty()) " (${mine.size + g.offers.size})" else ""}", "Cláusulas"), main) { main = it }
 
         when (main) {
             0 -> {
-                ChipRow(listOf(0, 1), src, { if (it == 0) "En venta" else "Agentes libres (${g.freeAgents.size})" }) { src = it }
+                ChipRow(listOf(0, 1, 2), src, { when (it) { 0 -> "Subastas (${g.auctions.size})"; 1 -> "Traspasos"; else -> "Libres (${g.freeAgents.size})" } }) { src = it }
                 Spacer(Modifier.height(6.dp))
                 ChipRow(listOf<Pos?>(null) + Pos.values().toList(), pos, { it?.label ?: "Todas" }) { pos = it }
-                if (src == 0 && query.isBlank()) {
+                if (src == 1 && query.isBlank()) {
                     Spacer(Modifier.height(6.dp))
                     ChipRow(listOf(30_000, 80_000, 150_000, 500_000, 2_000_000, 50_000_000), maxPrice, { "≤ " + g.money(it) }) { maxPrice = it }
                 }
@@ -509,6 +438,17 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                 )
                 val q = query.trim().lowercase()
                 if (src == 0) {
+                    val list = remember(vm.tick, pos, q, now) {
+                        g.auctions.filter { a ->
+                            val p = g.auctionPlayer(a)
+                            p != null && a.endsAt > now && (pos == null || p.pos == pos) && (q.isEmpty() || p.name.lowercase().contains(q))
+                        }.sortedWith(compareByDescending<Auction> { it.gem }.thenBy { it.endsAt })
+                    }
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                        items(list, key = { it.id }) { a -> AuctionCard(g, a, now) { bidFor = a.id } }
+                        if (list.isEmpty()) item { Text("No hay subastas con ese filtro.", color = C.Dim) }
+                    }
+                } else if (src == 1) {
                     val list = remember(vm.tick, pos, maxPrice, q) {
                         if (q.isEmpty()) g.marketSearch(pos, maxPrice, 0, 45)
                         else g.clubs.filter { !it.isUser }.flatMap { it.players }
@@ -575,7 +515,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                 }
             }
             1 -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
-                item { Text("Tu plantilla: ${c.players.size}/30 · toca un jugador para más opciones", color = C.Dim, fontSize = 13.sp) }
+                item { Text("Tu plantilla: ${c.players.size}/30 · toca un jugador para ver su ficha", color = C.Dim, fontSize = 13.sp) }
                 items(c.players.sortedByDescending { Economy.value(it) }, key = { it.id }) { p ->
                     Panel(onClick = { openPlayer = p.id }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -607,8 +547,12 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                     }
                 }
             }
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
-                items(g.offers.toList(), key = { it.id }) { o ->
+            2 -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                item { Text("Tus pujas activas · ${mine.size}", fontWeight = FontWeight.Bold) }
+                items(mine, key = { it.id }) { a -> AuctionCard(g, a, now) { bidFor = a.id } }
+                if (mine.isEmpty()) item { Text("No tienes pujas activas. Ve a Comprar → Subastas.", color = C.Dim, fontSize = 13.sp) }
+                item { Spacer(Modifier.height(8.dp)); Text("Ofertas directas · ${g.offers.size}", fontWeight = FontWeight.Bold) }
+                items(g.offers.toList(), key = { "o" + it.id }) { o ->
                     val pl = g.findPlayer(o.playerId)
                     Panel {
                         Text("${g.clubs[o.fromClubId].name} ofrece 💰 ${g.money(o.fee)}", fontWeight = FontWeight.Bold, color = C.Gold)
@@ -621,7 +565,60 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                     }
                 }
                 if (g.offers.isEmpty()) item {
-                    Text("Sin ofertas. Pon jugadores en venta desde la pestaña Vender para recibirlas.", color = C.Dim)
+                    Text("Sin ofertas. Pon jugadores en venta desde la pestaña Vender para recibirlas.", color = C.Dim, fontSize = 13.sp)
+                }
+            }
+            else -> {
+                val q = query.trim().lowercase()
+                val targets = remember(vm.tick, pos, q) {
+                    g.clubs.filter { !it.isUser }.flatMap { it.players }
+                        .filter { (pos == null || it.pos == pos) && (q.isEmpty() || it.name.lowercase().contains(q)) }
+                        .sortedByDescending { it.ovr }.take(40)
+                }
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    item {
+                        Text("Cláusula de tus jugadores", fontWeight = FontWeight.Bold)
+                        Text("Si un club la paga, el jugador se va sin negociar. Ajústala en su ficha.", color = C.Dim, fontSize = 12.sp)
+                    }
+                    items(c.players.sortedByDescending { it.ovr }.take(8), key = { "m" + it.id }) { p ->
+                        Panel(onClick = { openPlayer = p.id }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RatingBadge(p.ovr, 38.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(p.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(g.money(g.clauseOf(p)), color = C.Gold, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    item {
+                        Spacer(Modifier.height(10.dp))
+                        Text("Rescindir (pagar cláusula)", fontWeight = FontWeight.Bold)
+                        Text("Fichaje inmediato, sin negociar. Usa el filtro de posición de Comprar.", color = C.Dim, fontSize = 12.sp)
+                        ChipRow(listOf<Pos?>(null) + Pos.values().toList(), pos, { it?.label ?: "Todas" }) { pos = it }
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            query, { query = it }, placeholder = { Text("Buscar por nombre…") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)
+                        )
+                    }
+                    items(targets, key = { "t" + it.id }) { p ->
+                        Panel {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(p.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        PosChip(p.pos); Spacer(Modifier.width(8.dp)); Text("${p.age} años · ${g.clubs[p.clubId].name}", color = C.Dim, fontSize = 12.sp, maxLines = 1)
+                                    }
+                                }
+                                RatingBadge(p.ovr, 40.dp)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Cláusula 💰 ${g.money(g.clauseOf(p))}", color = C.Gold, fontWeight = FontWeight.Bold)
+                                Button(onClick = { vm.doAction { it.payClause(p.id) } }) { Text("Rescindir") }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -631,7 +628,11 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
         val p = g.findPlayer(offerFor)
         if (p == null) offerFor = -1 else OfferDialog(vm, g, p) { offerFor = -1 }
     }
-    if (openPlayer >= 0) PlayerDialog(vm, g, openPlayer) { openPlayer = -1 }
+    if (openPlayer >= 0) PlayerSheet(vm, g, openPlayer) { openPlayer = -1 }
+    if (bidFor >= 0) {
+        val a = g.auctions.firstOrNull { it.id == bidFor }
+        if (a == null) bidFor = -1 else BidDialog(vm, g, a) { bidFor = -1 }
+    }
     if (sellId >= 0) {
         val p = c.players.firstOrNull { it.id == sellId }
         if (p == null) sellId = -1 else ConfirmDialog(
@@ -771,17 +772,6 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
 
 // ================================================================ MÁS (club: finanzas, instalaciones, cantera...)
 
-/** Misma fórmula que usa el motor para generar juveniles: potencial mínimo/máximo y probabilidad de "joya" (80+). */
-private fun youthOdds(level: Int): Triple<Int, Int, Double> {
-    var lo = 99; var hi = 0; var n = 0; var gems = 0
-    for (a in -4..6) for (b in 0..14) {
-        val pot = minOf(95, 28 + 3 * level + a + 18 + 4 * level + b)
-        lo = minOf(lo, pot); hi = maxOf(hi, pot); n++
-        if (pot >= 80) gems++
-    }
-    return Triple(lo, hi, 100.0 * gems / n)
-}
-
 @Composable
 fun MoreScreen(vm: GameViewModel, g: Game) {
     val c = g.userClub
@@ -886,21 +876,21 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
         }
 
         SectionTitle("Cantera")
-        val odds = youthOdds(c.youthLevel)
+        val typ = g.youthTypical()
         Panel {
-            Text("Academia nivel ${c.youthLevel} · 3 juveniles nuevos cada temporada", fontWeight = FontWeight.Bold)
+            Text("Academia nivel ${c.youthLevel} · 2 juveniles nuevos cada temporada + los que crees tú", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${odds.first}–${odds.second}", fontSize = 26.sp, fontWeight = FontWeight.Black)
+                    Text("${typ.first}–${typ.last}", fontSize = 26.sp, fontWeight = FontWeight.Black)
                     Text("Potencial típico", color = C.Dim, fontSize = 12.sp)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${"%.0f".format(odds.third)}%", fontSize = 26.sp, fontWeight = FontWeight.Black, color = C.Gold)
+                    Text("${"%.0f".format(g.youthJewelProb() * 100)}%", fontSize = 26.sp, fontWeight = FontWeight.Black, color = C.Gold)
                     Text("Prob. de joya (80+)", color = C.Dim, fontSize = 12.sp)
                 }
             }
-            Text("Sube el nivel de la cantera para mejorar estas cifras.", fontSize = 12.sp, color = C.Dim,
+            Text("Para crear un juvenil ve a Equipo → Crear juvenil.", fontSize = 12.sp, color = C.Dim,
                 modifier = Modifier.padding(top = 8.dp))
         }
 
@@ -918,7 +908,7 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
             ChipRow(listOf<Pos?>(null) + Pos.values().toList(), c.focus, { it?.label ?: "Ninguno" }) { f ->
                 vm.act { it.setTraining(c.intensity, f) }
             }
-            Text("Más intensidad: mejoran más rápido y se recuperan peor; hay más riesgo de lesión.", fontSize = 12.sp, color = C.Dim,
+            Text("Entrena cada día desde Equipo → Entrenar: ahí se gana el XP. Intensa da más XP pero cansa y arriesga lesiones.", fontSize = 12.sp, color = C.Dim,
                 modifier = Modifier.padding(top = 6.dp))
         }
 

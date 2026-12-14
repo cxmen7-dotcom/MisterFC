@@ -415,6 +415,9 @@ class Game(seed: Long) : Serializable {
         return f
     }
 
+    fun bonusCostFor(level: Int): Int =
+        (userClub.players.sumOf { it.wage } * doubleArrayOf(0.0, 0.05, 0.12, 0.25)[level.coerceIn(0, 3)]).toInt()
+
     fun bonusCost(c: Club): Int {
         if (c.bonus <= 0) return 0
         val wages = c.players.sumOf { it.wage }
@@ -1478,6 +1481,6 @@ class Game(seed: Long) : Serializable {
         uc.players.add(p)
         uc.youthCreated++
         log("Cantera: nuevo juvenil ${p.name} (${pos.label}, ${p.ovr})")
-        return YouthResult(true, "¡${p.name} se une a tu club! Su potencial real lo irás descubriendo.", p)
+        return YouthResult(true, "¡${p.name} se une a tu club!", p)
     }
 }
