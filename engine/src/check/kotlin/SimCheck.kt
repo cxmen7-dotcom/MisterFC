@@ -358,6 +358,42 @@ fun newFeatures() {
     val odds = g.youthOdds()
     check(Math.abs(odds.sumOf { it.second } - 1.0) < 0.01, "probabilidades de potencial suman 100%")
     check(g.youthOdds(5).filter { it.first.first >= 80 }.sumOf { it.second } > g.youthOdds(1).filter { it.first.first >= 80 }.sumOf { it.second }, "más nivel de cantera, más joyas")
+    // favoritos, ojeadores, dorsales, misiones
+    val tp = g.clubs.first { !it.isUser }.players.first { it.pot > it.ovr + 3 }
+    g.toggleFav(tp.id); check(g.isFav(tp.id) && g.favoritePlayers().any { it.id == tp.id }, "favoritos")
+    g.toggleFav(tp.id); check(!g.isFav(tp.id), "quitar favorito")
+    uc.money = 1_000_000
+    check(g.scout(tp.id).accepted && g.scoutedPotential(tp).let { it.first == tp.pot && it.last == tp.pot }, "ojear revela el potencial real")
+    check(g.dailyScout(40000).accepted && g.recentFinds().isNotEmpty() && !g.dailyScout(40000).accepted, "ojeo diario: una vez al día")
+    check(g.recentFinds().all { g.isFav(it.id) && g.isScouted(it) }, "lo descubierto va a favoritos y queda ojeado")
+    g.ensureNumbers(uc)
+    check(uc.players.map { it.number }.let { n -> n.all { it > 0 } && n.toSet().size == n.size }, "dorsales únicos")
+    val q1 = uc.players[0]; val q2 = uc.players[1]; val n2 = q2.number
+    g.setNumber(q1.id, n2)
+    check(q1.number == n2 && q2.number != n2 && q2.number > 0, "cambiar dorsal intercambia con el que lo tiene")
+    check(!g.setNumber(q1.id, 100).accepted, "dorsal fuera de rango")
+    g.touchDay(50000)
+    var ms = g.missions()
+    check(ms.size == 6 && ms.none { it.done }, "6 misiones, ninguna hecha al empezar el día")
+    check(!g.claimMission(0).accepted, "no se reclama lo no cumplido")
+    g.trainSession(50000, t0)
+    g.setTalk(1)
+    uc.money = 1_000_000
+    g.placeBid(g.auctions.first { it.endsAt > now }.id, 1_000, now)  // aunque falle, probamos con fichaje
+    g.signFreeAgent(g.freeAgents.first().id)
+    ms = g.missions()
+    check(ms[0].done && ms[1].done && ms[2].done, "misiones diarias se completan con las acciones")
+    val moneyBefore = uc.money
+    check(g.claimMission(0).accepted && g.claimMission(1).accepted && g.claimMission(2).accepted, "reclamar misiones")
+    check(uc.money > moneyBefore, "la recompensa entra a caja")
+    check(!g.claimMission(0).accepted, "no se reclama dos veces")
+    check(g.canOpenChest() && g.openChest().accepted && !g.canOpenChest(), "cofre tras 3 misiones, una vez al día")
+    g.touchDay(50001)
+    check(g.missions().take(3).none { it.done || it.claimed }, "las misiones diarias se reinician al día siguiente")
+    check(g.missions()[4].progress >= 1, "la semanal de entrenar conserva el progreso")
+    check(g.claimDaily(50001).accepted && g.loginStreak == 1 && !g.claimDaily(50001).accepted, "premio diario una vez")
+    g.claimDaily(50002); check(g.loginStreak == 2, "racha diaria sube")
+    g.claimDaily(50010); check(g.loginStreak == 1, "la racha diaria se reinicia si faltas")
     // guardado y carga
     val bos = ByteArrayOutputStream(); ObjectOutputStream(bos).use { it.writeObject(g) }
     val g2 = ObjectInputStream(ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }

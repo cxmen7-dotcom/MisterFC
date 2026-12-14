@@ -357,6 +357,7 @@ class Game(seed: Long) : Serializable {
     /** Alineación del usuario: respeta sus elecciones válidas y rellena huecos. */
     fun resolveLineup(club: Club): MutableList<Player> {
         if (!club.isUser) return autoXI(club, club.formation)
+        ensureNumbers(club)
         val slots = club.formation.slots()
         val used = HashSet<Int>()
         val chosen = arrayOfNulls<Player>(11)
@@ -425,15 +426,17 @@ class Game(seed: Long) : Serializable {
     }
 
     fun setFormation(f: Formation) {
+        dTactic = 1
         val c = userClub
         c.formation = f
         c.lineup = IntArray(11) { -1 }
         resolveLineup(c)
     }
 
-    fun setStyle(s: Style) { userClub.style = s }
+    fun setStyle(s: Style) { dTactic = 1; userClub.style = s }
 
     fun setLineupSlot(slot: Int, playerId: Int) {
+        dTactic = 1
         val c = userClub
         val prev = c.lineup.indexOf(playerId)
         if (prev >= 0) c.lineup[prev] = c.lineup[slot]
@@ -441,6 +444,7 @@ class Game(seed: Long) : Serializable {
     }
 
     fun resetLineup() {
+        dTactic = 1
         userClub.lineup = IntArray(11) { -1 }
         resolveLineup(userClub)
     }
@@ -509,6 +513,7 @@ class Game(seed: Long) : Serializable {
             val uc = if (home.isUser) home else away
             val won = if (home.isUser) res.homeWon else res.awayWon
             val lost = if (home.isUser) res.awayWon else res.homeWon
+            if (won) wWins++
             val d = if (won) 2 else if (lost) -2 else 0
             val xiIds = (if (home.isUser) hs else aw).xi.map { it.id }.toSet()
             for (p in uc.players) {
@@ -714,7 +719,7 @@ class Game(seed: Long) : Serializable {
     }
 
     fun scoutedPotential(p: Player): IntRange {
-        if (p.clubId == userClubId) return p.pot..p.pot
+        if (p.clubId == userClubId || p.id in scoutedSet()) return p.pot..p.pot
         val err = max(0, 12 - 3 * userClub.scoutLevel)
         if (err == 0) return p.pot..p.pot
         val off = ((p.id * 37) % (err + 1)) - err / 2
@@ -747,6 +752,7 @@ class Game(seed: Long) : Serializable {
         p.wage = Economy.wageFor(p)
         to.players.add(p)
         offers.removeAll { it.playerId == p.id }
+        if (to.isUser && from?.isUser != true) { wSign++; dBid = 1 }
     }
 
     fun makeOffer(playerId: Int, fee: Int): OfferResult {
@@ -780,6 +786,7 @@ class Game(seed: Long) : Serializable {
         freeAgents.remove(p)
         p.clubId = uc.id; p.contract = 2; p.wage = Economy.wageFor(p)
         uc.players.add(p)
+        wSign++; dBid = 1
         log("Fichaste al agente libre ${p.name}")
         return OfferResult(true, "${p.name} firma por 2 temporadas (sueldo ${money(p.wage)}/sem).")
     }
@@ -1123,6 +1130,8 @@ class Game(seed: Long) : Serializable {
         if (!careerStarted || fired) return SessionResult(false, "No hay carrera activa")
         val c = userClub
         if (c.lastTrainDay == day) return SessionResult(false, "Ya entrenaste hoy. Vuelve mañana.")
+        touchDay(day)
+        dTrain = 1; wTrain++
         val streak = if (c.lastTrainDay == day - 1) c.trainStreak + 1 else 1
         c.trainStreak = streak
         c.bestStreak = max(c.bestStreak, streak)
@@ -1169,8 +1178,8 @@ class Game(seed: Long) : Serializable {
         }
     }
 
-    fun setTalk(v: Int) { userClub.talk = v.coerceIn(0, 3) }
-    fun setBonus(v: Int) { userClub.bonus = v.coerceIn(0, 3) }
+    fun setTalk(v: Int) { dTactic = 1; userClub.talk = v.coerceIn(0, 3) }
+    fun setBonus(v: Int) { dTactic = 1; userClub.bonus = v.coerceIn(0, 3) }
 
     fun promiseRole(playerId: Int, role: Int): OfferResult {
         val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
@@ -1375,6 +1384,7 @@ class Game(seed: Long) : Serializable {
         if (uc.money - blocked < amount) return OfferResult(false, "No tienes fondos libres (${money(uc.money - blocked)}).")
         if (uc.players.size >= 30) return OfferResult(false, "Plantilla llena (máx. 30).")
         a.bid = amount; a.bidderId = userClubId; a.outbid = false; a.userBid = true
+        dBid = 1
         return OfferResult(true, "Vas ganando la puja por ${p.name}: ${money(amount)}")
     }
 
@@ -1482,5 +1492,160 @@ class Game(seed: Long) : Serializable {
         uc.youthCreated++
         log("Cantera: nuevo juvenil ${p.name} (${pos.label}, ${p.ovr})")
         return YouthResult(true, "¡${p.name} se une a tu club!", p)
+    }
+
+    // ------------------------------------------------------------------ favoritos, ojeadores, dorsales
+
+    private var favsF: HashSet<Int>? = null
+    private var scoutedF: HashSet<Int>? = null
+    private var finds: ArrayList<Int>? = null
+    var lastScoutDay = 0L
+        private set
+
+    private fun favSet(): HashSet<Int> { var s = favsF; if (s == null) { s = HashSet(); favsF = s }; return s }
+    private fun scoutedSet(): HashSet<Int> { var s = scoutedF; if (s == null) { s = HashSet(); scoutedF = s }; return s }
+
+    fun isFav(id: Int) = id in favSet()
+    fun toggleFav(id: Int) { val s = favSet(); if (!s.remove(id)) s.add(id) }
+    fun favoritePlayers(): List<Player> = favSet().mapNotNull { findPlayer(it) }.sortedByDescending { it.ovr }
+    fun isScouted(p: Player) = p.clubId == userClubId || p.id in scoutedSet()
+    fun scoutCost(): Int = (3000 * Economy.scale[userClub.tier - 1]).toInt()
+    fun recentFinds(): List<Player> = (finds ?: ArrayList<Int>()).mapNotNull { findPlayer(it) }
+    fun scoutedCount() = scoutedSet().size
+
+    fun scout(playerId: Int): OfferResult {
+        val p = findPlayer(playerId) ?: return OfferResult(false, "Jugador no encontrado")
+        if (isScouted(p)) return OfferResult(true, "Ya conoces su potencial real: ${p.pot}")
+        val cost = scoutCost()
+        if (userClub.money - blockedMoney() < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
+        userClub.money -= cost
+        scoutedSet().add(p.id)
+        return OfferResult(true, "Informe listo: potencial real de ${p.name} = ${p.pot}")
+    }
+
+    /** Ojeo gratuito diario: descubre jóvenes con potencial. */
+    fun dailyScout(day: Long): OfferResult {
+        if (lastScoutDay == day) return OfferResult(false, "Tus ojeadores ya trabajaron hoy. Vuelve mañana.")
+        val n = 1 + userClub.scoutLevel
+        val pool = clubs.filter { !it.isUser }.flatMap { it.players }
+            .filter { it.age <= 23 && it.pot >= 60 && it.id !in scoutedSet() }
+        if (pool.isEmpty()) return OfferResult(false, "No hay nuevos talentos por descubrir.")
+        val w = DoubleArray(pool.size) { Math.pow(1.0 + (pool[it].pot - 55).coerceAtLeast(1), 1.5) }
+        val found = ArrayList<Player>()
+        val left = pool.toMutableList(); val lw = w.toMutableList()
+        repeat(minOf(n, left.size)) {
+            var x = rnd.nextDouble() * lw.sum()
+            var i = 0
+            while (i < lw.size - 1) { x -= lw[i]; if (x <= 0) break; i++ }
+            found.add(left.removeAt(i)); lw.removeAt(i)
+        }
+        lastScoutDay = day
+        finds = ArrayList(found.map { it.id })
+        for (p in found) { scoutedSet().add(p.id); favSet().add(p.id) }
+        return OfferResult(true, "Tus ojeadores descubrieron ${found.size} talento(s) y los añadieron a Favoritos.")
+    }
+
+    fun ensureNumbers(c: Club) {
+        val used = HashSet<Int>()
+        for (p in c.players) if (p.number > 0 && !used.add(p.number)) p.number = 0
+        val pref = mapOf(Pos.GK to listOf(1, 13, 25, 12), Pos.DEF to listOf(2, 3, 4, 5, 15, 16, 22, 23), Pos.MID to listOf(6, 8, 10, 14, 18, 20, 21), Pos.FWD to listOf(7, 9, 11, 17, 19, 24))
+        for (p in c.players.sortedByDescending { it.ovr }) if (p.number == 0) {
+            var n = pref[p.pos]!!.firstOrNull { it !in used } ?: 0
+            if (n == 0) { n = 26; while (n in used) n++ }
+            p.number = n; used.add(n)
+        }
+    }
+
+    fun setNumber(playerId: Int, n: Int): OfferResult {
+        val c = userClub
+        val p = c.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
+        if (n !in 1..99) return OfferResult(false, "El dorsal debe estar entre 1 y 99.")
+        ensureNumbers(c)
+        val other = c.players.firstOrNull { it.number == n && it.id != p.id }
+        if (other != null) other.number = p.number
+        p.number = n
+        return OfferResult(true, "${p.name} lleva el ${n}" + (if (other != null) " (${other.name} pasa al ${other.number})" else ""))
+    }
+
+    // ------------------------------------------------------------------ misiones, racha y cofre
+
+    var curDay = 0L
+        private set
+    private var missionDay = 0L
+    private var weekStartDay = 0L
+    private var dTrain = 0
+    private var dTactic = 0
+    private var dBid = 0
+    private var wWins = 0
+    private var wTrain = 0
+    private var wSign = 0
+    private var dClaimed = 0
+    private var wClaimed = 0
+    private var claimedToday = 0
+    private var chestDay = 0L
+    var loginStreak = 0
+        private set
+    var lastLoginDay = 0L
+        private set
+
+    /** La app avisa el día local actual: reinicia misiones diarias/semanales cuando cambia. */
+    fun touchDay(day: Long) {
+        if (day == curDay) return
+        curDay = day
+        if (missionDay != day) { missionDay = day; dTrain = 0; dTactic = 0; dBid = 0; dClaimed = 0; claimedToday = 0 }
+        if (weekStartDay == 0L || day - weekStartDay >= 7) { weekStartDay = day; wWins = 0; wTrain = 0; wSign = 0; wClaimed = 0 }
+    }
+
+    fun weekDaysLeft(): Int = (7 - (curDay - weekStartDay)).toInt().coerceIn(0, 7)
+
+    private fun rewardBase(weekly: Boolean): Int = ((if (weekly) 4000 else 1500) * Economy.scale[userClub.tier - 1]).toInt()
+
+    fun missions(): List<Mission> {
+        val d = rewardBase(false); val w = rewardBase(true)
+        return listOf(
+            Mission(0, "Completa el entrenamiento de hoy", dTrain, 1, d, dClaimed and 1 != 0, false),
+            Mission(1, "Ajusta la táctica al próximo rival", dTactic, 1, d, dClaimed and 2 != 0, false),
+            Mission(2, "Puja por un jugador o ficha a uno", dBid, 1, d * 2, dClaimed and 4 != 0, false),
+            Mission(3, "Gana 3 partidos esta semana", wWins, 3, w, wClaimed and 1 != 0, true),
+            Mission(4, "Entrena 5 días esta semana", wTrain, 5, w, wClaimed and 2 != 0, true),
+            Mission(5, "Ficha a 2 jugadores esta semana", wSign, 2, w, wClaimed and 4 != 0, true)
+        )
+    }
+
+    fun claimMission(id: Int): OfferResult {
+        val m = missions().firstOrNull { it.id == id } ?: return OfferResult(false, "Misión no encontrada")
+        if (m.claimed) return OfferResult(false, "Ya reclamaste esta misión.")
+        if (!m.done) return OfferResult(false, "Aún no la completas.")
+        if (m.weekly) wClaimed = wClaimed or (1 shl (id - 3)) else dClaimed = dClaimed or (1 shl id)
+        claimedToday++
+        userClub.money += m.reward
+        return OfferResult(true, "Misión cumplida: +${money(m.reward)}")
+    }
+
+    fun chestProgress(): Int = claimedToday.coerceAtMost(3)
+    fun chestOpened(): Boolean = chestDay == curDay && curDay != 0L
+    fun canOpenChest(): Boolean = chestProgress() >= 3 && !chestOpened()
+
+    fun openChest(): OfferResult {
+        if (!canOpenChest()) return OfferResult(false, "Reclama 3 misiones hoy para abrir el cofre.")
+        chestDay = curDay
+        val r = (rewardBase(false) * (3 + rnd.nextInt(0, 6))).coerceAtLeast(1)
+        userClub.money += r
+        return OfferResult(true, "¡Cofre abierto! +${money(r)}")
+    }
+
+    val dailyMultipliers = doubleArrayOf(1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0)
+
+    fun dailyClaimable(day: Long): Boolean = lastLoginDay != day
+    fun streakAfterClaim(day: Long): Int = if (lastLoginDay == day) loginStreak else if (lastLoginDay == day - 1) loginStreak + 1 else 1
+    fun dailyReward(streak: Int): Int = (rewardBase(false) * dailyMultipliers[(streak - 1).coerceAtLeast(0) % 7]).toInt()
+
+    fun claimDaily(day: Long): OfferResult {
+        if (lastLoginDay == day) return OfferResult(false, "Ya reclamaste el premio de hoy.")
+        loginStreak = streakAfterClaim(day)
+        lastLoginDay = day
+        val r = dailyReward(loginStreak)
+        userClub.money += r
+        return OfferResult(true, "Racha de $loginStreak día(s): +${money(r)}")
     }
 }

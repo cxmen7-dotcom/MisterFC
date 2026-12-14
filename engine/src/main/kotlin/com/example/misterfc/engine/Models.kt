@@ -75,6 +75,10 @@ class Player(
     var lastXp = 0
     /** Cláusula de rescisión (0 = la de por defecto). */
     var clause = 0
+    /** Dorsal (0 = sin asignar todavía). */
+    var number = 0
+    /** Nacionalidad: id de país (0 = sin definir). */
+    var nat = 0
     val moral: Int get() = (70 + mood).coerceIn(0, 100)
     val available: Boolean get() = injured == 0 && suspended == 0
 
@@ -211,6 +215,13 @@ class SessionResult(
     val ok: Boolean, val message: String,
     val gains: List<Triple<Player, Int, Boolean>> = emptyList(), val streak: Int = 0
 )
+
+class Mission(
+    val id: Int, val text: String, val progress: Int, val target: Int, val reward: Int,
+    val claimed: Boolean, val weekly: Boolean
+) {
+    val done: Boolean get() = progress >= target
+}
 
 class YouthResult(val ok: Boolean, val message: String, val player: Player? = null)
 
