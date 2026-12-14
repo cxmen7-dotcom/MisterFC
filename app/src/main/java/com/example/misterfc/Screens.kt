@@ -19,6 +19,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -741,6 +748,9 @@ private fun youthOdds(level: Int): Triple<Int, Int, Double> {
 fun MoreScreen(vm: GameViewModel, g: Game) {
     val c = g.userClub
     var confirmNew by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    var notify by remember { mutableStateOf(Notifier.enabled(ctx)) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshReminder() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenTitle("Club")
 
@@ -767,6 +777,21 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
                 Spacer(Modifier.height(10.dp))
                 Text("Un partido cada…", color = C.Dim, fontSize = 13.sp)
                 ChipRow(listOf(1, 3, 7, 12, 24), g.intervalHours(), { "$it h" }) { h -> vm.act { it.setAuto(true, h) } }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Avisarme cuando toque un partido")
+                        Text("Notificación a la hora del partido (un aviso por ausencia)", color = C.Dim, fontSize = 12.sp)
+                    }
+                    Switch(checked = notify, onCheckedChange = { on ->
+                        notify = on
+                        Notifier.setEnabled(ctx, on)
+                        if (on && Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        vm.refreshReminder()
+                    })
+                }
                 val seasonHours = 23 * g.intervalHours()
                 Text(
                     "Una temporada (23 jornadas) dura ≈ " +

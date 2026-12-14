@@ -64,6 +64,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Serializa en el momento (rápido) y escribe el archivo en un hilo aparte para no trabar la pantalla. */
     fun save() {
         val g = game ?: return
+        refreshReminder()
         val bytes = try {
             val bos = ByteArrayOutputStream()
             ObjectOutputStream(bos).use { it.writeObject(g) }
@@ -123,6 +124,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         summary = null
         pendingAd = false
         tick++
+        refreshReminder()
     }
 
     fun play() {
@@ -135,6 +137,17 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         pendingAd = w.userMatch != null && w.adDue
         tick++
         save()
+    }
+
+    /** Programa (o cancela) el aviso de la hora del próximo partido. */
+    fun refreshReminder() {
+        val g = game ?: return
+        val app = getApplication<Application>()
+        if (g.careerStarted && !g.fired && g.autoMode && g.nextSlotAt > System.currentTimeMillis() && Notifier.enabled(app)) {
+            Notifier.schedule(app, g.nextSlotAt)
+        } else {
+            Notifier.cancel(app)
+        }
     }
 
     fun closeReport() { report = null }

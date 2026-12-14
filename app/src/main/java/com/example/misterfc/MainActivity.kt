@@ -1,11 +1,16 @@
 package com.example.misterfc
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import com.google.android.gms.ads.AdError
@@ -21,6 +26,9 @@ class MainActivity : ComponentActivity() {
     private val vm: GameViewModel by viewModels()
     private lateinit var ads: AdManager
 
+    private val notifPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshReminder() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -28,6 +36,13 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         ads = AdManager(applicationContext)
+        // Android 13+: pide permiso para avisarte cuando toque un partido (solo la primera vez).
+        if (Build.VERSION.SDK_INT >= 33 && !Notifier.askedPermission(this) &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Notifier.markAsked(this)
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         Thread { MobileAds.initialize(this) { ads.preload() } }.start()
         setContent {
             AppTheme {
@@ -45,6 +60,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        Notifier.appVisible = true
+    }
+
     override fun onResume() {
         super.onResume()
         vm.checkSchedule()
@@ -52,6 +72,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        Notifier.appVisible = false
         vm.save()
     }
 }
