@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ads = AdManager(applicationContext)
-        MobileAds.initialize(this) { ads.preload() }
+        Thread { MobileAds.initialize(this) { ads.preload() } }.start()
         setContent {
             AppTheme {
                 AppRoot(vm = vm, onContinueAfterMatch = { continueAfterMatch() })

@@ -77,8 +77,10 @@ fun HomeScreen(vm: GameViewModel, g: Game) {
                     Text("Tu equipo ya fue eliminado de la copa. Esta ronda se simula sin ti.")
                 } else if (next.opponentId >= 0) {
                     val o = g.clubs[next.opponentId]
-                    Text("${if (next.home) "Local" else "Visitante"} vs ${o.name} (nivel ${"%.1f".format(g.teamStrength(o))})")
-                    Text("Tu nivel: ${"%.1f".format(g.teamStrength(c))}", color = Color.Gray, fontSize = 13.sp)
+                    val oppStr = remember(vm.tick) { g.teamStrength(o) }
+                    Text("${if (next.home) "Local" else "Visitante"} vs ${o.name} (nivel ${"%.1f".format(oppStr)})")
+                    val myStr = remember(vm.tick) { g.teamStrength(c) }
+                    Text("Tu nivel: ${"%.1f".format(myStr)}", color = Color.Gray, fontSize = 13.sp)
                 } else {
                     Text("Sorteo de copa: tu rival se define al jugar.")
                 }
@@ -259,7 +261,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
 
         when (section) {
             0 -> {
-                val list = g.marketSearch(pos, maxPrice, 0, 45)
+                val list = remember(vm.tick, pos, maxPrice) { g.marketSearch(pos, maxPrice, 0, 45) }
                 LazyColumn {
                     items(list) { p ->
                         val club = g.clubs[p.clubId]

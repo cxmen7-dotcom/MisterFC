@@ -35,5 +35,5 @@ y aparece **un intersticial cada 6 partidos tuyos**.
 ## Compilar el APK sin PC (GitHub Actions)
 1. Sube este proyecto a un repositorio de GitHub (rama `main`).
 2. Entra a la pestaña **Actions** → **Compilar APK** → si no arrancó sola, **Run workflow**.
-3. Cuando termine (unos 5-10 min), abre la ejecución y descarga **MisterFC-apk** (es un zip con `app-debug.apk`).
-4. En el celular Android: abre el APK e instálalo (permite "instalar apps de orígenes desconocidos" si lo pide).
+3. Cuando termine (unos 5-10 min), abre la ejecución y descarga **MisterFC-apk** (es un zip con `app-release.apk`).
+4. En el celular Android: abre `app-release.apk` e instálalo (permite "instalar apps de orígenes desconocidos" si lo pide).

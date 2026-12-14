@@ -10,9 +10,11 @@ import com.example.misterfc.engine.Game
 import com.example.misterfc.engine.MatchReport
 import com.example.misterfc.engine.OfferResult
 import com.example.misterfc.engine.SeasonSummary
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
+import java.util.concurrent.Executors
 
 /**
  * Guarda y carga la partida en el almacenamiento del teléfono (sin internet)
@@ -48,17 +50,29 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         null // partida de una versión anterior o dañada: se empieza una nueva
     }
 
+    private val io = Executors.newSingleThreadExecutor()
+
+    /** Serializa en el momento (rápido) y escribe el archivo en un hilo aparte para no trabar la pantalla. */
     fun save() {
         val g = game ?: return
-        try {
-            val tmp = File(saveFile.parentFile, "career.tmp")
-            ObjectOutputStream(tmp.outputStream().buffered()).use { it.writeObject(g) }
-            if (!tmp.renameTo(saveFile)) {
-                saveFile.delete()
-                tmp.renameTo(saveFile)
-            }
+        val bytes = try {
+            val bos = ByteArrayOutputStream()
+            ObjectOutputStream(bos).use { it.writeObject(g) }
+            bos.toByteArray()
         } catch (e: Exception) {
-            // si falla el guardado no rompemos la partida en curso
+            return
+        }
+        io.execute {
+            try {
+                val tmp = File(saveFile.parentFile, "career.tmp")
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(saveFile)) {
+                    saveFile.delete()
+                    tmp.renameTo(saveFile)
+                }
+            } catch (e: Exception) {
+                // si falla el guardado no rompemos la partida en curso
+            }
         }
     }
 
