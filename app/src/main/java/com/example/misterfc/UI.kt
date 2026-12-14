@@ -296,6 +296,12 @@ fun StartScreen(vm: GameViewModel, g: Game) {
     var club by rememberSaveable { mutableStateOf(-1) }
     val options = g.clubsInTier(4)
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Image(
+            painter = androidx.compose.ui.res.painterResource(R.drawable.logo), contentDescription = null,
+            modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(24.dp)),
+            contentScale = ContentScale.Crop
+        )
+        Spacer(Modifier.height(12.dp))
         Text("Mister FC", fontSize = 36.sp, fontWeight = FontWeight.Black, color = C.Accent)
         Text("Gestiona un club desde la última división hasta la gloria. Sin internet.", color = C.Dim)
         Spacer(Modifier.height(16.dp))
