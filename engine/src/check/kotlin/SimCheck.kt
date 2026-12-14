@@ -1,0 +1,206 @@
+import com.example.misterfc.engine.*
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.ObjectInputStream
+import java.io.ObjectOutputStream
+import kotlin.random.Random
+
+fun check(cond: Boolean, msg: String) {
+    println((if (cond) "  OK   " else "  FAIL ") + msg)
+    if (!cond) System.exit(1)
+}
+
+fun matchCalibration() {
+    println("== Calibración de partidos ==")
+    val g = Game.create(42)
+    val rng = Random(7)
+    var goals = 0; var hw = 0; var dr = 0; var aw = 0; var n = 0
+    var strongWins = 0; var strongDraws = 0; var strongN = 0
+    var yellows = 0; var reds = 0; var inj = 0; var shots = 0
+    for (t in 1..4) {
+        val cs = g.clubsInTier(t)
+        repeat(1500) {
+            val a = cs.random(rng); var b = cs.random(rng)
+            while (b === a) b = cs.random(rng)
+            val sa = g.teamStrength(a); val sb = g.teamStrength(b)
+            for (c in listOf(a, b)) c.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }
+            fun sheet(c: Club): TeamSheet {
+                val xi = g.autoXI(c, c.formation)
+                val ids = xi.map { it.id }.toSet()
+                val bench = c.players.filter { it.id !in ids }.sortedByDescending { it.ovr }.take(7).toMutableList()
+                return TeamSheet(c, xi, c.formation.slots(), bench, c.formation, c.style, true, 1.0)
+            }
+            val r = Sim.play(sheet(a), sheet(b), rng, false)
+            goals += r.homeGoals + r.awayGoals; n++
+            if (r.homeGoals > r.awayGoals) hw++ else if (r.homeGoals == r.awayGoals) dr++ else aw++
+            yellows += r.yellowIds.size; reds += r.redIds.size; inj += r.injuries.size; shots += r.homeShots + r.awayShots
+            if (Math.abs(sa - sb) >= 4) {
+                strongN++
+                val strongHome = sa > sb
+                val sw = if (strongHome) r.homeGoals > r.awayGoals else r.awayGoals > r.homeGoals
+                if (sw) strongWins++ else if (r.homeGoals == r.awayGoals) strongDraws++
+            }
+        }
+    }
+    println("  partidos=$n  goles/partido=${"%.2f".format(goals.toDouble() / n)}  tiros/partido=${"%.1f".format(shots.toDouble() / n)}")
+    println("  local=${"%.1f".format(100.0 * hw / n)}%  empate=${"%.1f".format(100.0 * dr / n)}%  visitante=${"%.1f".format(100.0 * aw / n)}%")
+    println("  amarillas/partido=${"%.2f".format(yellows.toDouble() / n)}  rojas/partido=${"%.3f".format(reds.toDouble() / n)}  lesiones/partido=${"%.3f".format(inj.toDouble() / n)}")
+    println("  equipo más fuerte (>=4 ovr de diferencia): gana ${"%.1f".format(100.0 * strongWins / strongN)}%  empata ${"%.1f".format(100.0 * strongDraws / strongN)}%  (n=$strongN)")
+    val gpm = goals.toDouble() / n
+    check(gpm in 2.2..3.2, "goles por partido realistas (2.2-3.2)")
+    check(100.0 * hw / n in 38.0..52.0, "ventaja local razonable")
+    check(100.0 * dr / n in 18.0..32.0, "porcentaje de empates razonable")
+}
+
+fun adPolicyAndSeason() {
+    println("== Anuncio cada 6 partidos + temporada completa ==")
+    val g = Game.create(99)
+    val club = g.clubsInTier(4).first()
+    g.startCareer("Tester", club.id)
+    var userMatches = 0
+    var adsShown = 0
+    var maxBetween = 0
+    var sinceLast = 0
+    var summary: SeasonSummary? = null
+    while (summary == null) {
+        val wr = g.advance()
+        if (wr.userMatch != null) {
+            userMatches++
+            sinceLast++
+            maxBetween = maxOf(maxBetween, sinceLast)
+        }
+        if (wr.adDue) { adsShown++; sinceLast = 0; g.acknowledgeAd() }
+        summary = wr.seasonSummary
+    }
+    println("  partidos del usuario=$userMatches  anuncios=$adsShown  máx entre anuncios=$maxBetween")
+    check(userMatches >= 18, "el usuario juega al menos los 18 partidos de liga")
+    check(adsShown == userMatches / 6, "anuncios = partidos/6 (${userMatches / 6})")
+    check(maxBetween == 6, "el anuncio aparece exactamente cada 6 partidos")
+
+    // Si no hay anuncio disponible (sin internet) el contador NO se reinicia: el siguiente partido lo reintenta
+    val g2 = Game.create(5)
+    g2.startCareer("T2", g2.clubsInTier(4).first().id)
+    var played = 0
+    while (played < 6) { val w = g2.advance(); if (w.userMatch != null) played++ }
+    check(g2.adDue, "tras 6 partidos hay anuncio pendiente")
+    var more = 0
+    while (more < 1) { val w = g2.advance(); if (w.userMatch != null) more++ }
+    check(g2.adDue, "si no se mostró (offline) sigue pendiente en el partido 7")
+    g2.acknowledgeAd()
+    check(!g2.adDue, "tras mostrarse, se reinicia")
+}
+
+fun saveLoad() {
+    println("== Guardado/carga (serialización) ==")
+    val g = Game.create(11)
+    g.startCareer("Gestor", g.clubsInTier(4).first().id)
+    repeat(8) { g.advance() }
+    val bos = ByteArrayOutputStream()
+    ObjectOutputStream(bos).use { it.writeObject(g) }
+    val bytes = bos.toByteArray()
+    val g2 = ObjectInputStream(ByteArrayInputStream(bytes)).use { it.readObject() as Game }
+    check(g2.slotIndex == g.slotIndex && g2.userClub.name == g.userClub.name, "estado idéntico tras cargar (${bytes.size / 1024} KB)")
+    check(g2.matchesSinceAd == g.matchesSinceAd, "el contador de anuncios se conserva al guardar")
+    val w = g2.advance()
+    check(w.slotLabel.isNotEmpty(), "se puede seguir jugando tras cargar (RNG transitorio se recrea)")
+}
+
+fun actions() {
+    println("== Acciones de usuario ==")
+    val g = Game.create(3)
+    g.startCareer("Acciones", g.clubsInTier(4)[2].id)
+    val uc = g.userClub
+    uc.money = 500_000
+    val target = g.marketSearch(null, 100_000, 40, 40).first { g.clubs[it.clubId].tier >= 3 }
+    val ask = g.askingPrice(target)
+    val low = g.makeOffer(target.id, (ask * 0.5).toInt())
+    check(!low.accepted, "oferta muy baja rechazada: ${low.message}")
+    val mid = g.makeOffer(target.id, (ask * 0.9).toInt())
+    check(!mid.accepted && mid.counter == ask, "oferta cercana recibe contraoferta: ${mid.message}")
+    val before = uc.players.size
+    val ok = g.makeOffer(target.id, ask)
+    check(ok.accepted && uc.players.size == before + 1 && target.clubId == uc.id, "fichaje aceptado: ${ok.message}")
+    val fa = g.freeAgentSearch(null).first()
+    check(g.signFreeAgent(fa.id).accepted, "agente libre fichado")
+    val mine = uc.players.first()
+    g.listPlayer(mine.id, Economy.value(mine))
+    var got = false
+    repeat(12) { g.advance(); if (g.offers.any { it.playerId == mine.id }) got = true }
+    check(got, "jugador transferible recibe ofertas en pocas semanas")
+    val of = g.offers.firstOrNull()
+    if (of != null) {
+        val m0 = uc.money
+        val r = g.respondOffer(of.id, true)
+        check(r.accepted && uc.money == m0 + of.fee, "venta aceptada ingresa el dinero")
+    }
+    val ren = uc.players.first { it.contract <= 2 }
+    check(g.renew(ren.id, 3).accepted && ren.contract == 3, "renovación de contrato")
+    val lvl = uc.trainingLevel
+    check(g.upgrade(Facility.TRAINING).accepted && uc.trainingLevel == lvl + 1, "mejora de instalaciones")
+    g.setFormation(Formation.F433)
+    check(g.resolveLineup(uc).size == 11, "cambio de formación mantiene 11 titulares")
+    val before2 = g.resolveLineup(uc)[3]
+    g.setLineupSlot(5, before2.id)
+    check(g.resolveLineup(uc).map { it.id }.distinct().size == 11, "alineación manual sin jugadores repetidos")
+    println("  patrimonio=${g.money(uc.money)}, plantilla=${uc.players.size}")
+}
+
+fun longRun() {
+    println("== 20 temporadas (usuario pasivo) ==")
+    val g = Game.create(2024)
+    g.startCareer("Largo", g.clubsInTier(4).first().id)
+    var seasons = 0
+    while (seasons < 20 && !g.fired) {
+        var s: SeasonSummary? = null
+        while (s == null && !g.fired) {
+            val w = g.advance()
+            s = w.seasonSummary
+            if (w.adDue) g.acknowledgeAd()
+            // chequeo de salud en cada semana
+        }
+        if (s == null) break
+        seasons++
+        val avg = (1..4).map { t -> g.clubsInTier(t).map { g.teamStrength(it) }.average() }
+        val money = (1..4).map { t -> g.clubsInTier(t).map { it.money }.average() / 1000.0 }
+        val neg = g.clubs.count { it.money < 0 }
+        val u = g.userClub
+        if (seasons <= 3 || seasons % 5 == 0)
+            println("  T${s.season}: nivel XI por div = ${avg.joinToString { "%.1f".format(it) }} | caja media (k€) = ${money.joinToString { "%.0f".format(it) }} | usuario: ${s.rank}º div ${s.tier}->${s.newTier} caja=${g.money(u.money)} conf=${g.boardConfidence}")
+        g.clubs.filter { it.players.size !in 16..30 }.forEach { println("  club fuera de rango: ${it.name} usuario=${it.isUser} n=${it.players.size}") }
+    }
+    val avg = (1..4).map { t -> g.clubsInTier(t).map { g.teamStrength(it) }.average() }
+    println("  Nivel final por división: ${avg.joinToString { "%.1f".format(it) }}")
+    check(avg[0] in 62.0..80.0 && avg[3] in 38.0..58.0, "el nivel de las divisiones no se desploma ni se infla")
+    check(avg[0] > avg[1] && avg[1] > avg[2] && avg[2] > avg[3], "la jerarquía de divisiones se mantiene")
+    check(g.clubs.all { it.players.size in 16..30 }, "todas las plantillas con 16-30 jugadores")
+    check(g.clubs.all { c -> c.players.count { it.pos == Pos.GK } >= 1 }, "todos los clubes tienen portero")
+}
+
+fun economy() {
+    println("== Economía por división (club IA, una temporada) ==")
+    val g = Game.create(77)
+    g.startCareer("Eco", g.clubsInTier(4).first().id)
+    val start = g.clubs.map { it.money }
+    var s: SeasonSummary? = null
+    while (s == null) s = g.advance().seasonSummary
+    for (t in 1..4) {
+        val ids = g.clubs.filter { it.id / 10 + 1 == t }
+        val d = ids.map { (it.money - start[it.id]) / 1000.0 }
+        val wages = ids.map { it.lastWages * 23 / 1000.0 }.average()
+        println("  div inicial $t: variación media caja ${"%.0f".format(d.average())}k€ (min ${"%.0f".format(d.min())}, max ${"%.0f".format(d.max())}); salarios/temporada ≈ ${"%.0f".format(wages)}k€; ingresos taquilla usuario n/a")
+    }
+}
+
+fun main() {
+    matchCalibrationSafe()
+}
+
+fun matchCalibrationSafe() {
+    matchCalibration()
+    adPolicyAndSeason()
+    saveLoad()
+    actions()
+    economy()
+    longRun()
+    println("TODO OK")
+}

@@ -1,0 +1,178 @@
+package com.example.misterfc.engine
+
+import java.io.Serializable
+
+enum class Pos(val label: String) { GK("POR"), DEF("DEF"), MID("MED"), FWD("DEL") }
+
+enum class Formation(
+    val label: String, val nDef: Int, val nMid: Int, val nFwd: Int,
+    val attBonus: Double, val midBonus: Double, val defBonus: Double
+) {
+    F442("4-4-2", 4, 4, 2, 1.00, 1.00, 1.00),
+    F433("4-3-3", 4, 3, 3, 1.03, 0.98, 0.98),
+    F352("3-5-2", 3, 5, 2, 1.00, 1.04, 0.96),
+    F532("5-3-2", 5, 3, 2, 0.96, 0.99, 1.05),
+    F451("4-5-1", 4, 5, 1, 0.97, 1.04, 1.00);
+
+    /** Posiciones de los 11 puestos, en orden: POR, DEF.., MED.., DEL.. */
+    fun slots(): MutableList<Pos> {
+        val l = ArrayList<Pos>()
+        l.add(Pos.GK)
+        repeat(nDef) { l.add(Pos.DEF) }
+        repeat(nMid) { l.add(Pos.MID) }
+        repeat(nFwd) { l.add(Pos.FWD) }
+        return l
+    }
+}
+
+enum class Style(val label: String, val att: Double, val def: Double) {
+    DEFENSIVE("Defensivo", 0.95, 1.05),
+    BALANCED("Equilibrado", 1.0, 1.0),
+    ATTACKING("Ofensivo", 1.05, 0.95)
+}
+
+enum class Intensity(val label: String, val growth: Double, val recovery: Int, val injury: Double) {
+    LIGHT("Suave", 0.75, 24, 0.8),
+    NORMAL("Normal", 1.0, 20, 1.0),
+    INTENSE("Intenso", 1.25, 15, 1.3)
+}
+
+enum class Facility(val label: String, val maxLevel: Int) {
+    STADIUM("Estadio", 8),
+    TRAINING("Centro de entrenamiento", 5),
+    YOUTH("Cantera", 5),
+    SCOUT("Ojeadores", 5)
+}
+
+class Player(
+    val id: Int,
+    var name: String,
+    var age: Int,
+    val pos: Pos,
+    var ovr: Int,
+    var pot: Int,
+    var wage: Int,
+    var contract: Int,
+    var clubId: Int
+) : Serializable {
+    var fitness = 100
+    var injured = 0
+    var suspended = 0
+    var goals = 0
+    var assists = 0
+    var apps = 0
+    var yellows = 0
+    var progress = 0.0
+    var listedPrice = 0
+    var youth = false
+    val available: Boolean get() = injured == 0 && suspended == 0
+
+    companion object { private const val serialVersionUID = 1L }
+}
+
+class Sponsor(val name: String, val weekly: Int, var weeksLeft: Int, val winBonus: Int) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+class Club(val id: Int, var name: String, var tier: Int) : Serializable {
+    val players = ArrayList<Player>()
+    var formation = Formation.F442
+    var style = Style.BALANCED
+    var lineup = IntArray(11) { -1 }
+    var autoSubs = true
+    var money = 0L
+    var capacity = 1500
+    var stadiumLevel = 1
+    var trainingLevel = 1
+    var youthLevel = 1
+    var scoutLevel = 1
+    var ticketPrice = 4
+    var reputation = 20
+    var sponsor: Sponsor? = null
+    var intensity = Intensity.NORMAL
+    var focus: Pos? = null
+    var isUser = false
+    var titles = 0
+    var cups = 0
+    val form = ArrayList<Char>()
+    var lastIncome = 0
+    var lastWages = 0
+    var lastUpkeep = 0
+    var seasonGate = 0L
+    var seasonPrize = 0L
+    var seasonBonus = 0L
+
+    companion object { private const val serialVersionUID = 1L }
+}
+
+class Fixture(val home: Int, val away: Int) : Serializable {
+    var homeGoals = -1
+    var awayGoals = -1
+    var penHome = -1
+    var penAway = -1
+    var winner = -1
+    val played: Boolean get() = homeGoals >= 0
+
+    companion object { private const val serialVersionUID = 1L }
+}
+
+class Slot(val isCup: Boolean, val round: Int) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+class Cup : Serializable {
+    var alive = ArrayList<Int>()
+    val history = ArrayList<List<Fixture>>()
+    var winnerId = -1
+
+    companion object {
+        private const val serialVersionUID = 1L
+        val roundNames = listOf("Dieciseisavos", "Octavos", "Cuartos", "Semifinales", "Final")
+    }
+}
+
+class Offer(val id: Int, val playerId: Int, val fromClubId: Int, val fee: Int, var weeksLeft: Int) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+class Standing(val clubId: Int) {
+    var played = 0
+    var won = 0
+    var drawn = 0
+    var lost = 0
+    var gf = 0
+    var ga = 0
+    val points: Int get() = won * 3 + drawn
+    val gd: Int get() = gf - ga
+}
+
+class OfferResult(val accepted: Boolean, val message: String, val counter: Int = 0)
+
+class SeasonSummary(
+    val season: Int, val tier: Int, val rank: Int, val points: Int, val champion: String,
+    val promoted: Boolean, val relegated: Boolean, val objectiveRank: Int, val objectiveMet: Boolean,
+    val confidenceDelta: Int, val prize: Int, val cupResult: String, val newTier: Int,
+    val notes: List<String>
+) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+class MatchReport(
+    val competition: String, val round: String,
+    val homeName: String, val awayName: String, val userIsHome: Boolean,
+    val result: MatchResult, val attendance: Int, val gate: Int,
+    val playerNames: Map<Int, String>
+) {
+    val userGoals: Int get() = if (userIsHome) result.homeGoals else result.awayGoals
+    val oppGoals: Int get() = if (userIsHome) result.awayGoals else result.homeGoals
+    /** Victoria del usuario (incluye tanda de penales). */
+    val userWon: Boolean get() = if (userIsHome) result.homeWon else result.awayWon
+    val userLost: Boolean get() = if (userIsHome) result.awayWon else result.homeWon
+}
+
+class WeekReport(
+    val slotLabel: String,
+    val userMatch: MatchReport?,
+    val seasonSummary: SeasonSummary?,
+    val adDue: Boolean
+)

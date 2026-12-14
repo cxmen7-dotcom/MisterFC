@@ -1,0 +1,120 @@
+package com.example.misterfc
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import com.example.misterfc.engine.Game
+import com.example.misterfc.engine.MatchReport
+import com.example.misterfc.engine.OfferResult
+import com.example.misterfc.engine.SeasonSummary
+import java.io.File
+import java.io.ObjectInputStream
+import java.io.ObjectOutputStream
+
+/**
+ * Guarda y carga la partida en el almacenamiento del teléfono (sin internet)
+ * y expone el estado a la interfaz.
+ *
+ * `tick` sube cada vez que algo cambia en el juego, para que Compose vuelva a dibujar.
+ */
+class GameViewModel(app: Application) : AndroidViewModel(app) {
+
+    var game by mutableStateOf<Game?>(null)
+        private set
+    var tick by mutableIntStateOf(0)
+        private set
+    var report by mutableStateOf<MatchReport?>(null)
+        private set
+    var summary by mutableStateOf<SeasonSummary?>(null)
+        private set
+    var toast by mutableStateOf<String?>(null)
+
+    private var pendingAd = false
+
+    private val saveFile: File
+        get() = File(getApplication<Application>().filesDir, "career.sav")
+
+    init {
+        game = loadFromDisk() ?: Game.create(System.nanoTime())
+    }
+
+    private fun loadFromDisk(): Game? = try {
+        if (!saveFile.exists()) null
+        else ObjectInputStream(saveFile.inputStream().buffered()).use { it.readObject() as Game }
+    } catch (e: Throwable) {
+        null // partida de una versión anterior o dañada: se empieza una nueva
+    }
+
+    fun save() {
+        val g = game ?: return
+        try {
+            val tmp = File(saveFile.parentFile, "career.tmp")
+            ObjectOutputStream(tmp.outputStream().buffered()).use { it.writeObject(g) }
+            if (!tmp.renameTo(saveFile)) {
+                saveFile.delete()
+                tmp.renameTo(saveFile)
+            }
+        } catch (e: Exception) {
+            // si falla el guardado no rompemos la partida en curso
+        }
+    }
+
+    /** Ejecuta una acción sobre el juego, refresca la pantalla y guarda. */
+    fun <T> act(block: (Game) -> T): T? {
+        val g = game ?: return null
+        val r = block(g)
+        tick++
+        save()
+        return r
+    }
+
+    /** Igual que act, pero muestra el mensaje del resultado. */
+    fun doAction(block: (Game) -> OfferResult): OfferResult? {
+        val r = act(block)
+        if (r != null) toast = r.message
+        return r
+    }
+
+    fun startCareer(name: String, clubId: Int) {
+        act { it.startCareer(name, clubId) }
+    }
+
+    fun newCareer() {
+        saveFile.delete()
+        game = Game.create(System.nanoTime())
+        report = null
+        summary = null
+        pendingAd = false
+        tick++
+    }
+
+    fun play() {
+        val g = game ?: return
+        if (g.fired) return
+        val w = g.advance()
+        report = w.userMatch
+        summary = w.seasonSummary
+        // El anuncio solo se considera cuando hubo un partido del usuario
+        pendingAd = w.userMatch != null && w.adDue
+        tick++
+        save()
+    }
+
+    fun closeReport() { report = null }
+    fun closeSummary() { summary = null }
+
+    /** true una sola vez cuando toca intentar mostrar el anuncio. */
+    fun takePendingAd(): Boolean {
+        val p = pendingAd
+        pendingAd = false
+        return p
+    }
+
+    /** Se llama solo cuando el anuncio realmente se mostró: reinicia el contador de 6 partidos. */
+    fun adShown() {
+        act { it.acknowledgeAd() }
+    }
+}
