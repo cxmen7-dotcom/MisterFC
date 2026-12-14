@@ -32,7 +32,8 @@ class TeamSheet(
     val formation: Formation,
     val style: Style,
     val autoSubs: Boolean,
-    val injuryFactor: Double
+    val injuryFactor: Double,
+    val boost: Double = 1.0
 )
 
 class TeamRatings(val att: Double, val mid: Double, val def: Double, val gk: Double)
@@ -70,10 +71,11 @@ object Sim {
         val avgF = if (nf > 0) f / nf else 40.0
         if (gk < 0) gk = 30.0
         val pen = 1.0 - 0.06 * missing
-        val att = (0.6 * avgF + 0.4 * avgM) * s.formation.attBonus * s.style.att * pen
-        val mid = avgM * s.formation.midBonus * pen
-        val def = (0.75 * avgD + 0.25 * avgM) * s.formation.defBonus * s.style.def * pen
-        return TeamRatings(att, mid, def, gk)
+        val b = s.boost
+        val att = (0.6 * avgF + 0.4 * avgM) * s.formation.attBonus * s.style.att * pen * b
+        val mid = avgM * s.formation.midBonus * pen * b
+        val def = (0.75 * avgD + 0.25 * avgM) * s.formation.defBonus * s.style.def * pen * b
+        return TeamRatings(att, mid, def, gk * b)
     }
 
     private class Side(val sheet: TeamSheet, val home: Boolean) {

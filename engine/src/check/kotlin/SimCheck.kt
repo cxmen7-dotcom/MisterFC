@@ -154,10 +154,10 @@ fun eventsCheck() {
         return g
     }
     val base = run(false); val boosted = run(true)
-    fun gain(g: Game) = g.userClub.players.filter { it.age <= 24 }.sumOf { it.ovr + it.progress }
-    val gb = gain(base); val gx = gain(boosted)
-    println("  suma nivel+progreso jóvenes: normal=${"%.1f".format(gb)}  con doble XP=${"%.1f".format(gx)}")
-    check(gx > gb, "con doble XP los jóvenes progresan más que sin evento")
+    val gb = base.run { val x = trainSession(100, t0 + h); x.gains.sumOf { it.second } }
+    val gx = boosted.run { val x = trainSession(100, t0 + h); x.gains.sumOf { it.second } }
+    println("  XP total de la sesión: normal=$gb  con doble XP=$gx")
+    check(gx > gb * 1.8 && gx < gb * 2.2, "con doble XP la sesión de entrenamiento da ~el doble de XP")
     val ratio = boosted.userClub.seasonGate.toDouble() / base.userClub.seasonGate
     println("  taquilla normal=${base.userClub.seasonGate}  con evento=${boosted.userClub.seasonGate}  (x${"%.2f".format(ratio)})")
     check(ratio in 1.95..2.05, "el evento de taquilla duplica los ingresos de entradas")
@@ -274,6 +274,110 @@ fun economy() {
     }
 }
 
+fun newFeatures() {
+    println("== Entrenamiento XP, moral, subastas, cláusulas, juvenil ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(31337)
+    g.startCareer("Feat", g.clubsInTier(4).first().id, t0)
+    val uc = g.userClub
+    // sesión diaria
+    val before = uc.players.sumOf { it.ovr * 100 + it.xp }
+    val r = g.trainSession(20000, t0)
+    check(r.ok && r.streak == 1, "primera sesión: racha 1")
+    check(g.trainSession(20000, t0).ok.not(), "solo una sesión por día")
+    check(g.trainSession(20001, t0).streak == 2, "al día siguiente sube la racha")
+    check(g.trainSession(20005, t0).streak == 1, "si faltas, la racha vuelve a 1")
+    check(uc.players.sumOf { it.ovr * 100 + it.xp } > before, "el XP sube la media acumulada")
+    check(uc.players.all { it.xp in 0..99 }, "xp siempre entre 0 y 99")
+    uc.intensity = Intensity.LIGHT
+    val l = g.xpExpected(uc.players.first { it.age <= 26 && it.ovr < it.pot })
+    uc.intensity = Intensity.INTENSE
+    val i = g.xpExpected(uc.players.first { it.age <= 26 && it.ovr < it.pot })
+    check(i > l * 2.5, "intensa da bastante más XP que recuperación")
+    uc.intensity = Intensity.NORMAL
+    // subida de media por XP
+    val kid = uc.players.first { it.ovr < it.pot - 3 }
+    kid.xp = 95; val o0 = kid.ovr
+    uc.focus = kid.pos
+    repeat(5) { g.trainSession(21000L + it, t0) }
+    check(kid.ovr > o0, "100 XP = +1 de media")
+    // moral / promesas
+    val pl = uc.players.first()
+    check(g.promiseRole(pl.id, 1).accepted && pl.role == 1, "promesa de titular")
+    check(!g.promiseRole(pl.id, 2).accepted, "solo una promesa por temporada")
+    g.setTalk(3); g.setBonus(2)
+    val money0 = uc.money
+    g.advanceNow(t0 + 10)
+    check(uc.money != money0, "la prima se paga")
+    check(uc.players.all { it.moral in 0..100 }, "moral siempre 0-100")
+    check(g.isLocked(g.nextSlotAt - 60_000) && !g.isLocked(g.nextSlotAt - 600_000), "alineación bloqueada 2 min antes")
+    check(g.lineStrengths(uc).all { it in 20..95 }, "fuerza por líneas razonable")
+    check(g.skills(pl).size == 6 && g.specialty(pl).isNotBlank(), "skills y especialidad")
+    // subastas
+    var now = t0 + 100_000
+    g.auctionTick(now)
+    check(g.auctions.size >= 20, "hay subastas activas (${g.auctions.size})")
+    val a = g.auctions.first { it.bidderId < 0 }
+    val big = g.minNextBid(a)
+    uc.money = 10_000_000
+    val mon = uc.money
+    val res = g.placeBid(a.id, big, now)
+    check(res.accepted && a.bidderId == uc.id, "puja aceptada")
+    check(g.blockedMoney() >= big, "el dinero queda bloqueado")
+    check(!g.placeBid(a.id, big, now).accepted, "puja igual a la actual rechazada")
+    // dejar correr un mes: debe cerrarse
+    val pid = a.playerId
+    for (k in 1..80) { now += 3_600_000L; g.auctionTick(now) }
+    check(g.auctions.none { it.id == a.id }, "la subasta se cerró")
+    val owner = g.findPlayer(pid)!!.clubId
+    println("  dueño del jugador subastado: club $owner (usuario=${uc.id})  dinero ${mon} -> ${uc.money}")
+    check(g.auctions.size >= 20, "se reponen subastas")
+    // ganar con puja muy alta
+    val b = g.auctions.first { Economy.value(g.auctionPlayer(it)!!) < 60_000 && it.endsAt > now }
+    val pid2 = b.playerId
+    check(g.placeBid(b.id, Economy.value(g.auctionPlayer(b)!!) * 3, now).accepted, "puja alta")
+    for (k in 1..60) { now += 3_600_000L; g.auctionTick(now) }
+    check(g.userClub.money > -5_000_000 && g.userClub.players.size in 16..30, "finanzas y plantilla sanas tras subastas")
+    println("  jugador pujado muy alto ahora en club ${g.findPlayer(pid2)!!.clubId}")
+    // cláusulas
+    val tgt = g.clubs.first { !it.isUser && it.players.size > 20 }.players.maxByOrNull { it.ovr }!!
+    uc.money = 50_000_000
+    val rc = g.payClause(tgt.id)
+    check(rc.accepted && tgt.clubId == uc.id, "pagar cláusula ficha al instante")
+    check(g.setClause(tgt.id, 1).accepted && g.clauseOf(tgt) >= (Economy.value(tgt) * 1.5).toInt() - 1, "la cláusula tiene mínimo 1.5x")
+    // juvenil
+    val cnt = uc.players.size
+    val y1 = g.createYouth(Pos.FWD, "Pibe Test")
+    check(y1.ok && y1.player!!.name == "Pibe Test" && y1.player!!.age <= 17, "crear juvenil (gratis el primero)")
+    val m1 = uc.money
+    val y2 = g.createYouth(Pos.MID, "")
+    check(y2.ok && uc.money < m1, "el segundo cuesta dinero")
+    g.createYouth(Pos.MID, ""); 
+    check(!g.createYouth(Pos.MID, "").ok, "máximo 3 por temporada")
+    check(uc.players.size == cnt + 3, "juveniles añadidos a la plantilla")
+    val odds = g.youthOdds()
+    check(Math.abs(odds.sumOf { it.second } - 1.0) < 0.01, "probabilidades de potencial suman 100%")
+    check(g.youthOdds(5).filter { it.first.first >= 80 }.sumOf { it.second } > g.youthOdds(1).filter { it.first.first >= 80 }.sumOf { it.second }, "más nivel de cantera, más joyas")
+    // guardado y carga
+    val bos = ByteArrayOutputStream(); ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = ObjectInputStream(ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.auctions.size == g.auctions.size && g2.userClub.trainStreak == g.userClub.trainStreak, "subastas y racha se guardan")
+    // 6 temporadas jugando solo: no se rompe nada
+    val g3 = Game.create(8); g3.startCareer("Largo", g3.clubsInTier(4).first().id, t0)
+    var tt = t0; var seasons = 0; var d = 30000L
+    while (seasons < 6 && !g3.fired) {
+        tt += 7 * 3_600_000L
+        g3.userClub.money = maxOf(g3.userClub.money, 0)
+        if (tt / 86_400_000L != (tt - 7 * 3_600_000L) / 86_400_000L) g3.trainSession(g3.dayOf(tt, 0), tt)
+        g3.auctionTick(tt)
+        val cu = g3.runDue(tt)
+        if (cu?.summary != null) seasons++
+        if (g3.adDue) g3.acknowledgeAd()
+    }
+    check(g3.clubs.all { it.players.size in 16..30 }, "6 temporadas con subastas y entrenos: plantillas 16-30")
+    check(g3.auctions.all { g3.auctionPlayer(it) != null }, "todas las subastas apuntan a jugadores válidos")
+}
+
 fun main() {
     matchCalibrationSafe()
 }
@@ -283,6 +387,7 @@ fun matchCalibrationSafe() {
     adPolicyAndSeason()
     schedule()
     eventsCheck()
+    newFeatures()
     saveLoad()
     actions()
     economy()

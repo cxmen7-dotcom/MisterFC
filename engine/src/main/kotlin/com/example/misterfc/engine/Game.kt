@@ -388,7 +388,37 @@ class Game(seed: Long) : Serializable {
         val xi = resolveLineup(c)
         val slots = c.formation.slots()
         while (slots.size > xi.size) slots.removeAt(slots.size - 1)
-        return TeamSheet(c, xi, slots, benchFor(c, xi), c.formation, c.style, c.autoSubs, c.intensity.injury)
+        return TeamSheet(c, xi, slots, benchFor(c, xi), c.formation, c.style, c.autoSubs, c.intensity.injury, prematchBoost(c, xi))
+    }
+
+    /** Charla, prima y moral del once del usuario. Se llama una vez por partido y aplica sus efectos. */
+    private fun prematchBoost(c: Club, xi: List<Player>): Double {
+        if (!c.isUser || xi.isEmpty()) return 1.0
+        var f = 1.0
+        val avg = xi.map { it.moral }.average()
+        f *= (1.0 + (avg - 70.0) * 0.0006).coerceIn(0.985, 1.012)
+        when (c.talk) {
+            1 -> for (p in xi) p.mood = (p.mood + 1).coerceIn(-50, 30)
+            2 -> { f *= 1.006; for (p in xi) p.mood = (p.mood + 2).coerceIn(-50, 30) }
+            3 -> {
+                f *= 1.012
+                for (p in xi) p.mood = (p.mood + (if (p.moral >= 60) 1 else -3)).coerceIn(-50, 30)
+            }
+        }
+        val cost = bonusCost(c)
+        if (c.bonus > 0 && cost > 0 && c.money >= cost) {
+            c.money -= cost
+            f *= doubleArrayOf(1.0, 1.002, 1.005, 1.010)[c.bonus]
+            val d = intArrayOf(0, 1, 3, 5)[c.bonus]
+            for (p in xi) p.mood = (p.mood + d).coerceIn(-50, 30)
+        }
+        return f
+    }
+
+    fun bonusCost(c: Club): Int {
+        if (c.bonus <= 0) return 0
+        val wages = c.players.sumOf { it.wage }
+        return (wages * doubleArrayOf(0.0, 0.05, 0.12, 0.25)[c.bonus.coerceIn(0, 3)]).toInt()
     }
 
     fun setFormation(f: Formation) {
@@ -472,6 +502,18 @@ class Game(seed: Long) : Serializable {
         home.seasonGate += gate
 
         if (!home.isUser && !away.isUser) return null
+        run {
+            val uc = if (home.isUser) home else away
+            val won = if (home.isUser) res.homeWon else res.awayWon
+            val lost = if (home.isUser) res.awayWon else res.homeWon
+            val d = if (won) 2 else if (lost) -2 else 0
+            val xiIds = (if (home.isUser) hs else aw).xi.map { it.id }.toSet()
+            for (p in uc.players) {
+                var x = d
+                if (p.id in xiIds) x += if (lost) -1 else 1
+                p.mood = (p.mood + x).coerceIn(-50, 30)
+            }
+        }
         matchesSinceAd++
         totalUserMatches++
         val names = HashMap<Int, String>()
@@ -550,6 +592,7 @@ class Game(seed: Long) : Serializable {
                 if (p.injured > 0) p.injured--
             }
             train(c)
+            if (c.isUser) userMoodWeek(c)
             if (!c.isUser) {
                 maintainSquad(c)
                 if (c.money < 0) c.money = 0
@@ -574,7 +617,7 @@ class Game(seed: Long) : Serializable {
             }
             var g = rate * (0.5 + rnd.nextDouble()) * (1 + 0.12 * (c.trainingLevel - 1)) * c.intensity.growth
             if (c.focus == p.pos) g *= 1.25
-            if (c.isUser) g *= boosts.trainingXp
+            if (c.isUser) g *= 0.35
             p.progress += g
             if (p.progress >= 1.0) { p.progress -= 1.0; p.ovr += 1 }
         }
@@ -616,6 +659,7 @@ class Game(seed: Long) : Serializable {
             o.weeksLeft--
             if (o.weeksLeft <= 0 || uc.players.none { it.id == o.playerId }) iter.remove()
         }
+        clauseTriggers(uc)
         if (offers.size >= 6) return
         for (p in uc.players.toList()) {
             if (offers.any { it.playerId == p.id }) continue
@@ -917,6 +961,7 @@ class Game(seed: Long) : Serializable {
             if (p.age >= 30) p.pot = p.ovr
             p.progress = 0.0; p.goals = 0; p.assists = 0; p.apps = 0; p.yellows = 0
             p.fitness = 100; p.injured = 0; p.suspended = 0
+            p.role = 0
         }
         for (c in clubs) {
             val it = c.players.iterator()
@@ -971,7 +1016,7 @@ class Game(seed: Long) : Serializable {
         }
 
         // cantera
-        val ycount = 3
+        val ycount = 2
         val newYouth = ArrayList<String>()
         repeat(ycount) {
             val pos = Pos.values()[weighted(doubleArrayOf(0.6, 2.0, 2.0, 1.6))]
@@ -1023,5 +1068,416 @@ class Game(seed: Long) : Serializable {
             log("La directiva te ha despedido.")
         } else setupSeason()
         return summary
+    }
+
+    // ------------------------------------------------------------------ entrenamiento diario con XP
+
+    /** Número de día local (para "una sesión por día" y la racha). */
+    fun dayOf(now: Long, tzOffsetMs: Long): Long = Math.floorDiv(now + tzOffsetMs, 86_400_000L)
+
+    fun trainedToday(day: Long): Boolean = userClub.lastTrainDay == day
+
+    /** Racha vigente (si ayer o hoy se entrenó). */
+    fun currentStreak(day: Long): Int {
+        val c = userClub
+        return if (c.lastTrainDay == day || c.lastTrainDay == day - 1) c.trainStreak else 0
+    }
+
+    private fun baseXp(p: Player): Double = when {
+        p.ovr >= p.pot -> 0.0
+        p.age <= 20 -> 30.0
+        p.age <= 23 -> 22.0
+        p.age <= 26 -> 14.0
+        p.age <= 29 -> 8.0
+        else -> 4.0
+    }
+
+    private fun intensityXp(i: Intensity) = when (i) { Intensity.LIGHT -> 0.5; Intensity.NORMAL -> 1.0; Intensity.INTENSE -> 1.7 }
+
+    /** XP esperado de la sesión de hoy para un jugador (sin azar), con todos los bonos. */
+    fun xpExpected(p: Player, day: Long = 0L, now: Long = System.currentTimeMillis()): Double {
+        val c = userClub
+        var x = baseXp(p) * intensityXp(c.intensity)
+        x *= 1.0 + 0.10 * (c.trainingLevel - 1)
+        if (c.focus == p.pos) x *= 1.25
+        x *= boostProvider?.invoke(now)?.trainingXp ?: 1.0
+        x *= 1.0 + 0.01 * min(30, if (day > 0) currentStreak(day) else c.trainStreak)
+        if (p.injured > 0) x *= 0.3
+        return x
+    }
+
+    fun trainingBonusText(): String {
+        val c = userClub
+        val parts = ArrayList<String>()
+        if (c.trainingLevel > 1) parts.add("Centro de entreno +${(c.trainingLevel - 1) * 10}%")
+        c.focus?.let { parts.add("Foco ${it.label} +25%") }
+        return parts.joinToString(" · ")
+    }
+
+    fun sessionPreviewCount(): Int = userClub.players.count { xpExpected(it) >= 1.0 }
+
+    fun trainSession(day: Long, now: Long = System.currentTimeMillis()): SessionResult {
+        if (!careerStarted || fired) return SessionResult(false, "No hay carrera activa")
+        val c = userClub
+        if (c.lastTrainDay == day) return SessionResult(false, "Ya entrenaste hoy. Vuelve mañana.")
+        val streak = if (c.lastTrainDay == day - 1) c.trainStreak + 1 else 1
+        c.trainStreak = streak
+        c.bestStreak = max(c.bestStreak, streak)
+        c.lastTrainDay = day
+        val gains = ArrayList<Triple<Player, Int, Boolean>>()
+        for (p in c.players) {
+            val raw = xpExpected(p, day, now) // la racha ya se actualizó: cuenta
+            val x = if (raw <= 0.0) 0 else max(1, (raw * (0.85 + rnd.nextDouble() * 0.3)).roundToInt())
+            p.lastXp = x
+            var up = false
+            if (x > 0) {
+                p.xp += x
+                while (p.xp >= 100 && p.ovr < p.pot) { p.xp -= 100; p.ovr += 1; up = true }
+                if (p.ovr >= p.pot && p.xp > 99) p.xp = 99
+            }
+            when (c.intensity) {
+                Intensity.LIGHT -> p.fitness = min(100, p.fitness + 12)
+                Intensity.NORMAL -> p.fitness = max(40, p.fitness - 2)
+                Intensity.INTENSE -> p.fitness = max(35, p.fitness - 10)
+            }
+            val risk = when (c.intensity) { Intensity.LIGHT -> 0.0; Intensity.NORMAL -> 0.004; Intensity.INTENSE -> 0.02 }
+            if (p.injured == 0 && rnd.nextDouble() < risk) { p.injured = 1 + rnd.nextInt(2); log("${p.name} se lesionó entrenando.") }
+            gains.add(Triple(p, x, up))
+        }
+        val ups = gains.count { it.third }
+        log("Entrenamiento (${c.intensity.label}): ${gains.count { it.second > 0 }} sumaron XP, $ups subieron de media")
+        gains.sortByDescending { it.second }
+        return SessionResult(true, "Sesión completada · racha de $streak días", gains, streak)
+    }
+
+    // ------------------------------------------------------------------ moral, roles, charla y prima
+
+    private fun userMoodWeek(c: Club) {
+        val xi = c.lineup.toSet()
+        for (p in c.players) {
+            val starter = p.id in xi
+            var d = 0
+            if (p.role == 1 && !starter && p.available) d -= 5
+            if (p.role == 2) d += 0
+            if (p.role == 0 && !starter && p.available && p.ovr >= teamStrength(c)) d -= 1
+            // vuelve poco a poco hacia 70
+            if (d == 0) d = if (p.mood > 0) -1 else if (p.mood < 0) 1 else 0
+            p.mood = (p.mood + d).coerceIn(-50, 30)
+        }
+    }
+
+    fun setTalk(v: Int) { userClub.talk = v.coerceIn(0, 3) }
+    fun setBonus(v: Int) { userClub.bonus = v.coerceIn(0, 3) }
+
+    fun promiseRole(playerId: Int, role: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
+        if (p.roleSeason == season && p.role != 0 && role != p.role) return OfferResult(false, "Ya hiciste una promesa a ${p.name} esta temporada.")
+        if (role == p.role) return OfferResult(true, "Sin cambios")
+        p.role = role.coerceIn(0, 2)
+        if (p.role != 0) { p.roleSeason = season; p.mood = (p.mood + 6).coerceIn(-50, 30) }
+        return OfferResult(true, if (role == 1) "${p.name} se siente importante: promesa de titular." else if (role == 2) "${p.name} acepta la rotación." else "Promesa retirada.")
+    }
+
+    fun roleLabel(p: Player) = when (p.role) { 1 -> "Titular"; 2 -> "Rotación"; else -> "Sin promesa" }
+
+    /** Cerrado: falta menos de 2 minutos para el partido, ya no se puede tocar la alineación. */
+    fun isLocked(now: Long): Boolean = careerStarted && autoMode && nextSlotAt > 0 && nextSlotAt - now in 0..120_000
+
+    class Referee(val name: String, val strictness: String)
+
+    fun referee(): Referee {
+        val h = (season * 31 + slotIndex * 17 + userClubId * 7).let { Math.abs(it) }
+        val name = Names.first[h % Names.first.size].first() + ". " + Names.last[(h / 7) % Names.last.size]
+        return Referee(name, listOf("Permisivo", "Normal", "Estricto")[(h / 3) % 3])
+    }
+
+    // ------------------------------------------------------------------ plantilla: datos derivados
+
+    /** ATQ, MED, DEF, POR de la alineación actual. */
+    fun lineStrengths(c: Club): IntArray {
+        val xi = resolveLineup(c)
+        val slots = c.formation.slots()
+        val sum = DoubleArray(4); val n = IntArray(4)
+        for (i in xi.indices) {
+            val k = when (slots[i]) { Pos.FWD -> 0; Pos.MID -> 1; Pos.DEF -> 2; Pos.GK -> 3 }
+            sum[k] += xi[i].ovr; n[k]++
+        }
+        return IntArray(4) { if (n[it] == 0) 0 else (sum[it] / n[it]).roundToInt() }
+    }
+
+    fun squadValue(c: Club): Long = c.players.sumOf { Economy.value(it).toLong() }
+    fun avgAge(c: Club): Double = if (c.players.isEmpty()) 0.0 else c.players.map { it.age }.average()
+    fun avgXI(c: Club): Int = resolveLineup(c).map { it.ovr }.average().let { if (it.isNaN()) 0 else it.roundToInt() }
+
+    fun skillNames(p: Player): List<String> =
+        if (p.pos == Pos.GK) listOf("Reflejos", "Manos", "Salida", "Saque", "Colocación", "Físico")
+        else listOf("Ritmo", "Disparo", "Pase", "Regate", "Defensa", "Físico")
+
+    fun skills(p: Player): IntArray {
+        val off = when (p.pos) {
+            Pos.GK -> intArrayOf(4, 5, -2, -6, 3, -3)
+            Pos.DEF -> intArrayOf(-3, -14, -4, -10, 8, 6)
+            Pos.MID -> intArrayOf(-1, -2, 7, 4, -4, -2)
+            Pos.FWD -> intArrayOf(6, 8, -4, 5, -18, 0)
+        }
+        return IntArray(6) { i ->
+            val h = ((p.id * 2654435761L + i * 40503L) ushr 3).toInt()
+            (p.ovr + off[i] + (Math.abs(h) % 9) - 4).coerceIn(15, 99)
+        }
+    }
+
+    fun specialty(p: Player): String {
+        val l = when (p.pos) {
+            Pos.GK -> listOf("Manos seguras", "Reflejos felinos", "Dueño del área")
+            Pos.DEF -> listOf("Muro defensivo", "Anticipación", "Líder del vestuario")
+            Pos.MID -> listOf("Pase milimétrico", "Motor infatigable", "Disparo lejano")
+            Pos.FWD -> listOf("Goleador nato", "Velocista", "Rematador de cabeza")
+        }
+        return l[Math.abs(p.id * 7919) % 3]
+    }
+
+    fun xpToNext(p: Player): Int = if (p.ovr >= p.pot) 0 else 100 - p.xp
+
+    // ------------------------------------------------------------------ subastas
+
+    private var auctionsF: ArrayList<Auction>? = null
+    private var nextAuctionId = 0
+
+    val auctions: List<Auction> get() = auctionsF ?: ArrayList()
+
+    private fun auctionList(): ArrayList<Auction> {
+        var l = auctionsF
+        if (l == null) { l = ArrayList(); auctionsF = l }
+        return l
+    }
+
+    fun auctionPlayer(a: Auction): Player? = clubs.getOrNull(a.sellerId)?.players?.firstOrNull { it.id == a.playerId }
+
+    /** Dinero del usuario comprometido en pujas en las que va ganando. */
+    fun blockedMoney(): Long = auctions.filter { it.bidderId == userClubId && it.bidderId >= 0 }.sumOf { it.bid.toLong() }
+
+    fun minNextBid(a: Auction): Int = if (a.bidderId < 0) a.bid else max(a.bid + 500, ((a.bid * 1.03) / 500.0).roundToInt() * 500 + 500)
+
+    fun auctionPressure(a: Auction): Int {
+        val p = auctionPlayer(a) ?: return 0
+        val v = Economy.value(p).toDouble()
+        return (a.bid / v * 100).roundToInt()
+    }
+
+    private fun newAuction(now: Long, first: Boolean) {
+        val taken = auctionList().map { it.playerId }.toSet()
+        val pool = ArrayList<Player>()
+        for (c in clubs) if (!c.isUser && c.players.size > 19) for (p in c.players) {
+            if (p.id in taken || p.ovr < 40) continue
+            pool.add(p)
+        }
+        if (pool.isEmpty()) return
+        val gemPool = pool.filter { it.age <= 21 && it.pot >= it.ovr + 10 && it.pot >= 70 }
+        val gem = gemPool.isNotEmpty() && rnd.nextDouble() < 0.12
+        val p = if (gem) gemPool.random(rnd) else {
+            val w = DoubleArray(pool.size) { Math.pow(pool[it].ovr / 50.0, 3.0) }
+            pool[weighted(w)]
+        }
+        val v = Economy.value(p)
+        val start = (((v * (0.72 + rnd.nextDouble() * 0.28)) / 500.0).roundToInt() * 500).coerceAtLeast(1000)
+        val dur = if (first) (1 + rnd.nextInt(30)) * 3_600_000L else (3 + rnd.nextInt(34)) * 3_600_000L
+        val end = now + dur + rnd.nextInt(60) * 60_000L
+        auctionList().add(Auction(++nextAuctionId, p.id, p.clubId, start, -1, end, now + (10 + rnd.nextInt(90)) * 60_000L, gem))
+    }
+
+    private fun aiBidder(a: Auction, newBid: Int): Club? {
+        val cands = clubs.filter { !it.isUser && it.id != a.sellerId && it.id != a.bidderId && it.players.size < 27 && it.money >= newBid * 1.05 }
+        if (cands.isEmpty()) return null
+        val p = auctionPlayer(a)
+        val w = DoubleArray(cands.size) { i ->
+            val c = cands[i]
+            val d = if (p == null) 0.0 else Math.abs(c.tier - (if (p.ovr >= 62) 1 else if (p.ovr >= 54) 2 else if (p.ovr >= 47) 3 else 4)).toDouble()
+            1.0 / (1.0 + d)
+        }
+        return cands[weighted(w)]
+    }
+
+    /** Hace avanzar las subastas hasta `now`: pujas de la IA, cierres, reposición. */
+    fun auctionTick(now: Long = System.currentTimeMillis()) {
+        if (!careerStarted || fired) return
+        val list = auctionList()
+        var guard = 0
+        if (list.size < 22) { var n = 0; while (list.size < 22 && n++ < 40) newAuction(now, list.isEmpty() || list.size < 14) }
+        val done = ArrayList<Auction>()
+        for (a in list) {
+            val p = auctionPlayer(a)
+            if (p == null) { done.add(a); continue }
+            // pujas de la IA hasta el momento actual o el cierre
+            val limit = min(now, a.endsAt)
+            while (a.nextAiAt <= limit && guard++ < 400) {
+                val t = a.nextAiAt
+                a.nextAiAt += (25 + rnd.nextInt(120)) * 60_000L
+                val v = Economy.value(p).toDouble()
+                val ratio = a.bid / v
+                val pBid = when {
+                    a.bidderId < 0 && ratio < 1.0 -> 0.55
+                    ratio < 0.95 -> 0.6
+                    ratio < 1.1 -> 0.35
+                    ratio < 1.3 -> 0.12
+                    else -> 0.03
+                }
+                if (rnd.nextDouble() >= pBid) continue
+                val nb = if (a.bidderId < 0) a.bid else ((a.bid * (1.04 + rnd.nextDouble() * 0.05)) / 500.0).roundToInt() * 500 + 500
+                val b = aiBidder(a, nb) ?: continue
+                if (a.bidderId == userClubId) {
+                    a.outbid = true
+                    log("Te superaron en la puja por ${p.name}: ${money(nb)}")
+                }
+                a.bid = nb; a.bidderId = b.id
+                if (t < 0) break
+            }
+            if (now >= a.endsAt) done.add(a)
+        }
+        for (a in done) { list.remove(a); settle(a) }
+        var n = 0
+        while (list.size < 22 && n++ < 40) newAuction(now, false)
+    }
+
+    private fun settle(a: Auction) {
+        val p = auctionPlayer(a) ?: return
+        if (a.bidderId < 0) return
+        val seller = clubs[a.sellerId]
+        val buyer = clubs[a.bidderId]
+        if (seller.players.size <= 17 || (p.pos == Pos.GK && seller.players.count { it.pos == Pos.GK } <= 2)) {
+            if (buyer.isUser) log("La subasta por ${p.name} se canceló (el vendedor no puede desprenderse de él).")
+            return
+        }
+        var fee = a.bid
+        if (buyer.isUser) {
+            fee = (fee * (boostProvider?.invoke(a.endsAt)?.transferPrice ?: 1.0)).toInt()
+            if (buyer.money < fee) { log("Perdiste la subasta por ${p.name}: no tenías fondos al cerrar."); return }
+            if (buyer.players.size >= 30) { log("Ganaste la puja por ${p.name}, pero tu plantilla estaba llena."); return }
+            transfer(p, buyer, fee, 3)
+            log("¡Ganaste la subasta! ${p.name} es tuyo por ${money(fee)}")
+        } else {
+            if (buyer.money < fee) return
+            transfer(p, buyer, fee, 2)
+            if (a.userBid) log("${buyer.name} se llevó a ${p.name} por ${money(fee)}")
+        }
+    }
+
+    fun placeBid(auctionId: Int, amount: Int, now: Long = System.currentTimeMillis()): OfferResult {
+        auctionTick(now)
+        val a = auctions.firstOrNull { it.id == auctionId } ?: return OfferResult(false, "La subasta ya terminó")
+        val p = auctionPlayer(a) ?: return OfferResult(false, "Jugador no disponible")
+        val uc = userClub
+        if (now >= a.endsAt) return OfferResult(false, "La subasta ya terminó")
+        if (amount < minNextBid(a)) return OfferResult(false, "La puja mínima es ${money(minNextBid(a))}")
+        val blocked = blockedMoney() - (if (a.bidderId == userClubId) a.bid else 0)
+        if (uc.money - blocked < amount) return OfferResult(false, "No tienes fondos libres (${money(uc.money - blocked)}).")
+        if (uc.players.size >= 30) return OfferResult(false, "Plantilla llena (máx. 30).")
+        a.bid = amount; a.bidderId = userClubId; a.outbid = false; a.userBid = true
+        return OfferResult(true, "Vas ganando la puja por ${p.name}: ${money(amount)}")
+    }
+
+    fun myAuctions(): List<Auction> = auctions.filter { it.userBid && (it.bidderId == userClubId || it.outbid) }.sortedBy { it.endsAt }
+
+    // ------------------------------------------------------------------ cláusulas
+
+    fun clauseOf(p: Player): Int =
+        if (p.clause > 0) p.clause else (((Economy.value(p) * 2.4) / 500.0).roundToInt() * 500)
+
+    fun setClause(playerId: Int, amount: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
+        val v = Economy.value(p)
+        val a = amount.coerceIn((v * 1.5).toInt(), v * 6)
+        p.clause = a
+        return OfferResult(true, "Cláusula de ${p.name}: ${money(a)}")
+    }
+
+    fun payClause(playerId: Int): OfferResult {
+        val p = findPlayer(playerId) ?: return OfferResult(false, "Jugador no encontrado")
+        val uc = userClub
+        if (p.clubId < 0 || p.clubId == uc.id) return OfferResult(false, "No se puede pagar la cláusula de este jugador.")
+        val seller = clubs[p.clubId]
+        val fee = (clauseOf(p) * (boostProvider?.invoke(System.currentTimeMillis())?.transferPrice ?: 1.0)).toInt()
+        if (uc.players.size >= 30) return OfferResult(false, "Plantilla llena (máx. 30).")
+        if (uc.money - blockedMoney() < fee) return OfferResult(false, "No tienes fondos libres (${money(fee)}).")
+        if (seller.players.size <= 17 || (p.pos == Pos.GK && seller.players.count { it.pos == Pos.GK } <= 2))
+            return OfferResult(false, "${seller.name} no puede quedarse sin ese jugador.")
+        auctions.firstOrNull { it.playerId == p.id }?.let { auctionList().remove(it) }
+        transfer(p, uc, fee, 3)
+        log("Pagaste la cláusula de ${p.name}: ${money(fee)}")
+        return OfferResult(true, "¡Rescindido! ${p.name} es tuyo por ${money(fee)}")
+    }
+
+    private fun clauseTriggers(uc: Club) {
+        if (uc.players.size <= 17) return
+        for (p in uc.players.toList()) {
+            if (uc.players.size <= 17) return
+            if (p.pos == Pos.GK && uc.players.count { it.pos == Pos.GK } <= 2) continue
+            val cl = clauseOf(p)
+            val v = Economy.value(p)
+            if (cl > v * 3.2 || p.ovr < 50) continue
+            if (rnd.nextDouble() > 0.006) continue
+            val b = clubs.filter { !it.isUser && it.money >= cl && it.players.size < 27 }.randomOrNull(rnd) ?: continue
+            transfer(p, b, cl, 3)
+            log("${b.name} pagó la cláusula de ${p.name}: ${money(cl)}")
+        }
+    }
+
+    // ------------------------------------------------------------------ crear juvenil
+
+    private fun normCdf(z: Double): Double {
+        val t = 1.0 / (1.0 + 0.2316419 * Math.abs(z))
+        val d = 0.3989423 * Math.exp(-z * z / 2.0)
+        val p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))))
+        return if (z > 0) 1.0 - p else p
+    }
+
+    fun youthMean(level: Int): Double = 44.0 + level * 4.5
+
+    fun youthBuckets(): List<IntRange> = listOf(35..49, 50..59, 60..69, 70..79, 80..89, 90..95)
+
+    /** Probabilidad (0..1) de cada rango de potencial para el nivel de cantera actual. */
+    fun youthOdds(level: Int = userClub.youthLevel): List<Pair<IntRange, Double>> {
+        val mu = youthMean(level); val sd = 11.0
+        val bs = youthBuckets()
+        return bs.mapIndexed { i, r ->
+            val lo = if (i == 0) -99.0 else r.first - 0.5
+            val hi = if (i == bs.size - 1) 99.0 else r.last + 0.5
+            r to (normCdf((hi - mu) / sd) - normCdf((lo - mu) / sd)).coerceAtLeast(0.0)
+        }
+    }
+
+    fun youthTypical(level: Int = userClub.youthLevel): IntRange {
+        val mu = youthMean(level)
+        return (mu - 9).roundToInt()..(mu + 9).roundToInt()
+    }
+
+    fun youthJewelProb(level: Int = userClub.youthLevel): Double = youthOdds(level).filter { it.first.first >= 80 }.sumOf { it.second }
+
+    fun youthCreatedThisSeason(): Int = if (userClub.youthSeason == season) userClub.youthCreated else 0
+    fun youthMaxPerSeason() = 3
+    fun youthCost(): Int {
+        val n = youthCreatedThisSeason()
+        return if (n == 0) 0 else (8000 * Economy.scale[userClub.tier - 1] * n).toInt()
+    }
+
+    fun createYouth(pos: Pos, name: String): YouthResult {
+        val uc = userClub
+        if (uc.youthSeason != season) { uc.youthSeason = season; uc.youthCreated = 0 }
+        if (uc.youthCreated >= youthMaxPerSeason()) return YouthResult(false, "Ya creaste ${youthMaxPerSeason()} juveniles esta temporada.")
+        if (uc.players.size >= 30) return YouthResult(false, "Plantilla llena (máx. 30).")
+        val cost = youthCost()
+        if (uc.money - blockedMoney() < cost) return YouthResult(false, "No tienes fondos (${money(cost)}).")
+        val mu = youthMean(uc.youthLevel)
+        val pot = (mu + gauss() * 11.0).roundToInt().coerceIn(35, 95)
+        val age = 16 + rnd.nextInt(2)
+        val ovr = (pot * 0.55 + 8 + rnd.nextInt(-3, 4)).roundToInt().coerceIn(25, pot)
+        val nm = name.trim().take(24).ifBlank { Names.first.random(rnd) + " " + Names.last.random(rnd) }
+        val p = Player(nextPlayerId++, nm, age, pos, ovr, pot, 0, 3, uc.id)
+        p.wage = Economy.wageFor(p)
+        p.youth = true
+        uc.money -= cost
+        uc.players.add(p)
+        uc.youthCreated++
+        log("Cantera: nuevo juvenil ${p.name} (${pos.label}, ${p.ovr})")
+        return YouthResult(true, "¡${p.name} se une a tu club! Su potencial real lo irás descubriendo.", p)
     }
 }

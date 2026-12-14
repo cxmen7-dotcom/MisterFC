@@ -32,9 +32,9 @@ enum class Style(val label: String, val att: Double, val def: Double) {
 }
 
 enum class Intensity(val label: String, val growth: Double, val recovery: Int, val injury: Double) {
-    LIGHT("Suave", 0.75, 24, 0.8),
+    LIGHT("Recuperación", 0.75, 24, 0.8),
     NORMAL("Normal", 1.0, 20, 1.0),
-    INTENSE("Intenso", 1.25, 15, 1.3)
+    INTENSE("Intensa", 1.25, 15, 1.3)
 }
 
 enum class Facility(val label: String, val maxLevel: Int) {
@@ -65,6 +65,17 @@ class Player(
     var progress = 0.0
     var listedPrice = 0
     var youth = false
+    /** XP hacia el siguiente punto de media (0..99). */
+    var xp = 0
+    /** Desviación de moral respecto a 70 (se guarda así para que las partidas viejas queden en 70). */
+    var mood = 0
+    /** Promesa de rol: 0 ninguna, 1 titular, 2 rotación. */
+    var role = 0
+    var roleSeason = 0
+    var lastXp = 0
+    /** Cláusula de rescisión (0 = la de por defecto). */
+    var clause = 0
+    val moral: Int get() = (70 + mood).coerceIn(0, 100)
     val available: Boolean get() = injured == 0 && suspended == 0
 
     companion object { private const val serialVersionUID = 1L }
@@ -101,7 +112,25 @@ class Club(val id: Int, var name: String, var tier: Int) : Serializable {
     var seasonGate = 0L
     var seasonPrize = 0L
     var seasonBonus = 0L
+    /** Charla previa: 0 ninguna, 1 tranquila, 2 motivadora, 3 exigente. */
+    var talk = 0
+    /** Prima por partido: 0 ninguna, 1 pequeña, 2 buena, 3 grande. */
+    var bonus = 0
+    var lastTrainDay = 0L
+    var trainStreak = 0
+    var bestStreak = 0
+    var youthCreated = 0
+    var youthSeason = 0
 
+    companion object { private const val serialVersionUID = 1L }
+}
+
+class Auction(
+    val id: Int, val playerId: Int, val sellerId: Int, var bid: Int, var bidderId: Int,
+    val endsAt: Long, var nextAiAt: Long, val gem: Boolean
+) : Serializable {
+    var outbid = false
+    var userBid = false
     companion object { private const val serialVersionUID = 1L }
 }
 
@@ -177,6 +206,13 @@ class CatchUp(
     val slotsPlayed: Int,
     val skipped: Boolean
 )
+
+class SessionResult(
+    val ok: Boolean, val message: String,
+    val gains: List<Triple<Player, Int, Boolean>> = emptyList(), val streak: Int = 0
+)
+
+class YouthResult(val ok: Boolean, val message: String, val player: Player? = null)
 
 class WeekReport(
     val slotLabel: String,
