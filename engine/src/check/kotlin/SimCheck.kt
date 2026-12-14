@@ -90,6 +90,44 @@ fun adPolicyAndSeason() {
     check(!g2.adDue, "tras mostrarse, se reinicia")
 }
 
+fun schedule() {
+    println("== Calendario automático ==")
+    val h = 3_600_000L
+    val t0 = 1_000_000_000_000L
+    val g = Game.create(31)
+    g.startCareer("Cal", g.clubsInTier(4).first().id, t0)
+    check(g.autoMode && g.nextSlotAt == t0 + 7 * h, "al empezar, el primer partido es en 7 h")
+    check(g.runDue(t0 + 7 * h - 1) == null, "antes de la hora no se juega nada")
+    val r1 = g.runDue(t0 + 7 * h)!!
+    check(r1.slotsPlayed == 1 && r1.reports.size == 1 && !r1.skipped, "a la hora exacta se juega 1 partido")
+    check(g.nextSlotAt == t0 + 14 * h, "el siguiente queda 7 h después")
+    val r2 = g.runDue(t0 + 14 * h + 3 * 7 * h)!!
+    check(r2.slotsPlayed == 4 && r2.reports.size == 4, "tras 4 turnos de ausencia se juegan 4 partidos")
+    // ausencia enorme: máximo una temporada y se reajusta el reloj
+    val big = t0 + 100L * 24 * h
+    val r3 = g.runDue(big)!!
+    check(r3.slotsPlayed == 23 && r3.skipped, "una ausencia enorme simula como máximo 23 jornadas")
+    check(g.nextSlotAt == big + 7 * h, "el reloj se reajusta desde ahora")
+    check(g.runDue(big + 1) == null, "no vuelve a jugar de inmediato")
+    // adelantar reinicia el reloj; modo manual no usa reloj
+    val now2 = big + 2 * h
+    g.advanceNow(now2)
+    check(g.nextSlotAt == now2 + 7 * h, "adelantar un partido reinicia el reloj")
+    g.setAuto(false, 7, now2)
+    check(g.runDue(now2 + 1000 * h) == null, "con el modo automático apagado no se juega solo")
+    g.setAuto(true, 3, now2)
+    check(g.intervalHours() == 3 && g.nextSlotAt == now2 + 3 * h, "cambiar el intervalo reinicia el reloj")
+    // los anuncios siguen contando por partidos del usuario
+    val g2 = Game.create(32)
+    g2.startCareer("Ad", g2.clubsInTier(4).first().id, t0)
+    val rr = g2.runDue(t0 + 7 * h * 6)!!
+    check(rr.reports.size == 6 && g2.adDue, "tras 6 partidos automáticos hay anuncio pendiente")
+    // guardado conserva el calendario
+    val bos = ByteArrayOutputStream(); ObjectOutputStream(bos).use { it.writeObject(g2) }
+    val g3 = ObjectInputStream(ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g3.autoMode && g3.nextSlotAt == g2.nextSlotAt && g3.intervalHours() == 7, "el calendario se guarda y se carga")
+}
+
 fun saveLoad() {
     println("== Guardado/carga (serialización) ==")
     val g = Game.create(11)
@@ -198,6 +236,7 @@ fun main() {
 fun matchCalibrationSafe() {
     matchCalibration()
     adPolicyAndSeason()
+    schedule()
     saveLoad()
     actions()
     economy()

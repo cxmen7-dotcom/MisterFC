@@ -59,6 +59,48 @@ class Game(seed: Long) : Serializable {
     var totalUserMatches = 0
         private set
 
+    // Calendario automático: cada `intervalMs` se juega una jornada (liga o copa) sin tocar nada.
+    // Al abrir la app se juegan las que ya tocaron según el reloj del teléfono.
+    var autoMode = false
+        private set
+    var intervalMs = 7 * 3_600_000L
+        private set
+    var nextSlotAt = 0L
+        private set
+
+    fun intervalHours(): Int = if (intervalMs <= 0) 7 else (intervalMs / 3_600_000L).toInt()
+
+    fun setAuto(enabled: Boolean, hours: Int, now: Long = System.currentTimeMillis()) {
+        autoMode = enabled
+        intervalMs = hours.coerceIn(1, 48) * 3_600_000L
+        if (enabled) nextSlotAt = now + intervalMs
+    }
+
+    /** Juega los partidos que ya tocaron. Máximo una temporada (23 jornadas); si faltó más, se reajusta el reloj. */
+    fun runDue(now: Long = System.currentTimeMillis(), maxSlots: Int = 23): CatchUp? {
+        if (!careerStarted || fired || !autoMode || intervalMs <= 0 || nextSlotAt <= 0L || now < nextSlotAt) return null
+        val reports = ArrayList<MatchReport>()
+        var summary: SeasonSummary? = null
+        var n = 0
+        while (!fired && now >= nextSlotAt && n < maxSlots) {
+            val w = advance()
+            w.userMatch?.let { reports.add(it) }
+            if (w.seasonSummary != null) summary = w.seasonSummary
+            nextSlotAt += intervalMs
+            n++
+        }
+        var skipped = false
+        if (now >= nextSlotAt) { skipped = true; nextSlotAt = now + intervalMs }
+        return CatchUp(reports, summary, n, skipped)
+    }
+
+    /** Jugar ahora (adelantar). En modo automático el reloj del siguiente partido se reinicia. */
+    fun advanceNow(now: Long = System.currentTimeMillis()): WeekReport {
+        val w = advance()
+        if (autoMode) nextSlotAt = now + intervalMs
+        return w
+    }
+
     val userClub: Club get() = clubs[userClubId]
     val careerStarted: Boolean get() = userClubId >= 0
 
@@ -228,9 +270,11 @@ class Game(seed: Long) : Serializable {
         if (objectiveRank <= 2 && userClub.tier > 1) "Ascender: terminar entre los 2 primeros"
         else "Terminar entre los $objectiveRank primeros"
 
-    fun startCareer(manager: String, clubId: Int) {
+    fun startCareer(manager: String, clubId: Int, now: Long = System.currentTimeMillis()) {
         require(clubs[clubId].tier == 4) { "Debes empezar en la última división" }
         userClubId = clubId
+        autoMode = true
+        nextSlotAt = now + intervalMs
         managerName = manager.ifBlank { "Mister" }
         val c = clubs[clubId]
         c.isUser = true

@@ -39,9 +39,15 @@ class MainActivity : ComponentActivity() {
     /** El jugador cierra el resumen del partido; si toca anuncio (cada 6 partidos) se intenta mostrar. */
     private fun continueAfterMatch() {
         vm.closeReport()
+        vm.closeCatchUp()
         if (vm.takePendingAd()) {
             ads.show(this) { vm.adShown() }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.checkSchedule()
     }
 
     override fun onStop() {

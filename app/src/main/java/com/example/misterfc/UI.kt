@@ -20,6 +20,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import com.example.misterfc.engine.CatchUp
 import com.example.misterfc.engine.EventType
 import com.example.misterfc.engine.Game
 import com.example.misterfc.engine.MatchReport
@@ -227,6 +229,14 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
     val snack = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableStateOf(0) }
 
+    // Calendario automático: revisa cada pocos segundos si ya toca jugar algún partido.
+    LaunchedEffect(Unit) {
+        while (true) {
+            vm.checkSchedule()
+            delay(5000)
+        }
+    }
+
     LaunchedEffect(vm.toast) {
         vm.toast?.let { snack.showSnackbar(it); vm.toast = null }
     }
@@ -273,7 +283,8 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
         }
 
         vm.report?.let { MatchDialog(it, onContinueAfterMatch) }
-        if (vm.report == null) vm.summary?.let { SeasonDialog(it, g) { vm.closeSummary() } }
+        if (vm.report == null) vm.catchUp?.let { CatchUpDialog(it, onContinueAfterMatch) }
+        if (vm.report == null && vm.catchUp == null) vm.summary?.let { SeasonDialog(it, g) { vm.closeSummary() } }
     }
 }
 
@@ -360,6 +371,29 @@ fun MatchDialog(r: MatchReport, onContinue: () -> Unit) {
                     Text("${e.minute}' $icon ${e.text}", fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp))
                 }
                 if (res.events.isEmpty()) Text("Partido sin incidencias.", color = C.Dim)
+            }
+        }
+    )
+}
+
+@Composable
+fun CatchUpDialog(c: CatchUp, onContinue: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = {},
+        confirmButton = { Button(onClick = onContinue) { Text("Continuar") } },
+        title = { Text("Mientras no estabas") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Se jugaron ${c.slotsPlayed} jornada(s) automáticamente.")
+                if (c.skipped) Text("Estuviste fuera mucho tiempo: solo se simuló hasta una temporada.", color = C.Gold,
+                    fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                for (r in c.reports) {
+                    val tag = when { r.userWon -> "✅"; r.userLost -> "❌"; else -> "➖" }
+                    Text("$tag ${r.round}: ${r.homeName} ${r.result.homeGoals}-${r.result.awayGoals} ${r.awayName}",
+                        fontSize = 13.sp, modifier = Modifier.padding(vertical = 3.dp))
+                }
+                if (c.reports.isEmpty()) Text("Tu equipo no jugó en estas rondas.", color = C.Dim)
             }
         }
     )

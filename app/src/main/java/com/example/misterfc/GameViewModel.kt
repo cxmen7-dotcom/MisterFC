@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import android.graphics.Bitmap
+import com.example.misterfc.engine.CatchUp
 import com.example.misterfc.engine.Game
 import com.example.misterfc.engine.MatchReport
 import com.example.misterfc.engine.OfferResult
@@ -37,6 +38,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var toast by mutableStateOf<String?>(null)
     var crest by mutableStateOf<ImageBitmap?>(null)
+        private set
+    var catchUp by mutableStateOf<CatchUp?>(null)
         private set
 
     private var pendingAd = false
@@ -125,7 +128,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun play() {
         val g = game ?: return
         if (g.fired) return
-        val w = g.advance()
+        val w = g.advanceNow()
         report = w.userMatch
         summary = w.seasonSummary
         // El anuncio solo se considera cuando hubo un partido del usuario
@@ -135,6 +138,23 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeReport() { report = null }
+    fun closeCatchUp() { catchUp = null }
+
+    /**
+     * Calendario automático: juega los partidos que ya tocaron según el reloj del teléfono.
+     * No se ejecuta si hay un resultado abierto en pantalla, para no pisarlo.
+     */
+    fun checkSchedule() {
+        val g = game ?: return
+        if (report != null || summary != null || catchUp != null) return
+        val r = g.runDue() ?: return
+        if (r.slotsPlayed == 1 && r.reports.size == 1) report = r.reports[0]
+        else if (r.slotsPlayed > 1) catchUp = r
+        if (r.summary != null) summary = r.summary
+        pendingAd = r.reports.isNotEmpty() && g.adDue
+        tick++
+        save()
+    }
     fun closeSummary() { summary = null }
 
     /** true una sola vez cuando toca intentar mostrar el anuncio. */

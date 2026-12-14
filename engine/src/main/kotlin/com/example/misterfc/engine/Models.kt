@@ -170,6 +170,14 @@ class MatchReport(
     val userLost: Boolean get() = if (userIsHome) result.awayWon else result.homeWon
 }
 
+/** Resultado de jugar los partidos que ya tocaron según el reloj (calendario automático). */
+class CatchUp(
+    val reports: List<MatchReport>,
+    val summary: SeasonSummary?,
+    val slotsPlayed: Int,
+    val skipped: Boolean
+)
+
 class WeekReport(
     val slotLabel: String,
     val userMatch: MatchReport?,

@@ -19,6 +19,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.example.misterfc.engine.Club
 import com.example.misterfc.engine.Cup
 import com.example.misterfc.engine.Economy
@@ -105,6 +109,10 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                 } else {
                     Text("Sorteo de copa: tu rival se define al jugar.")
                 }
+                if (g.autoMode && g.nextSlotAt > 0) {
+                    Spacer(Modifier.height(12.dp))
+                    KickoffInfo(g.nextSlotAt)
+                }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
@@ -118,8 +126,16 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                     ) { Text("Táctica", fontWeight = FontWeight.Bold) }
                 }
                 Spacer(Modifier.height(10.dp))
-                Button(onClick = { vm.play() }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
-                    Text(if (next?.playing == false) "Simular ronda" else "Jugar", fontWeight = FontWeight.Black, fontSize = 17.sp)
+                if (g.autoMode) {
+                    OutlinedButton(onClick = { vm.play() }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                        Text("Adelantar partido (jugar ahora)", fontWeight = FontWeight.Bold)
+                    }
+                    Text("Los partidos se juegan solos a su hora, incluso si la app estaba cerrada: al abrirla se ponen al día.",
+                        color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                } else {
+                    Button(onClick = { vm.play() }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                        Text(if (next?.playing == false) "Simular ronda" else "Jugar", fontWeight = FontWeight.Black, fontSize = 17.sp)
+                    }
                 }
                 val left = (g.adEvery - g.matchesSinceAd).coerceAtLeast(0)
                 Text(
@@ -159,6 +175,25 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
 
     if (preview && next != null && next.opponentId >= 0) {
         PreviewDialog(g, g.clubs[next.opponentId], table.indexOfFirst { it.clubId == next.opponentId } + 1, rank) { preview = false }
+    }
+}
+
+/** Hora del próximo partido y cuenta regresiva (se actualiza cada segundo). */
+@Composable
+private fun KickoffInfo(target: Long) {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    val left = target - now
+    val whenText = remember(target) { SimpleDateFormat("EEE d MMM, h:mm a", Locale("es", "CO")).format(Date(target)) }
+    val countdown = when {
+        left <= 0 -> "jugándose ahora…"
+        left >= 3_600_000L -> "en ${left / 3_600_000L}h ${(left / 60_000L) % 60}m"
+        else -> "en ${(left / 60_000L) % 60}m ${(left / 1000L) % 60}s"
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(whenText, fontSize = 20.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.height(6.dp))
+        Pill("⏱ $countdown", C.Gold)
     }
 }
 
@@ -717,6 +752,36 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
             KeyValue("Taquilla esta temporada", g.money(c.seasonGate))
             KeyValue("Premios esta temporada", g.money(c.seasonPrize))
             KeyValue("Bonos de patrocinador", g.money(c.seasonBonus))
+        }
+
+        SectionTitle("Calendario de partidos")
+        Panel {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("Partidos automáticos", fontWeight = FontWeight.Bold)
+                    Text("Se juegan solos, uno cada cierto tiempo", color = C.Dim, fontSize = 13.sp)
+                }
+                Switch(checked = g.autoMode, onCheckedChange = { on -> vm.act { it.setAuto(on, it.intervalHours()) } })
+            }
+            if (g.autoMode) {
+                Spacer(Modifier.height(10.dp))
+                Text("Un partido cada…", color = C.Dim, fontSize = 13.sp)
+                ChipRow(listOf(1, 3, 7, 12, 24), g.intervalHours(), { "$it h" }) { h -> vm.act { it.setAuto(true, h) } }
+                val seasonHours = 23 * g.intervalHours()
+                Text(
+                    "Una temporada (23 jornadas) dura ≈ " +
+                        (if (seasonHours >= 48) "${"%.1f".format(seasonHours / 24.0)} días" else "$seasonHours horas") + ".",
+                    fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)
+                )
+                Text(
+                    "Si no abres la app, los partidos que tocaron se juegan al volver (hasta una temporada). " +
+                        "Usa el reloj del teléfono y se guarda tu alineación automática.",
+                    fontSize = 12.sp, color = C.Dim, modifier = Modifier.padding(top = 4.dp)
+                )
+            } else {
+                Text("Modo manual: tú decides cuándo jugar con el botón Jugar.", fontSize = 12.sp, color = C.Dim,
+                    modifier = Modifier.padding(top = 6.dp))
+            }
         }
 
         SectionTitle("Escudo del club")
