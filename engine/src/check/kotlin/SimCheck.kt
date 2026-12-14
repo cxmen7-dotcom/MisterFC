@@ -128,6 +128,51 @@ fun schedule() {
     check(g3.autoMode && g3.nextSlotAt == g2.nextSlotAt && g3.intervalHours() == 7, "el calendario se guarda y se carga")
 }
 
+fun eventsCheck() {
+    println("== Eventos (doble XP, taquilla, fichajes) ==")
+    val h = 3_600_000L
+    val t0 = 1_000_000_000_000L
+    val ev = listOf(
+        GameEvent("a", Events.TRAINING_XP, "Doble XP", "", 2.0, t0, t0 + 10_000 * h),
+        GameEvent("b", Events.GATE, "Taquilla x2", "", 2.0, t0, t0 + 10_000 * h),
+        GameEvent("c", Events.TRANSFER, "Fichajes -30%", "", 0.7, t0, t0 + 10_000 * h),
+        GameEvent("d", Events.TRAINING_XP, "Futuro", "", 3.0, t0 + 20_000 * h, t0 + 30_000 * h),
+        GameEvent("e", Events.PRIZE, "Mal escrito", "", 99.0, t0, t0 + 10_000 * h)
+    )
+    val b = Events.boostsAt(ev, t0 + h)
+    check(b.trainingXp == 2.0 && b.gate == 2.0 && b.transferPrice == 0.7, "los eventos activos se aplican")
+    check(b.prize == 5.0, "un multiplicador absurdo (99) se limita a 5")
+    check(Events.boostsAt(ev, t0 - 1).any.not(), "antes de empezar no hay efecto")
+    check(Events.boostsAt(ev, t0 + 10_001 * h).trainingXp == 1.0, "al terminar el evento vuelve a lo normal")
+    check(Events.boostsAt(ev, t0 + 25_000 * h).trainingXp == 3.0, "un evento futuro se activa en su fecha")
+
+    fun run(withEvents: Boolean): Game {
+        val g = Game.create(555)
+        if (withEvents) g.boostProvider = { t -> Events.boostsAt(ev, t) }
+        g.startCareer("Ev", g.clubsInTier(4).first().id, t0)
+        g.runDue(t0 + 7 * h * 22)   // 22 jornadas: antes de que termine la temporada y se reinicien contadores
+        return g
+    }
+    val base = run(false); val boosted = run(true)
+    fun gain(g: Game) = g.userClub.players.filter { it.age <= 24 }.sumOf { it.ovr + it.progress }
+    val gb = gain(base); val gx = gain(boosted)
+    println("  suma nivel+progreso jóvenes: normal=${"%.1f".format(gb)}  con doble XP=${"%.1f".format(gx)}")
+    check(gx > gb, "con doble XP los jóvenes progresan más que sin evento")
+    val ratio = boosted.userClub.seasonGate.toDouble() / base.userClub.seasonGate
+    println("  taquilla normal=${base.userClub.seasonGate}  con evento=${boosted.userClub.seasonGate}  (x${"%.2f".format(ratio)})")
+    check(ratio in 1.95..2.05, "el evento de taquilla duplica los ingresos de entradas")
+    check(boosted.userClub.players.size == base.userClub.players.size, "el resto del juego no cambia")
+    val p = base.clubs.first { !it.isUser }.players.first()
+    boosted.boostProvider = { _ -> Events.boostsAt(ev, t0 + h) }   // fija 'ahora' dentro del evento
+    val normal = base.askingPrice(base.findPlayer(p.id)!!)
+    val disc = boosted.askingPrice(boosted.findPlayer(p.id)!!)
+    check(disc < normal && Math.abs(disc - normal * 0.7) <= normal * 0.02, "el descuento de fichajes baja el precio un 30%")
+    // el proveedor no se guarda en el archivo y la partida sigue cargando
+    val bos = ByteArrayOutputStream(); ObjectOutputStream(bos).use { it.writeObject(boosted) }
+    val back = ObjectInputStream(ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(back.boostProvider == null && back.askingPrice(back.findPlayer(p.id)!!) == normal, "al cargar, sin proveedor, todo vuelve a lo normal")
+}
+
 fun saveLoad() {
     println("== Guardado/carga (serialización) ==")
     val g = Game.create(11)
@@ -237,6 +282,7 @@ fun matchCalibrationSafe() {
     matchCalibration()
     adPolicyAndSeason()
     schedule()
+    eventsCheck()
     saveLoad()
     actions()
     economy()

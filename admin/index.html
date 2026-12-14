@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mister FC · Consola de eventos</title>
+<style>
+  :root{--bg:#0b0d12;--card:#16181f;--hi:#1f222b;--line:#2a2e39;--acc:#3ddc97;--gold:#f5b83d;--dim:#8b91a0;--txt:#f2f4f8;--red:#e5484d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px 16px 60px;max-width:720px;margin-inline:auto}
+  h1{font-size:26px;margin:8px 0 2px}
+  h2{font-size:17px;margin:22px 0 8px}
+  p.sub{color:var(--dim);margin:0 0 12px}
+  .card{background:var(--card);border-radius:20px;padding:14px;margin:8px 0}
+  label{display:block;color:var(--dim);font-size:13px;margin:10px 0 4px}
+  input,select,textarea{width:100%;background:var(--hi);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit}
+  textarea{min-height:64px;resize:vertical}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .row>*{flex:1 1 140px}
+  button{background:var(--hi);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer}
+  button.primary{background:var(--acc);color:#05120c;border-color:var(--acc)}
+  button.danger{color:var(--red)}
+  button:disabled{opacity:.5}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chips button{font-size:14px;padding:9px 12px;border-radius:50px}
+  .ev h3{margin:0;font-size:16px}
+  .tag{display:inline-block;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700;margin-right:6px}
+  .on{background:#173b2d;color:var(--acc)} .soon{background:#3a2c10;color:var(--gold)} .off{background:var(--hi);color:var(--dim)}
+  .dim{color:var(--dim);font-size:13px}
+  #msg{position:sticky;bottom:10px;margin-top:14px;padding:12px;border-radius:14px;display:none;font-weight:600}
+  #msg.ok{display:block;background:#173b2d;color:var(--acc)} #msg.err{display:block;background:#3b1a1c;color:#ff8a8e}
+  details summary{cursor:pointer;color:var(--dim)}
+  ol{padding-left:20px;color:var(--dim);font-size:14px}
+</style>
+</head>
+<body>
+<h1>🎮 Consola de eventos</h1>
+<p class="sub">Controla los eventos de Mister FC (doble experiencia, taquilla, fichajes…). Los jugadores los reciben cuando abren el juego con internet.</p>
+
+<div class="card">
+  <details id="conn">
+    <summary><b>Conexión</b> <span id="connState" class="dim"></span></summary>
+    <label>Token de GitHub (solo se guarda en este navegador)</label>
+    <input id="token" type="password" placeholder="github_pat_…" autocomplete="off">
+    <div class="row">
+      <div><label>Usuario</label><input id="owner"></div>
+      <div><label>Repositorio</label><input id="repo"></div>
+      <div><label>Rama</label><input id="branch"></div>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="primary" id="btnConnect">Conectar y cargar eventos</button></div>
+    <ol>
+      <li>En GitHub: <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>.</li>
+      <li>En <i>Repository access</i> elige <b>Only select repositories</b> y marca solo <b>MisterFC</b>.</li>
+      <li>En <i>Permissions → Repository permissions</i> pon <b>Contents: Read and write</b>.</li>
+      <li>Copia el token y pégalo arriba. No lo compartas con nadie.</li>
+    </ol>
+  </details>
+</div>
+
+<h2>Eventos</h2>
+<div id="list"></div>
+<div class="row"><button id="btnClean">Quitar los terminados</button></div>
+
+<h2>Nuevo evento</h2>
+<div class="card">
+  <div class="dim">Atajos:</div>
+  <div class="chips" style="margin-top:6px">
+    <button data-p="xp">⚡ Doble XP 24 h</button>
+    <button data-p="gate">🎟 Taquilla ×2 · 48 h</button>
+    <button data-p="prize">🏆 Premios ×2 · 24 h</button>
+    <button data-p="transfer">🏷 Fichajes −30% · 12 h</button>
+    <button data-p="ann">📢 Anuncio · 24 h</button>
+  </div>
+  <label>Tipo</label>
+  <select id="type">
+    <option value="training_xp">⚡ Experiencia de entrenamiento (multiplicador)</option>
+    <option value="gate_income">🎟 Ingresos de taquilla (multiplicador)</option>
+    <option value="prize_money">🏆 Premios de liga y copa (multiplicador)</option>
+    <option value="transfer_discount">🏷 Descuento en fichajes (0.7 = −30%)</option>
+    <option value="announcement">📢 Solo anuncio (sin efecto)</option>
+  </select>
+  <label>Título</label><input id="title" maxlength="60">
+  <label>Mensaje (opcional)</label><textarea id="message" maxlength="140"></textarea>
+  <label id="multLabel">Multiplicador (2 = doble)</label><input id="mult" type="number" step="0.1" value="2">
+  <div class="row">
+    <div><label>Empieza</label><input id="start" type="datetime-local"></div>
+    <div><label>Termina</label><input id="end" type="datetime-local"></div>
+  </div>
+  <div class="row" style="margin-top:12px"><button id="btnAdd">➕ Agregar a la lista</button></div>
+</div>
+
+<div class="row" style="margin-top:16px"><button class="primary" id="btnSave" disabled>💾 Guardar y publicar</button></div>
+<p class="dim">Al guardar, el cambio queda en tu repositorio. Los celulares lo reciben en unos minutos (GitHub guarda una copia temporal de hasta 5 min).</p>
+<div id="msg"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const cfg = {
+  token: localStorage.getItem('mfc_token') || '',
+  owner: localStorage.getItem('mfc_owner') || 'cxmen7-dotcom',
+  repo: localStorage.getItem('mfc_repo') || 'MisterFC',
+  branch: localStorage.getItem('mfc_branch') || 'main'
+};
+let events = [], sha = null, dirty = false;
+
+$('#token').value = cfg.token; $('#owner').value = cfg.owner; $('#repo').value = cfg.repo; $('#branch').value = cfg.branch;
+if (!cfg.token) $('#conn').open = true;
+
+function say(text, ok = true) {
+  const m = $('#msg'); m.textContent = text; m.className = ok ? 'ok' : 'err';
+  clearTimeout(say.t); say.t = setTimeout(() => { m.className = ''; }, 6000);
+}
+const api = path => `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}`;
+const headers = () => ({ 'Authorization': 'Bearer ' + cfg.token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' });
+const b64enc = s => btoa(unescape(encodeURIComponent(s)));
+const b64dec = s => decodeURIComponent(escape(atob(s.replace(/\n/g, ''))));
+
+function setDirty(v) { dirty = v; $('#btnSave').disabled = !v || !cfg.token; }
+
+async function load() {
+  cfg.token = $('#token').value.trim(); cfg.owner = $('#owner').value.trim();
+  cfg.repo = $('#repo').value.trim(); cfg.branch = $('#branch').value.trim() || 'main';
+  localStorage.setItem('mfc_token', cfg.token); localStorage.setItem('mfc_owner', cfg.owner);
+  localStorage.setItem('mfc_repo', cfg.repo); localStorage.setItem('mfc_branch', cfg.branch);
+  if (!cfg.token) { say('Pega tu token de GitHub primero.', false); return; }
+  try {
+    const r = await fetch(api('events.json') + '?ref=' + encodeURIComponent(cfg.branch), { headers: headers(), cache: 'no-store' });
+    if (r.status === 404) { events = []; sha = null; render(); setDirty(false); $('#connState').textContent = '· conectado (archivo nuevo)'; say('Conectado. Aún no hay eventos.'); return; }
+    if (r.status === 401 || r.status === 403) { say('El token no es válido o no tiene permiso sobre el repositorio.', false); return; }
+    if (!r.ok) { say('Error de GitHub: ' + r.status, false); return; }
+    const j = await r.json();
+    sha = j.sha;
+    const data = JSON.parse(b64dec(j.content));
+    events = Array.isArray(data.events) ? data.events : [];
+    render(); setDirty(false);
+    $('#connState').textContent = '· conectado';
+    $('#conn').open = false;
+    say('Eventos cargados (' + events.length + ').');
+  } catch (e) { say('No se pudo conectar: ' + e.message, false); }
+}
+
+async function save() {
+  const body = {
+    message: 'Consola: actualizar eventos',
+    content: b64enc(JSON.stringify({ version: 1, updated: Date.now(), events }, null, 2) + '\n'),
+    branch: cfg.branch
+  };
+  if (sha) body.sha = sha;
+  $('#btnSave').disabled = true;
+  try {
+    const r = await fetch(api('events.json'), { method: 'PUT', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.status === 409 || r.status === 422) { say('El archivo cambió desde otro lugar. Pulsa «Conectar y cargar» y vuelve a intentar.', false); setDirty(true); return; }
+    if (!r.ok) { say('No se pudo guardar (' + r.status + '). Revisa el permiso «Contents: Read and write».', false); setDirty(true); return; }
+    const j = await r.json(); sha = j.content.sha;
+    setDirty(false); say('✔ Publicado. Los jugadores lo recibirán en unos minutos.');
+  } catch (e) { say('Error al guardar: ' + e.message, false); setDirty(true); }
+}
+
+const TYPE = {
+  training_xp: ['⚡', 'Entrenamiento'], gate_income: ['🎟', 'Taquilla'], prize_money: ['🏆', 'Premios'],
+  transfer_discount: ['🏷', 'Fichajes'], announcement: ['📢', 'Anuncio']
+};
+function effect(e) {
+  const m = Number(e.multiplier) || 1;
+  if (e.type === 'transfer_discount') return 'Fichajes −' + Math.round((1 - m) * 100) + '%';
+  if (e.type === 'announcement') return 'Solo anuncio';
+  return (TYPE[e.type] ? TYPE[e.type][1] : e.type) + ' ×' + m;
+}
+const fmt = t => new Date(t).toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function render() {
+  const now = Date.now(), box = $('#list'); box.innerHTML = '';
+  if (!events.length) { box.innerHTML = '<div class="card dim">No hay eventos. Crea uno abajo.</div>'; return; }
+  [...events].sort((a, b) => a.start - b.start).forEach(e => {
+    const st = now >= e.end ? ['off', 'Terminado'] : now >= e.start ? ['on', 'Activo'] : ['soon', 'Programado'];
+    const d = document.createElement('div'); d.className = 'card ev';
+    const h = document.createElement('h3'); h.textContent = (TYPE[e.type] ? TYPE[e.type][0] : '❓') + ' ' + (e.title || 'Evento');
+    const tag = document.createElement('span'); tag.className = 'tag ' + st[0]; tag.textContent = st[1];
+    const p = document.createElement('div'); p.className = 'dim'; p.textContent = effect(e) + ' · ' + fmt(e.start) + ' → ' + fmt(e.end);
+    const m = document.createElement('div'); m.className = 'dim'; m.textContent = e.message || '';
+    const del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Eliminar'; del.style.marginTop = '8px';
+    del.onclick = () => { events = events.filter(x => x.id !== e.id); render(); setDirty(true); };
+    d.append(h, tag, p, m, del); box.append(d);
+  });
+}
+
+const pad = n => String(n).padStart(2, '0');
+const local = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function fillDates(hours) { const s = Date.now(); $('#start').value = local(s); $('#end').value = local(s + hours * 3600000); }
+function syncLabel() {
+  const t = $('#type').value;
+  $('#multLabel').textContent = t === 'transfer_discount' ? 'Multiplicador del precio (0.7 = 30% más barato)' : t === 'announcement' ? 'Multiplicador (se ignora)' : 'Multiplicador (2 = doble)';
+}
+const PRESETS = {
+  xp: ['training_xp', '⚡ Doble XP de entrenamiento', 'Tus jugadores progresan el doble.', 2, 24],
+  gate: ['gate_income', '🎟 Fin de semana de estadios llenos', 'Las entradas valen el doble.', 2, 48],
+  prize: ['prize_money', '🏆 Premios dobles', 'Premios de liga y copa ×2.', 2, 24],
+  transfer: ['transfer_discount', '🏷 Rebajas en el mercado', 'Fichajes 30% más baratos.', 0.7, 12],
+  ann: ['announcement', '📢 Novedad', '', 1, 24]
+};
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+  const p = PRESETS[b.dataset.p];
+  $('#type').value = p[0]; $('#title').value = p[1].replace(/^\S+\s/, ''); $('#message').value = p[2]; $('#mult').value = p[3];
+  fillDates(p[4]); syncLabel();
+});
+$('#type').onchange = syncLabel;
+
+$('#btnAdd').onclick = () => {
+  const start = new Date($('#start').value).getTime(), end = new Date($('#end').value).getTime();
+  const mult = parseFloat($('#mult').value), type = $('#type').value;
+  if (!$('#title').value.trim()) return say('Ponle un título.', false);
+  if (!(start > 0) || !(end > start)) return say('Revisa las fechas: el final debe ser después del inicio.', false);
+  if (type !== 'announcement') {
+    if (type === 'transfer_discount' && !(mult >= 0.3 && mult <= 1)) return say('Para descuento usa un valor entre 0.3 y 1 (0.7 = −30%).', false);
+    if (type !== 'transfer_discount' && !(mult >= 1 && mult <= 5)) return say('El multiplicador debe estar entre 1 y 5.', false);
+  }
+  events.push({ id: 'ev' + Date.now(), type, title: $('#title').value.trim(), message: $('#message').value.trim(), multiplier: type === 'announcement' ? 1 : mult, start, end });
+  render(); setDirty(true); say('Agregado. Falta pulsar «Guardar y publicar».');
+  $('#title').value = ''; $('#message').value = '';
+};
+$('#btnClean').onclick = () => { const n = events.length; events = events.filter(e => e.end > Date.now()); render(); if (events.length !== n) setDirty(true); };
+$('#btnConnect').onclick = load;
+$('#btnSave').onclick = save;
+
+fillDates(24); syncLabel(); render();
+if (cfg.token) load();
+</script>
+</body>
+</html>

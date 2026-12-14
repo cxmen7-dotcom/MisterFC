@@ -83,6 +83,7 @@ class Game(seed: Long) : Serializable {
         var summary: SeasonSummary? = null
         var n = 0
         while (!fired && now >= nextSlotAt && n < maxSlots) {
+            applyBoosts(nextSlotAt)
             val w = advance()
             w.userMatch?.let { reports.add(it) }
             if (w.seasonSummary != null) summary = w.seasonSummary
@@ -96,10 +97,17 @@ class Game(seed: Long) : Serializable {
 
     /** Jugar ahora (adelantar). En modo automático el reloj del siguiente partido se reinicia. */
     fun advanceNow(now: Long = System.currentTimeMillis()): WeekReport {
+        applyBoosts(now)
         val w = advance()
         if (autoMode) nextSlotAt = now + intervalMs
         return w
     }
+
+    /** Lo conecta la app: devuelve los multiplicadores de eventos activos en un momento dado. No se guarda. */
+    @Transient var boostProvider: ((Long) -> Boosts)? = null
+    @Transient private var boostsField: Boosts? = null
+    private val boosts: Boosts get() = boostsField ?: Boosts.NONE
+    private fun applyBoosts(t: Long) { boostsField = boostProvider?.invoke(t) }
 
     val userClub: Club get() = clubs[userClubId]
     val careerStarted: Boolean get() = userClubId >= 0
@@ -459,7 +467,7 @@ class Game(seed: Long) : Serializable {
         if (res.awayWon) away.sponsor?.let { away.money += it.winBonus; away.seasonBonus += it.winBonus }
 
         val att = attendance(home)
-        val gate = att * home.ticketPrice
+        val gate = (att * home.ticketPrice * (if (home.isUser) boosts.gate else 1.0)).toInt()
         home.money += gate
         home.seasonGate += gate
 
@@ -497,8 +505,9 @@ class Game(seed: Long) : Serializable {
                 if (rep != null) userReport = rep
                 winners.add(fx.winner)
                 val w = clubs[fx.winner]
-                w.money += Economy.cupPrize[slot.round]
-                w.seasonPrize += Economy.cupPrize[slot.round]
+                val cp = (Economy.cupPrize[slot.round] * (if (w.isUser) boosts.prize else 1.0)).toInt()
+                w.money += cp
+                w.seasonPrize += cp
             }
             cup.history.add(fxs)
             cup.alive = winners
@@ -565,6 +574,7 @@ class Game(seed: Long) : Serializable {
             }
             var g = rate * (0.5 + rnd.nextDouble()) * (1 + 0.12 * (c.trainingLevel - 1)) * c.intensity.growth
             if (c.focus == p.pos) g *= 1.25
+            if (c.isUser) g *= boosts.trainingXp
             p.progress += g
             if (p.progress >= 1.0) { p.progress -= 1.0; p.ovr += 1 }
         }
@@ -651,7 +661,10 @@ class Game(seed: Long) : Serializable {
         return freeAgents.firstOrNull { it.id == id }
     }
 
-    fun askingPrice(p: Player): Int = (Economy.value(p) * (1.05 + (p.id % 7) * 0.03)).toInt()
+    fun askingPrice(p: Player): Int {
+        val f = boostProvider?.invoke(System.currentTimeMillis())?.transferPrice ?: 1.0
+        return (Economy.value(p) * (1.05 + (p.id % 7) * 0.03) * f).toInt()
+    }
 
     fun scoutedPotential(p: Player): IntRange {
         if (p.clubId == userClubId) return p.pot..p.pot
@@ -855,7 +868,7 @@ class Game(seed: Long) : Serializable {
             tab.forEachIndexed { i, st ->
                 val c = clubs[st.clubId]
                 val rank = i + 1
-                val prize = (Economy.prize[t - 1] * (11 - rank) / 10.0).toInt()
+                val prize = (Economy.prize[t - 1] * (11 - rank) / 10.0 * (if (c.isUser) boosts.prize else 1.0)).toInt()
                 c.money += prize
                 c.seasonPrize += prize
                 var rd = when { rank <= 2 -> 3; rank <= 5 -> 1; rank <= 8 -> -1; else -> -3 }

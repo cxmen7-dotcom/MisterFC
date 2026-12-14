@@ -33,6 +33,8 @@ import java.util.Locale
 import com.example.misterfc.engine.Club
 import com.example.misterfc.engine.Cup
 import com.example.misterfc.engine.Economy
+import com.example.misterfc.engine.Events
+import com.example.misterfc.engine.GameEvent
 import com.example.misterfc.engine.Facility
 import com.example.misterfc.engine.Formation
 import com.example.misterfc.engine.Game
@@ -90,6 +92,12 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                 Text("Objetivo: ${g.objectiveText()}", color = C.Dim, fontSize = 13.sp)
             }
         }
+
+        // Eventos activos y próximos (programados desde la consola)
+        val clock by produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
+        for (e in vm.events.filter { it.activeAt(clock) }) EventBanner(e, clock, false)
+        for (e in vm.events.filter { it.start > clock && it.start - clock < 48 * 3_600_000L }.sortedBy { it.start }.take(2))
+            EventBanner(e, clock, true)
 
         // Próximo partido
         Box(
@@ -201,6 +209,36 @@ private fun KickoffInfo(target: Long) {
         Text(whenText, fontSize = 20.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.height(6.dp))
         Pill("⏱ $countdown", C.Gold)
+    }
+}
+
+private fun durText(ms: Long): String {
+    val m = ms / 60_000L
+    return when {
+        m >= 2880 -> "${m / 1440} días"
+        m >= 60 -> "${m / 60}h ${m % 60}m"
+        else -> "${maxOf(m, 0)} min"
+    }
+}
+
+@Composable
+private fun EventBanner(e: GameEvent, now: Long, upcoming: Boolean) {
+    val icon = when (e.type) {
+        Events.TRAINING_XP -> "⚡"; Events.GATE -> "🎟"; Events.PRIZE -> "🏆"; Events.TRANSFER -> "🏷"; else -> "📢"
+    }
+    val effect = Events.effectText(e)
+    val remaining = (if (upcoming) e.start else e.end) - now
+    Panel(color = if (upcoming) C.Card else Color(0xFF3A2C10)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, fontSize = 26.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (upcoming) "Próximamente · " + e.title.ifBlank { "Evento" } else e.title.ifBlank { "Evento" }, fontWeight = FontWeight.Bold)
+                if (effect.isNotEmpty()) Text(effect, color = C.Gold, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                if (e.message.isNotBlank()) Text(e.message, color = C.Dim, fontSize = 13.sp)
+                Text((if (upcoming) "Empieza en " else "Termina en ") + durText(remaining), color = C.Dim, fontSize = 12.sp)
+            }
+        }
     }
 }
 
@@ -868,6 +906,11 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
 
         SectionTitle("Entrenamiento")
         Panel {
+            val bx = Events.boostsAt(vm.events, System.currentTimeMillis())
+            if (bx.trainingXp > 1.0) {
+                Tag("⚡ Evento activo: experiencia ×${if (bx.trainingXp == Math.floor(bx.trainingXp)) bx.trainingXp.toInt().toString() else "%.1f".format(bx.trainingXp)}", Color(0x33F5B83D), C.Gold)
+                Spacer(Modifier.height(8.dp))
+            }
             Text("Intensidad", color = C.Dim, fontSize = 13.sp)
             ChipRow(Intensity.values().toList(), c.intensity, { it.label }) { i -> vm.act { it.setTraining(i, c.focus) } }
             Spacer(Modifier.height(8.dp))

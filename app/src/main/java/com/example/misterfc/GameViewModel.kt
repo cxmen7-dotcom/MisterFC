@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import android.graphics.Bitmap
 import com.example.misterfc.engine.CatchUp
+import com.example.misterfc.engine.Events
+import com.example.misterfc.engine.GameEvent
 import com.example.misterfc.engine.Game
 import com.example.misterfc.engine.MatchReport
 import com.example.misterfc.engine.OfferResult
@@ -41,6 +43,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var catchUp by mutableStateOf<CatchUp?>(null)
         private set
+    var events by mutableStateOf<List<GameEvent>>(emptyList())
+        private set
+    private var lastFetch = 0L
 
     private var pendingAd = false
 
@@ -50,6 +55,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     init {
         game = loadFromDisk() ?: Game.create(System.nanoTime())
         crest = CrestManager.load(getApplication())?.asImageBitmap()
+        events = EventsRepo.loadCached(getApplication())
+        attachEvents()
     }
 
     private fun loadFromDisk(): Game? = try {
@@ -120,6 +127,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         saveFile.delete()
         clearCrest()
         game = Game.create(System.nanoTime())
+        attachEvents()
         report = null
         summary = null
         pendingAd = false
@@ -157,8 +165,23 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
      * Calendario automático: juega los partidos que ya tocaron según el reloj del teléfono.
      * No se ejecuta si hay un resultado abierto en pantalla, para no pisarlo.
      */
+    private fun attachEvents() {
+        game?.boostProvider = { t -> Events.boostsAt(events, t) }
+    }
+
+    /** Descarga los eventos de la consola (máx. cada 10 min). Sin internet se queda con los últimos guardados. */
+    fun refreshEvents(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastFetch < 10 * 60_000L) return
+        lastFetch = now
+        EventsRepo.fetch(getApplication()) { list ->
+            if (list != null) { events = list; tick++ }
+        }
+    }
+
     fun checkSchedule() {
         val g = game ?: return
+        refreshEvents()
         if (report != null || summary != null || catchUp != null) return
         val r = g.runDue() ?: return
         if (r.slotsPlayed == 1 && r.reports.size == 1) report = r.reports[0]

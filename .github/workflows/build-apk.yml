@@ -3,6 +3,7 @@ name: Compilar APK
 on:
   push:
     branches: [ main, master ]
+    paths-ignore: [ 'events.json', 'admin/**', '*.md' ]
   workflow_dispatch:   # permite lanzarlo a mano desde la pestaña Actions
 
 jobs:

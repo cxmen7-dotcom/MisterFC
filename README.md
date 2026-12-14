@@ -37,3 +37,9 @@ y aparece **un intersticial cada 6 partidos tuyos**.
 2. Entra a la pestaña **Actions** → **Compilar APK** → si no arrancó sola, **Run workflow**.
 3. Cuando termine (unos 5-10 min), abre la ejecución y descarga **MisterFC-apk** (es un zip con `app-release.apk`).
 4. En el celular Android: abre `app-release.apk` e instálalo (permite "instalar apps de orígenes desconocidos" si lo pide).
+
+## Eventos y consola (doble XP, etc.)
+- `events.json` (raíz del repositorio) lo lee el juego cuando tiene internet; sin conexión usa la última copia guardada.
+- `admin/index.html` es la consola: crea, programa y elimina eventos y los publica editando `events.json`.
+  Funciona con un token fine-grained de GitHub limitado a este repositorio (permiso *Contents: Read and write*).
+- Tipos: `training_xp`, `gate_income`, `prize_money`, `transfer_discount` y `announcement`. Los efectos solo afectan al club del jugador.
