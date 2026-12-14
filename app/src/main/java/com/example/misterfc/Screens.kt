@@ -80,7 +80,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                     Spacer(Modifier.width(16.dp))
                     Column {
                         Text(c.name, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                        Text("DT ${g.managerName} · División ${c.tier}", color = C.Dim)
+                        Text("DT ${g.managerName} · ${g.leagueName()} · ${g.divName(c.tier)}", color = C.Dim)
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -89,7 +89,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                     Pill("🤝 ${g.boardConfidence}%", C.Accent)
                 }
                 Spacer(Modifier.height(8.dp))
-                Pill("🏆 ${rank}º en División ${c.tier}")
+                Pill("🏆 ${rank}º en ${g.divName(c.tier)}")
                 Spacer(Modifier.height(8.dp))
                 Text("Objetivo: ${g.objectiveText()}", color = C.Dim, fontSize = 13.sp)
             }
@@ -184,6 +184,8 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                 Text("›", fontSize = 28.sp, color = C.Accent)
             }
         }
+
+        MissionsPanel(vm, g)
 
         SectionTitle("Noticias")
         for (n in g.news.take(8)) Text("• $n", fontSize = 13.sp, color = C.Dim, modifier = Modifier.padding(vertical = 2.dp))
@@ -302,6 +304,9 @@ fun SquadScreen(vm: GameViewModel, g: Game) {
         1 -> { TacticsScreen(vm, g) { sub = 0 }; return }
         2 -> { TrainingScreen(vm, g) { sub = 0 }; return }
         3 -> { YouthScreen(vm, g) { sub = 0 }; return }
+        4 -> { ScoutScreen(vm, g) { sub = 0 }; return }
+        5 -> { NumbersScreen(vm, g) { sub = 0 }; return }
+        6 -> { FavoritesScreen(vm, g) { sub = 0 }; return }
     }
     val xiIds = g.resolveLineup(c).map { it.id }.toSet()
 
@@ -317,7 +322,10 @@ fun SquadScreen(vm: GameViewModel, g: Game) {
             ShortcutRow(listOf<Pair<String, () -> Unit>>(
                 "📋 Táctica" to { sub = 1 },
                 "🏋️ Entrenar" to { sub = 2 },
-                "🎓 Crear juvenil" to { sub = 3 }
+                "🎓 Crear juvenil" to { sub = 3 },
+                "🔭 Ojeadores" to { sub = 4 },
+                "🔢 Dorsales" to { sub = 5 },
+                "⭐ Favoritos" to { sub = 6 }
             ))
         }
         item { SegTabs(listOf("Posición", "Media", "Valor", "Edad"), sort) { sort = it } }
@@ -352,7 +360,7 @@ private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
+                    Text("${if (p.number > 0) "${p.number} · " else ""}${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (inXI) { Spacer(Modifier.width(6.dp)); Tag("XI", C.Text, C.Bg) }
                     if (p.listedPrice > 0) { Spacer(Modifier.width(6.dp)); Tag("EN VENTA", Color(0x33F5B83D), C.Gold) }
@@ -445,7 +453,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                         }.sortedWith(compareByDescending<Auction> { it.gem }.thenBy { it.endsAt })
                     }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
-                        items(list, key = { it.id }) { a -> AuctionCard(g, a, now) { bidFor = a.id } }
+                        items(list, key = { it.id }) { a -> AuctionCard(vm, g, a, now) { bidFor = a.id } }
                         if (list.isEmpty()) item { Text("No hay subastas con ese filtro.", color = C.Dim) }
                     }
                 } else if (src == 1) {
@@ -461,7 +469,11 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                             Panel {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(p.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (g.isFav(p.id)) "★" else "☆", color = C.Gold, fontSize = 20.sp,
+                                                modifier = Modifier.clickable { vm.act { it.toggleFav(p.id) } }.padding(end = 8.dp))
+                                            Text("${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                         Spacer(Modifier.height(4.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             PosChip(p.pos); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
@@ -549,7 +561,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
             }
             2 -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
                 item { Text("Tus pujas activas · ${mine.size}", fontWeight = FontWeight.Bold) }
-                items(mine, key = { it.id }) { a -> AuctionCard(g, a, now) { bidFor = a.id } }
+                items(mine, key = { it.id }) { a -> AuctionCard(vm, g, a, now) { bidFor = a.id } }
                 if (mine.isEmpty()) item { Text("No tienes pujas activas. Ve a Comprar → Subastas.", color = C.Dim, fontSize = 13.sp) }
                 item { Spacer(Modifier.height(8.dp)); Text("Ofertas directas · ${g.offers.size}", fontWeight = FontWeight.Bold) }
                 items(g.offers.toList(), key = { "o" + it.id }) { o ->
@@ -663,6 +675,9 @@ fun OfferDialog(vm: GameViewModel, g: Game, p: Player, onClose: () -> Unit) {
                 Text("${p.pos.label} · ${p.age} años · nivel ${p.ovr} · pot ${pr.first}-${pr.last}")
                 Text("Club: ${g.clubs[p.clubId].name}", color = C.Dim)
                 Text("Precio orientativo: ${g.money(g.askingPrice(p))}", color = C.Dim)
+                if (!g.isScouted(p)) OutlinedButton(onClick = { vm.doAction { it.scout(p.id) } }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text("🔍 Ojear potencial real (${g.money(g.scoutCost())})")
+                }
                 OutlinedTextField(text, { text = it.filter(Char::isDigit) }, label = { Text("Tu oferta (€)") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 if (msg.isNotEmpty()) Text(msg, color = C.Red, modifier = Modifier.padding(top = 6.dp))
@@ -679,9 +694,10 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
     var view by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Mundo")
+        Text("${g.countryInfo()?.flag ?: "🌍"} ${g.leagueName()}", color = C.Dim, fontSize = 13.sp)
         SegTabs(listOf("Tabla", "Copa", "Goles", "Historial"), view) { view = it }
         if (view == 0 || view == 2) {
-            ChipRow(listOf(1, 2, 3, 4), tier, { "División $it" }) { tier = it }
+            ChipRow(listOf(1, 2, 3, 4), tier, { g.divName(it) }) { tier = it }
             Spacer(Modifier.height(6.dp))
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -756,7 +772,7 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
                 else -> {
                     items(g.history.reversed()) { s ->
                         Panel {
-                            Text("Temporada ${s.season} · División ${s.tier}", fontWeight = FontWeight.Bold)
+                            Text("Temporada ${s.season} · ${g.divName(s.tier)}", fontWeight = FontWeight.Bold)
                             Text("${s.rank}º con ${s.points} pts · campeón ${s.champion}", fontSize = 13.sp, color = C.Dim)
                             Text("Copa: ${s.cupResult}", fontSize = 13.sp, color = C.Dim)
                             if (s.promoted) Text("Ascenso", color = C.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)

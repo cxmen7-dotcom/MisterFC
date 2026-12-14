@@ -113,6 +113,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         act { it.startCareer(name, clubId) }
     }
 
+    fun startOwnClub(manager: String, country: Int, clubName: String) {
+        act { it.startOwnClub(manager, country, clubName) }
+    }
+
     fun setCrest(bmp: Bitmap) {
         CrestManager.save(getApplication(), bmp)
         crest = bmp.asImageBitmap()
@@ -201,6 +205,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val g = game ?: return
         refreshEvents()
         tickAuctions(g)
+        if (g.careerStarted) g.touchDay(today())
         if (report != null || summary != null || catchUp != null) return
         val r = g.runDue() ?: return
         if (r.slotsPlayed == 1 && r.reports.size == 1) report = r.reports[0]

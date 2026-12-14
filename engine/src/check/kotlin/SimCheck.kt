@@ -414,6 +414,37 @@ fun newFeatures() {
     check(g3.auctions.all { g3.auctionPlayer(it) != null }, "todas las subastas apuntan a jugadores válidos")
 }
 
+fun countriesCheck() {
+    println("== Países y club propio ==")
+    val t0 = 1_700_000_000_000L
+    for (co in Countries.all) {
+        val g = Game.create(co.id * 11L)
+        g.startOwnClub("DT Prueba", co.id, "Mi Club ${co.name}", t0)
+        val uc = g.userClub
+        check(g.country == co.id && uc.name == "Mi Club ${co.name}" && uc.tier == 4, "${co.name}: club propio en división 4")
+        check(g.clubs.size == 40 && g.clubs.map { it.name }.toSet().size == 40, "${co.name}: 40 clubes con nombres únicos")
+        val own = uc.players.count { it.nat == co.id }
+        check(uc.players.size == 22 && own >= 15, "${co.name}: plantilla de 22 con mayoría del país ($own/23)")
+        val allP = g.clubs.flatMap { it.players }
+        val nameOk = allP.filter { it.nat == co.id }.count { p -> co.first.any { f -> p.name.startsWith(f + " ") } }
+        check(nameOk == allP.count { it.nat == co.id }, "${co.name}: los nombres salen de su lista")
+        check(allP.count { it.nat == co.id } > allP.size * 0.8, "${co.name}: >80% de jugadores del país")
+        check(g.divName(1) == co.divisions[0] && g.leagueName() == co.league, "${co.name}: nombres de liga/divisiones")
+        // una temporada completa
+        var s: SeasonSummary? = null
+        var n = 0
+        while (s == null && n++ < 60) s = g.advance().seasonSummary
+        check(s != null && g.clubs.all { it.players.size in 16..30 }, "${co.name}: temporada completa sin romper plantillas")
+        val bos = ByteArrayOutputStream(); ObjectOutputStream(bos).use { it.writeObject(g) }
+        val g2 = ObjectInputStream(ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+        check(g2.country == co.id && g2.userClub.name == uc.name, "${co.name}: se guarda y carga")
+        println("     ejemplo: " + g.clubsInTier(1).take(3).joinToString { it.name } + " | " + uc.players.take(3).joinToString { it.name })
+    }
+    val dup = Game.create(5); dup.startOwnClub("X", 1, "  ", t0)
+    check(dup.userClub.name.isNotBlank(), "nombre vacío conserva uno generado")
+    check(Game.create(1).suggestClubName(6).isNotBlank(), "sugerencia de nombre")
+}
+
 fun main() {
     matchCalibrationSafe()
 }
@@ -424,6 +455,7 @@ fun matchCalibrationSafe() {
     schedule()
     eventsCheck()
     newFeatures()
+    countriesCheck()
     saveLoad()
     actions()
     economy()

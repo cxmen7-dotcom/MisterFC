@@ -483,7 +483,7 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
                 RatingBadge(p.ovr, 46.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(p.name, fontSize = 19.sp, maxLines = 2)
+                    Text("${if (p.number > 0) "#${p.number} " else ""}${flagOf(p.nat)} ${p.name}", fontSize = 19.sp, maxLines = 2)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PosChip(p.pos); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim, fontSize = 13.sp)
                     }
@@ -577,7 +577,7 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
 // ---------------------------------------------------------------- subastas
 
 @Composable
-fun AuctionCard(g: Game, a: Auction, now: Long, onBid: () -> Unit) {
+fun AuctionCard(vm: GameViewModel, g: Game, a: Auction, now: Long, onBid: () -> Unit) {
     val p = g.auctionPlayer(a) ?: return
     val mine = a.bidderId == g.userClubId
     val pr = g.scoutedPotential(p)
@@ -585,8 +585,9 @@ fun AuctionCard(g: Game, a: Auction, now: Long, onBid: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (a.gem) { Text("★", color = C.Gold, fontWeight = FontWeight.Black); Spacer(Modifier.width(4.dp)) }
-                    Text(p.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (g.isFav(p.id)) "★" else "☆", color = C.Gold, fontSize = 20.sp,
+                        modifier = Modifier.clickable { vm.act { it.toggleFav(p.id) } }.padding(end = 8.dp))
+                    Text("${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -636,6 +637,9 @@ fun BidDialog(vm: GameViewModel, g: Game, a: Auction, onClose: () -> Unit) {
                 Text("${p.pos.label} · ${p.age} años · nivel ${p.ovr}")
                 Text("Puja actual: ${g.money(a.bid)} · mínima ${g.money(g.minNextBid(a))}", color = C.Dim)
                 Text("Dinero libre: ${g.money(free)}", color = C.Dim)
+                if (!g.isScouted(p)) OutlinedButton(onClick = { vm.doAction { it.scout(p.id) } }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                    Text("🔍 Ojear potencial real (${g.money(g.scoutCost())})")
+                }
                 OutlinedTextField(text, { text = it.filter(Char::isDigit) }, label = { Text("Tu puja (€)") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 Text("El dinero se bloquea mientras vas ganando. Si te superan, se libera.", color = C.Dim, fontSize = 11.sp,
@@ -645,3 +649,6 @@ fun BidDialog(vm: GameViewModel, g: Game, a: Auction, onClose: () -> Unit) {
         }
     )
 }
+
+/** Bandera (emoji) según el id de país del jugador. */
+fun flagOf(nat: Int): String = com.example.misterfc.engine.Countries.flag(nat)

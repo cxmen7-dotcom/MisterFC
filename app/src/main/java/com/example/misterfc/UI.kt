@@ -293,8 +293,9 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
 @Composable
 fun StartScreen(vm: GameViewModel, g: Game) {
     var name by rememberSaveable { mutableStateOf("") }
-    var club by rememberSaveable { mutableStateOf(-1) }
-    val options = g.clubsInTier(4)
+    var country by rememberSaveable { mutableStateOf(0) }
+    var club by rememberSaveable { mutableStateOf("") }
+    val sel = com.example.misterfc.engine.Countries.get(country)
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Image(
             painter = androidx.compose.ui.res.painterResource(R.drawable.logo), contentDescription = null,
@@ -302,29 +303,42 @@ fun StartScreen(vm: GameViewModel, g: Game) {
             contentScale = ContentScale.Crop
         )
         Spacer(Modifier.height(12.dp))
-        Text("Mister FC", fontSize = 36.sp, fontWeight = FontWeight.Black, color = C.Accent)
-        Text("Gestiona un club desde la última división hasta la gloria. Sin internet.", color = C.Dim)
+        Text("Crea tu club", fontSize = 32.sp, fontWeight = FontWeight.Black, color = C.Accent)
+        Text("Empiezas en la última división de la liga que elijas, con una plantilla aleatoria de jugadores de ese país. Sin internet.", color = C.Dim)
         Spacer(Modifier.height(16.dp))
-        OutlinedTextField(name, { name = it }, label = { Text("Tu nombre de entrenador") }, singleLine = true,
+        OutlinedTextField(name, { name = it.take(24) }, label = { Text("Tu nombre de entrenador") }, singleLine = true,
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-        SectionTitle("Elige tu club (División 4)")
-        for (c in options) {
-            val sel = club == c.id
-            Panel(onClick = { club = c.id }, color = if (sel) Color(0xFF173B2D) else C.Card) {
+        SectionTitle("1. Elige el país de tu liga")
+        for (c in com.example.misterfc.engine.Countries.all) {
+            val on = country == c.id
+            Panel(onClick = { country = c.id }, color = if (on) Color(0xFF173B2D) else C.Card) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ClubBadge(c.name, c.id, 48.dp)
+                    Text(c.flag, fontSize = 34.sp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(c.name, fontWeight = FontWeight.Bold)
-                        Text("Nivel ${"%.1f".format(g.teamStrength(c))} · Estadio ${c.capacity}", color = C.Dim, fontSize = 13.sp)
+                        Text(c.name + " · " + c.league, fontWeight = FontWeight.Bold)
+                        Text(c.tagline + " · " + c.divisions.joinToString(" › "), color = C.Dim, fontSize = 12.sp)
                     }
-                    Text(g.money(c.money), fontWeight = FontWeight.Bold, color = C.Gold)
+                    if (on) Text("✓", color = C.Accent, fontWeight = FontWeight.Black, fontSize = 20.sp)
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Button(onClick = { vm.startCareer(name, club) }, enabled = club >= 0,
-            modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Empezar carrera", fontWeight = FontWeight.Bold) }
+        SectionTitle("2. Nombre de tu club")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(club, { club = it.take(26) }, label = { Text("Nombre del club") }, singleLine = true,
+                modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp))
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(onClick = { club = g.suggestClubName(if (country == 0) 1 else country) }) { Text("🎲") }
+        }
+        Text("Usa un nombre inventado. Tu escudo propio lo eliges después en Más → Escudo del club.", color = C.Dim, fontSize = 12.sp,
+            modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = { vm.startOwnClub(name, country, club) },
+            enabled = country != 0 && club.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().height(54.dp)
+        ) { Text(if (sel == null) "Elige un país" else "Crear mi club en ${sel.name}", fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -413,14 +427,14 @@ fun SeasonDialog(s: SeasonSummary, g: Game, onClose: () -> Unit) {
         title = { Text("Fin de la temporada ${s.season}") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                KeyValue("Posición", "${s.rank}º en División ${s.tier} (${s.points} pts)", true)
+                KeyValue("Posición", "${s.rank}º en ${g.divName(s.tier)} (${s.points} pts)", true)
                 KeyValue("Campeón", s.champion)
                 KeyValue("Copa", s.cupResult)
                 KeyValue("Objetivo", if (s.objectiveMet) "Cumplido ✔" else "No cumplido ✘")
                 KeyValue("Confianza directiva", (if (s.confidenceDelta >= 0) "+" else "") + s.confidenceDelta)
                 KeyValue("Premio de liga", g.money(s.prize))
-                if (s.promoted) Text("🎉 ¡Ascenso a la División ${s.newTier}!", fontWeight = FontWeight.Bold, color = C.Accent)
-                if (s.relegated) Text("Descenso a la División ${s.newTier}", fontWeight = FontWeight.Bold, color = C.Red)
+                if (s.promoted) Text("🎉 ¡Ascenso a la ${g.divName(s.newTier)}!", fontWeight = FontWeight.Bold, color = C.Accent)
+                if (s.relegated) Text("Descenso a la ${g.divName(s.newTier)}", fontWeight = FontWeight.Bold, color = C.Red)
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 for (n in s.notes) Text("• $n", fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp))
             }

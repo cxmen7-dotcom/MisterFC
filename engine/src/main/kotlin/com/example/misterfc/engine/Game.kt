@@ -59,6 +59,13 @@ class Game(seed: Long) : Serializable {
     var totalUserMatches = 0
         private set
 
+    /** País de la liga (0 = liga genérica de partidas antiguas). */
+    var country = 0
+        private set
+    fun countryInfo(): Country? = Countries.get(country)
+    fun leagueName(): String = countryInfo()?.league ?: "Liga Mister"
+    fun divName(tier: Int): String = countryInfo()?.divisions?.getOrNull(tier - 1) ?: "División $tier"
+
     // Calendario automático: cada `intervalMs` se juega una jornada (liga o copa) sin tocar nada.
     // Al abrir la app se juegan las que ya tocaron según el reloj del teléfono.
     var autoMode = false
@@ -160,10 +167,13 @@ class Game(seed: Long) : Serializable {
     // ------------------------------------------------------------------ generación del mundo
 
     internal fun generateWorld() {
-        val places = Names.places.shuffled(rnd)
+        val ci = countryInfo()
+        val places = (ci?.places ?: Names.places).shuffled(rnd)
         for (id in 0 until TEAMS * 4) {
             val tier = id / TEAMS + 1
-            val c = Club(id, Names.prefixes.random(rnd) + " " + places[id], tier)
+            val cname = if (ci != null) Countries.clubName(ci, places[id], ci.prefixes.random(rnd))
+                        else Names.prefixes.random(rnd) + " " + places[id]
+            val c = Club(id, cname, tier)
             c.reputation = (Economy.rep[tier - 1] + gauss() * 6).roundToInt().coerceIn(3, 95)
             c.capacity = ((Economy.baseCap[tier - 1] * (0.85 + rnd.nextDouble() * 0.3)).toInt() / 50) * 50
             c.ticketPrice = Economy.price[tier - 1]
@@ -193,10 +203,23 @@ class Game(seed: Long) : Serializable {
         val age = if (forceAge > 0) forceAge else (26.5 + gauss() * 4.2).roundToInt().coerceIn(17, 36)
         val ovr = ovrTarget.roundToInt().coerceIn(25, 92)
         val pot = genPot(ovr, age)
-        val name = Names.first.random(rnd) + " " + Names.last.random(rnd)
-        val p = Player(nextPlayerId++, name, age, pos, ovr, pot, 0, 1 + rnd.nextInt(3), clubId)
+        val nat = newNat()
+        val p = Player(nextPlayerId++, genName(nat), age, pos, ovr, pot, 0, 1 + rnd.nextInt(3), clubId)
+        p.nat = nat
         p.wage = Economy.wageFor(p)
         return p
+    }
+
+    /** 88% del país de la liga, 12% extranjeros. */
+    private fun newNat(): Int {
+        if (country == 0) return 0
+        return if (rnd.nextDouble() < 0.88) country else Countries.all.random(rnd).id
+    }
+
+    private fun genName(nat: Int): String {
+        val c = Countries.get(nat)
+        return if (c == null) Names.first.random(rnd) + " " + Names.last.random(rnd)
+        else c.first.random(rnd) + " " + c.last.random(rnd)
     }
 
     private fun genSquad(c: Club) {
@@ -277,6 +300,35 @@ class Game(seed: Long) : Serializable {
     fun objectiveText(): String =
         if (objectiveRank <= 2 && userClub.tier > 1) "Ascender: terminar entre los 2 primeros"
         else "Terminar entre los $objectiveRank primeros"
+
+    /** Nombre de club sugerido para un país (sin repetir clubes reales). */
+    fun suggestClubName(countryId: Int): String {
+        val c = Countries.get(countryId) ?: return "Club " + Names.places.random(rnd)
+        return Countries.clubName(c, c.places.random(rnd), c.prefixes.random(rnd))
+    }
+
+    /**
+     * Crea el mundo del país elegido y a tu club propio en la última división,
+     * con una plantilla aleatoria de jugadores de ese país.
+     */
+    fun startOwnClub(manager: String, countryId: Int, clubName: String, now: Long = System.currentTimeMillis()) {
+        check(!careerStarted) { "La carrera ya empezó" }
+        require(Countries.get(countryId) != null) { "País desconocido" }
+        country = countryId
+        clubs.clear(); freeAgents.clear(); news.clear(); history.clear(); offers.clear()
+        nextPlayerId = 1
+        generateWorld()
+        val mine = clubs.filter { it.tier == 4 }.random(rnd)
+        val nm = clubName.trim().take(26)
+        if (nm.isNotEmpty()) {
+            // evita nombres repetidos dentro de la liga
+            clubs.firstOrNull { it !== mine && it.name.equals(nm, ignoreCase = true) }?.let { it.name = it.name + " B" }
+            mine.name = nm
+        }
+        mine.players.clear()
+        genSquad(mine)
+        startCareer(manager, mine.id, now)
+    }
 
     fun startCareer(manager: String, clubId: Int, now: Long = System.currentTimeMillis()) {
         require(clubs[clubId].tier == 4) { "Debes empezar en la última división" }
@@ -1032,8 +1084,10 @@ class Game(seed: Long) : Serializable {
             val pos = Pos.values()[weighted(doubleArrayOf(0.6, 2.0, 2.0, 1.6))]
             val ovr = 28 + uc.youthLevel * 3 + rnd.nextInt(-4, 7)
             val age = rnd.nextInt(16, 19)
-            val p = Player(nextPlayerId++, Names.first.random(rnd) + " " + Names.last.random(rnd), age, pos,
+            val nat = newNat()
+            val p = Player(nextPlayerId++, genName(nat), age, pos,
                 ovr, min(95, ovr + 18 + uc.youthLevel * 4 + rnd.nextInt(0, 15)), 0, 3, uc.id)
+            p.nat = nat
             p.wage = Economy.wageFor(p)
             p.youth = true
             uc.players.add(p)
@@ -1199,7 +1253,9 @@ class Game(seed: Long) : Serializable {
 
     fun referee(): Referee {
         val h = (season * 31 + slotIndex * 17 + userClubId * 7).let { Math.abs(it) }
-        val name = Names.first[h % Names.first.size].first() + ". " + Names.last[(h / 7) % Names.last.size]
+        val fl = countryInfo()?.first ?: Names.first
+        val ll = countryInfo()?.last ?: Names.last
+        val name = fl[h % fl.size].first() + ". " + ll[(h / 7) % ll.size]
         return Referee(name, listOf("Permisivo", "Normal", "Estricto")[(h / 3) % 3])
     }
 
@@ -1483,8 +1539,10 @@ class Game(seed: Long) : Serializable {
         val pot = (mu + gauss() * 11.0).roundToInt().coerceIn(35, 95)
         val age = 16 + rnd.nextInt(2)
         val ovr = (pot * 0.55 + 8 + rnd.nextInt(-3, 4)).roundToInt().coerceIn(25, pot)
-        val nm = name.trim().take(24).ifBlank { Names.first.random(rnd) + " " + Names.last.random(rnd) }
+        val nat = if (country == 0) 0 else country
+        val nm = name.trim().take(24).ifBlank { genName(nat) }
         val p = Player(nextPlayerId++, nm, age, pos, ovr, pot, 0, 3, uc.id)
+        p.nat = nat
         p.wage = Economy.wageFor(p)
         p.youth = true
         uc.money -= cost
