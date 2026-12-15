@@ -1,0 +1,603 @@
+package com.example.misterfc
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.clipPath
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.misterfc.engine.Club
+import com.example.misterfc.engine.Game
+import com.example.misterfc.engine.Kits
+
+// ================================================================ CAMISETAS (dibujadas, sin imágenes con licencia)
+
+private fun shirtPath(w: Float, h: Float): Path = Path().apply {
+    fun p(x: Float, y: Float) = Offset(x * w, y * h)
+    moveTo(p(0.30f, 0.05f).x, p(0.30f, 0.05f).y)
+    lineTo(p(0.40f, 0.05f).x, p(0.40f, 0.05f).y)
+    quadraticTo(p(0.5f, 0.17f).x, p(0.5f, 0.17f).y, p(0.60f, 0.05f).x, p(0.60f, 0.05f).y)
+    lineTo(p(0.70f, 0.05f).x, p(0.70f, 0.05f).y)
+    lineTo(p(0.98f, 0.24f).x, p(0.98f, 0.24f).y)
+    lineTo(p(0.86f, 0.44f).x, p(0.86f, 0.44f).y)
+    lineTo(p(0.76f, 0.35f).x, p(0.76f, 0.35f).y)
+    lineTo(p(0.76f, 0.96f).x, p(0.76f, 0.96f).y)
+    lineTo(p(0.24f, 0.96f).x, p(0.24f, 0.96f).y)
+    lineTo(p(0.24f, 0.35f).x, p(0.24f, 0.35f).y)
+    lineTo(p(0.14f, 0.44f).x, p(0.14f, 0.44f).y)
+    lineTo(p(0.02f, 0.24f).x, p(0.02f, 0.24f).y)
+    close()
+}
+
+private fun DrawScope.drawKit(k: Kits.Kit) {
+    val w = size.width; val h = size.height
+    val c1 = Color(k.c1); val c2 = Color(k.c2)
+    val path = shirtPath(w, h)
+    clipPath(path) {
+        drawRect(c1, Offset.Zero, size)
+        when (k.pattern) {
+            1 -> for (i in 0 until 7 step 2) drawRect(c2, Offset(w * (0.02f + i * 0.14f), 0f), Size(w * 0.14f, h))
+            2 -> drawRect(c2, Offset(w * 0.5f, 0f), Size(w * 0.5f, h))
+            3 -> for (r in 0 until 8) for (c in 0 until 8) if ((r + c) % 2 == 0)
+                drawRect(c2, Offset(w * c / 8f, h * r / 8f), Size(w / 8f, h / 8f))
+            4 -> drawRect(c2, Offset(w * 0.40f, 0f), Size(w * 0.20f, h))
+            5 -> { drawRect(c2, Offset(0f, 0f), Size(w, h * 0.28f)); drawRect(c2, Offset(0f, 0f), Size(w * 0.24f, h)); drawRect(c2, Offset(w * 0.76f, 0f), Size(w * 0.24f, h)) }
+            6 -> for (i in 0 until 6 step 2) drawRect(c2, Offset(0f, h * (0.1f + i * 0.15f)), Size(w, h * 0.15f))
+            7 -> { drawRect(c2, Offset(w * 0.42f, 0f), Size(w * 0.16f, h)); drawRect(c2, Offset(0f, h * 0.40f), Size(w, h * 0.14f)) }
+            8 -> drawRect(c2, Offset(0f, h * 0.38f), Size(w, h * 0.17f))
+            9 -> Path().apply {
+                moveTo(w * 0.15f, 0f); lineTo(w * 0.45f, 0f); lineTo(w * 0.95f, h); lineTo(w * 0.65f, h); close()
+            }.let { drawPath(it, c2) }
+        }
+    }
+    // cuello y contorno
+    drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(width = w * 0.015f))
+    Path().apply {
+        moveTo(w * 0.40f, h * 0.05f); quadraticTo(w * 0.5f, h * 0.17f, w * 0.60f, h * 0.05f)
+    }.let { drawPath(it, c2, style = Stroke(width = w * 0.035f)) }
+}
+
+@Composable
+fun Jersey(club: Club, size: Dp = 64.dp) {
+    val k = remember(club.kitPattern, club.kitC1, club.kitC2, club.id) { Kits.of(club) }
+    Canvas(Modifier.size(size)) { drawKit(k) }
+}
+
+@Composable
+fun JerseyKit(k: Kits.Kit, size: Dp) {
+    Canvas(Modifier.size(size)) { drawKit(k) }
+}
+
+// ================================================================ ESTILO DEL CLUB (diseñador)
+
+@Composable
+fun KitScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
+    val c = g.userClub
+    val cur = remember { Kits.of(c) }
+    var pat by rememberSaveable { mutableStateOf(cur.pattern) }
+    var i1 by rememberSaveable { mutableStateOf(Kits.colors.indexOf(cur.c1).coerceAtLeast(0)) }
+    var i2 by rememberSaveable { mutableStateOf(Kits.colors.indexOf(cur.c2).coerceAtLeast(0)) }
+    var name by rememberSaveable { mutableStateOf(c.name) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        SubHeader("Estilo del club", onBack)
+        Panel {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                JerseyKit(Kits.Kit(pat, Kits.colors[i1], Kits.colors[i2]), 150.dp)
+                ClubBadge(c.name, c.id, 84.dp, vm.crest)
+            }
+            Text("Camiseta de ${c.name}", color = C.Dim, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
+        }
+        SectionTitle("Diseño")
+        ChipRow(Kits.patterns.indices.toList(), pat, { Kits.patterns[it] }) { pat = it }
+        SectionTitle("Color principal · ${Kits.colorNames[i1]}")
+        ColorRow(i1, other = i2) { i1 = it }
+        SectionTitle("Color secundario · ${Kits.colorNames[i2]}")
+        ColorRow(i2, other = i1) { i2 = it }
+        Button(onClick = { vm.act { it.setKit(pat, i1 + 1, i2 + 1) }; vm.toast = "Equipación guardada" },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(50.dp)) { Text("Guardar equipación", fontWeight = FontWeight.Bold) }
+
+        SectionTitle("Nombre del club")
+        Panel {
+            OutlinedTextField(value = name, onValueChange = { name = it.take(26) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { vm.doAction { it.renameClub(name) } }, modifier = Modifier.padding(top = 8.dp)) { Text("Cambiar nombre") }
+        }
+        SectionTitle("Escudo")
+        CrestPanel(vm, c)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun ColorRow(sel: Int, other: Int, onPick: (Int) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Kits.colors.forEachIndexed { i, col ->
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(Color(col))
+                    .border(if (i == sel) 3.dp else 1.dp, if (i == sel) C.Accent else C.Line, CircleShape)
+                    .clickable(enabled = i != other) { onPick(i) },
+                contentAlignment = Alignment.Center
+            ) { if (i == other) Text("·", color = Color.Gray) }
+        }
+    }
+}
+
+// ================================================================ MENÚ "MÁS"
+
+private data class MenuItem(val icon: String, val label: String, val hint: String = "", val badge: String = "", val action: () -> Unit)
+
+@Composable
+private fun MenuGroup(title: String, items: List<MenuItem>) {
+    SectionTitle(title)
+    Surface(shape = RoundedCornerShape(22.dp), color = C.Card, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column {
+            items.forEachIndexed { i, it ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { it.action() }.padding(horizontal = 14.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(C.CardHi), contentAlignment = Alignment.Center) {
+                        Text(it.icon, fontSize = 19.sp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(it.label, fontWeight = FontWeight.SemiBold)
+                        if (it.hint.isNotEmpty()) Text(it.hint, color = C.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (it.badge.isNotEmpty()) { Tag(it.badge, Color(0x33F5B83D), C.Gold); Spacer(Modifier.width(8.dp)) }
+                    Text("›", fontSize = 24.sp, color = C.Dim)
+                }
+                if (i < items.size - 1) HorizontalDivider(color = C.Line, modifier = Modifier.padding(start = 64.dp))
+            }
+        }
+    }
+}
+
+/** go(tab, sub): cambia de pestaña; sub >= 0 abre una sub-pantalla de Equipo. */
+@Composable
+fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
+    var page by rememberSaveable { mutableStateOf("") }
+    val back = { page = "" }
+    val c = g.userClub
+    if (page.isNotEmpty()) {
+        if (page == "kit") { KitScreen(vm, g, back); return }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            SubHeader(pageTitle(page), back)
+            when (page) {
+                "stadium" -> {
+                    Panel {
+                        KeyValue("Capacidad", "${c.capacity}", true)
+                        KeyValue("Precio de la entrada", "€${c.ticketPrice}")
+                        KeyValue("Asistencia esperada", "${g.attendance(c)}")
+                    }
+                    TicketsPanel(vm, g)
+                }
+                "museum" -> MuseumPage(g)
+                "history" -> HistoryPage(g)
+                "finance" -> FinancePanel(vm, g)
+                "facilities" -> FacilitiesPanel(vm, g)
+                "sponsor" -> SponsorPanel(vm, g)
+                "contracts" -> ContractsPage(g)
+                "transfers" -> TransfersPage(g)
+                "calendar" -> CalendarPage(vm, g)
+                "academy" -> AcademyPanel(vm, g)
+                "training" -> TrainingSettingsPanel(vm, g)
+                "guide" -> GuidePage()
+                "account" -> AccountPage(vm, g)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+        return
+    }
+    val today = vm.today()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        ScreenTitle("Más")
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ClubBadge(c.name, c.id, 56.dp, vm.crest)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(c.name, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    Text("DT ${g.managerName} · ${g.leagueName()}", color = C.Dim, fontSize = 13.sp)
+                }
+                Jersey(c, 52.dp)
+            }
+        }
+        MenuGroup("Club", listOf(
+            MenuItem("🏟", "Estadio", "Capacidad ${c.capacity} · entradas €${c.ticketPrice}") { page = "stadium" },
+            MenuItem("🏆", "Museo del club", "${c.titles} ligas · ${c.cups} copas") { page = "museum" },
+            MenuItem("📜", "Historia del club", "${g.history.size} temporadas") { page = "history" },
+            MenuItem("👕", "Estilo del club", "Camiseta, escudo y nombre") { page = "kit" },
+            MenuItem("🏗", "Instalaciones", "Estadio, entrenamiento, cantera, ojeo") { page = "facilities" },
+            MenuItem("💰", "Finanzas", g.money(c.money)) { page = "finance" },
+            MenuItem("🔁", "Mis transferencias", "${g.transferHistory().size} movimientos") { page = "transfers" },
+            MenuItem("🤝", "Patrocinador", c.sponsor?.name ?: "Sin patrocinador", if (c.sponsor == null) "Elegir" else "") { page = "sponsor" },
+        ))
+        MenuGroup("Plantilla", listOf(
+            MenuItem("👥", "Plantilla", "${c.players.size} jugadores") { go(1, 0) },
+            MenuItem("📋", "Táctica", "${c.formation.label} · ${c.style.label}") { go(1, 1) },
+            MenuItem("🏋️", "Entrenamiento", "Entrena cada día para ganar XP", if (g.trainedToday(today)) "" else "Pendiente") { go(1, 2) },
+            MenuItem("⚙️", "Ajustes de entrenamiento", "Intensidad y enfoque") { page = "training" },
+            MenuItem("📄", "Contratos", "${c.players.count { it.contract <= 1 }} terminan esta temporada") { page = "contracts" },
+            MenuItem("🔢", "Dorsales") { go(1, 5) },
+        ))
+        MenuGroup("Cantera y ojeo", listOf(
+            MenuItem("🌱", "Crear juvenil", "Nuevas promesas con tu cantera") { go(1, 3) },
+            MenuItem("🎓", "Academia", "Nivel ${c.youthLevel}") { page = "academy" },
+            MenuItem("🔭", "Ojeadores") { go(1, 4) },
+            MenuItem("⭐", "Favoritos") { go(1, 6) },
+        ))
+        MenuGroup("Competición", listOf(
+            MenuItem("📅", "Calendario", "Partidos automáticos y avisos") { page = "calendar" },
+            MenuItem("📊", "Clasificación y copa") { go(3, -1) },
+            MenuItem("🛒", "Mercado") { go(2, -1) },
+        ))
+        MenuGroup("Cuenta", listOf(
+            MenuItem("📖", "Guía del mánager") { page = "guide" },
+            MenuItem("🪪", "Código y carrera", "Código de jugador: ${vm.playerCode}") { page = "account" },
+        ))
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+private fun pageTitle(p: String) = when (p) {
+    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "history" -> "Historia del club"; "finance" -> "Finanzas"
+    "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinador"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
+    "calendar" -> "Calendario"; "academy" -> "Academia"; "training" -> "Entrenamiento"; "guide" -> "Guía del mánager"
+    "account" -> "Código y carrera"; else -> "Más"
+}
+
+@Composable
+private fun MuseumPage(g: Game) {
+    val c = g.userClub
+    Panel {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("🏆", fontSize = 36.sp); Text("${c.titles}", fontSize = 28.sp, fontWeight = FontWeight.Black, color = C.Gold); Text("Ligas", color = C.Dim) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("🥇", fontSize = 36.sp); Text("${c.cups}", fontSize = 28.sp, fontWeight = FontWeight.Black, color = C.Gold); Text("Copas", color = C.Dim) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("⬆️", fontSize = 36.sp); Text("${g.history.count { it.promoted }}", fontSize = 28.sp, fontWeight = FontWeight.Black, color = C.Accent); Text("Ascensos", color = C.Dim) }
+        }
+    }
+    SectionTitle("Vitrina")
+    val wins = g.history.filter { it.champion == c.name || it.cupResult.contains("Campe", true) }
+    if (wins.isEmpty()) Text("Aún no hay trofeos. ¡A por el primero!", color = C.Dim)
+    for (s in wins) Panel {
+        if (s.champion == c.name) Text("🏆 Campeón de liga · Temporada ${s.season}", fontWeight = FontWeight.Bold)
+        if (s.cupResult.contains("Campe", true)) Text("🥇 Campeón de copa · Temporada ${s.season}", fontWeight = FontWeight.Bold)
+    }
+    SectionTitle("Récords")
+    Panel {
+        KeyValue("Mejor racha de entrenamiento", "${c.bestStreak} días")
+        KeyValue("Máximo goleador de la plantilla", c.players.maxByOrNull { it.goals }?.let { "${it.name} (${it.goals})" } ?: "-")
+        KeyValue("Jugador más valioso", c.players.maxByOrNull { it.ovr }?.let { "${it.name} (${it.ovr})" } ?: "-")
+    }
+}
+
+@Composable
+private fun HistoryPage(g: Game) {
+    if (g.history.isEmpty()) { Panel { Text("Todavía no has terminado ninguna temporada.", color = C.Dim) }; return }
+    for (s in g.history.reversed()) Panel {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Temporada ${s.season}", fontWeight = FontWeight.Black)
+            Text(g.divName(s.tier), color = C.Dim, fontSize = 13.sp)
+        }
+        Text("${s.rank}º con ${s.points} pts · Campeón: ${s.champion}", fontSize = 13.sp)
+        Text("Copa: ${s.cupResult}", fontSize = 13.sp, color = C.Dim)
+        if (s.promoted) Text("⬆️ Ascenso", color = C.Accent, fontSize = 13.sp)
+        if (s.relegated) Text("⬇️ Descenso", color = C.Red, fontSize = 13.sp)
+        Text(if (s.objectiveMet) "✅ Objetivo cumplido" else "❌ Objetivo no cumplido", fontSize = 12.sp, color = C.Dim)
+    }
+}
+
+@Composable
+private fun ContractsPage(g: Game) {
+    val list = g.userClub.players.sortedBy { it.contract }
+    Panel {
+        Text("Ordenados por tiempo restante de contrato. Renueva desde la ficha del jugador (Equipo → toca al jugador).", color = C.Dim, fontSize = 12.sp)
+        Spacer(Modifier.height(6.dp))
+        for (p in list) Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            RatingBadge(p.ovr, 36.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${p.pos.label} · ${p.age} años · ${g.money(p.wage)}/sem", color = C.Dim, fontSize = 12.sp)
+            }
+            Tag(if (p.contract <= 1) "Último año" else "${p.contract} años", if (p.contract <= 1) Color(0x33FF5A5A) else C.CardHi, if (p.contract <= 1) C.Red else C.Text)
+        }
+    }
+}
+
+@Composable
+private fun TransfersPage(g: Game) {
+    val h = g.transferHistory()
+    if (h.isEmpty()) { Panel { Text("Aún no has fichado ni vendido jugadores.", color = C.Dim) }; return }
+    Panel { for (t in h) Text(t, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp)) }
+}
+
+@Composable
+private fun CalendarPage(vm: GameViewModel, g: Game) {
+    CalendarPanel(vm, g)
+    val c = g.userClub
+    SectionTitle("Tus partidos de liga")
+    val rounds = g.fixtures[c.tier] ?: emptyList()
+    val mine = rounds.mapIndexedNotNull { r, list -> list.firstOrNull { it.home == c.id || it.away == c.id }?.let { r to it } }
+    Panel {
+        for ((r, f) in mine) {
+            val home = f.home == c.id
+            val opp = g.clubs[if (home) f.away else f.home].name
+            val res = if (f.played) {
+                val a = if (home) f.homeGoals else f.awayGoals; val b = if (home) f.awayGoals else f.homeGoals
+                (if (a > b) "✅ " else if (a == b) "➖ " else "❌ ") + "$a-$b"
+            } else "—"
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Text("J${r + 1}", color = C.Dim, modifier = Modifier.width(34.dp), fontSize = 13.sp)
+                Text((if (home) "vs " else "@ ") + opp, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                Text(res, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuidePage() {
+    val tips = listOf(
+        "⚽ Partidos" to "Se juegan solos a su hora si activas el calendario. Puedes adelantarlos desde Inicio.",
+        "🏋️ Entrenamiento" to "Entrena una vez al día: 100 XP = +1 de media. Intensa da más XP pero cansa y arriesga lesiones.",
+        "🔨 Subastas" to "Puja por jugadores: el dinero queda bloqueado hasta que termine la subasta o te superen.",
+        "📄 Contratos" to "Renueva a tus estrellas antes de que terminen. Su cláusula protege a tus jugadores clave.",
+        "🌱 Cantera" to "Crea juveniles y mejora la academia: las joyas (80+) son raras pero valen oro.",
+        "🎁 Misiones" to "Reclama el premio diario, completa misiones y abre el cofre. Mantén la racha 7 días.",
+        "🎡 Ruleta y pronóstico" to "Gira gratis cada día y acierta los resultados de la jornada para ganar dinero.",
+        "👕 Estilo" to "Diseña tu camiseta, cambia el nombre y sube tu escudo en Más → Estilo del club.",
+    )
+    for ((t, d) in tips) Panel { Text(t, fontWeight = FontWeight.Bold); Text(d, color = C.Dim, fontSize = 13.sp) }
+}
+
+@Composable
+private fun AccountPage(vm: GameViewModel, g: Game) {
+    var confirmNew by remember { mutableStateOf(false) }
+    CodePanel(vm, g)
+    Spacer(Modifier.height(16.dp))
+    TextButton(onClick = { confirmNew = true }) { Text("Empezar una carrera nueva", color = C.Dim) }
+    if (confirmNew) ConfirmDialog("Carrera nueva", "Se borrará tu partida actual. ¿Seguro?", "Borrar y empezar",
+        { vm.newCareer() }, { confirmNew = false })
+}
+
+// ================================================================ INICIO: clasificación, equipo, ruleta, pronóstico, apuesta
+
+@Composable
+fun MiniTable(vm: GameViewModel, g: Game, onOpen: () -> Unit) {
+    val c = g.userClub
+    val tab = remember(vm.tick) { g.standings(c.tier) }
+    val me = tab.indexOfFirst { it.clubId == c.id }
+    val show = (listOf(0, 1, 2) + listOf(me - 1, me, me + 1)).filter { it in tab.indices }.distinct().sorted()
+    Panel(onClick = onOpen) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Clasificación · ${g.divName(c.tier)}", fontWeight = FontWeight.Bold)
+            Text("Ver todo ›", color = C.Accent, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        var prev = -1
+        for (i in show) {
+            if (prev >= 0 && i > prev + 1) Text("⋮", color = C.Dim, modifier = Modifier.padding(start = 8.dp))
+            prev = i
+            val s = tab[i]; val club = g.clubs[s.clubId]
+            val col = if (club.isUser) C.Accent else C.Text
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}", Modifier.width(26.dp), color = C.Dim, fontSize = 13.sp)
+                Jersey(club, 22.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(club.name, Modifier.weight(1f), color = col, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (club.isUser) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp)
+                Text("${s.points} pts", color = col, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun TeamStatsPanel(g: Game) {
+    val c = g.userClub
+    val energy = if (c.players.isEmpty()) 0 else c.players.sumOf { it.fitness } / c.players.size
+    val injured = c.players.count { it.injured > 0 }
+    val moral = if (c.players.isEmpty()) 70 else c.players.sumOf { it.moral } / c.players.size
+    Panel {
+        Text("Tu equipo", fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+            StatCol("⚡", "$energy%", "Energía", if (energy >= 80) C.Accent else if (energy >= 60) C.Gold else C.Red)
+            StatCol("🩹", "$injured", "Lesionados", if (injured == 0) C.Accent else C.Red)
+            StatCol("😊", "$moral", "Moral", if (moral >= 70) C.Accent else if (moral >= 55) C.Gold else C.Red)
+            StatCol("📈", "${g.avgXI(c)}", "Media XI", C.Text)
+        }
+    }
+}
+
+@Composable
+private fun StatCol(icon: String, value: String, label: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(icon, fontSize = 20.sp)
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Black, color = color)
+        Text(label, color = C.Dim, fontSize = 11.sp)
+    }
+}
+
+/** Ruleta diaria, pronóstico del día y apuesta de racha. */
+@Composable
+fun FunPanels(vm: GameViewModel, g: Game) {
+    val today = vm.today()
+    RoulettePanel(vm, g, today)
+    ForecastPanel(vm, g)
+    BetPanel(vm, g, today)
+}
+
+@Composable
+private fun RoulettePanel(vm: GameViewModel, g: Game, today: Long) {
+    val can = g.canSpin(today)
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🎡", fontSize = 34.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Ruleta diaria", fontWeight = FontWeight.Bold)
+                Text("Un giro gratis al día: premios de ×1 a ×10", color = C.Dim, fontSize = 12.sp)
+            }
+            Button(onClick = { vm.doAction { it.spinRoulette(today) } }, enabled = can) { Text(if (can) "Girar" else "Mañana") }
+        }
+        if (!can && g.lastSpinIndex >= 0) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                g.rouletteMultipliers.forEachIndexed { i, m ->
+                    val hit = i == g.lastSpinIndex
+                    Surface(shape = RoundedCornerShape(10.dp), color = if (hit) C.Gold else C.CardHi) {
+                        Text("×$m", modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold, color = if (hit) C.Bg else C.Dim)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForecastPanel(vm: GameViewModel, g: Game) {
+    val fx = remember(vm.tick) { g.forecastFixtures() }
+    val saved = g.forecastSaved()
+    val claim = g.forecastPendingClaim()
+    var picks by remember(fx.size, g.forecastKey()) { mutableStateOf(saved ?: IntArray(fx.size) { -1 }) }
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🔮", fontSize = 30.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Pronóstico del día", fontWeight = FontWeight.Bold)
+                Text("Adivina los resultados de la próxima jornada de tu liga", color = C.Dim, fontSize = 12.sp)
+            }
+        }
+        if (claim) {
+            Spacer(Modifier.height(8.dp))
+            Text("Acertaste ${g.forecastCorrect()} de ${g.forecastTotal()}.", fontSize = 13.sp)
+            Button(onClick = { vm.doAction { it.claimForecast() } }, modifier = Modifier.padding(top = 6.dp)) { Text("Reclamar premio") }
+        } else if (fx.isEmpty()) {
+            Text("Hoy no hay jornada de liga (es de copa o fin de temporada).", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        } else {
+            Spacer(Modifier.height(8.dp))
+            val locked = saved != null
+            fx.forEachIndexed { i, f ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(g.clubs[f.home].name, Modifier.weight(1f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    for ((k, lab) in listOf("1", "X", "2").withIndex()) {
+                        val on = picks.getOrNull(i) == k
+                        Surface(
+                            onClick = { if (!locked) picks = picks.copyOf().also { it[i] = k } },
+                            shape = RoundedCornerShape(10.dp), color = if (on) C.Accent else C.CardHi,
+                            modifier = Modifier.padding(horizontal = 3.dp)
+                        ) {
+                            Text(lab, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontWeight = FontWeight.Bold,
+                                color = if (on) Color(0xFF05120C) else C.Text)
+                        }
+                    }
+                    Text(g.clubs[f.away].name, Modifier.weight(1f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+                }
+            }
+            if (locked) Text("✅ Pronóstico guardado. Se resuelve al jugarse la jornada.", color = C.Accent, fontSize = 12.sp)
+            else Button(onClick = { vm.doAction { it.setForecast(picks) } }, enabled = picks.none { it < 0 }, modifier = Modifier.padding(top = 6.dp)) { Text("Guardar pronóstico") }
+            val b = g.forecastReward(fx.size, fx.size)
+            Text("Premio: 3+ aciertos ${g.money(g.forecastReward(3, fx.size))} · todos ${g.money(b)}", color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun BetPanel(vm: GameViewModel, g: Game, today: Long) {
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🎯", fontSize = 30.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Apuesta de racha", fontWeight = FontWeight.Bold)
+                Text("Apuesta dinero y entra 7 días seguidos: cobras el doble", color = C.Dim, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (g.betActive()) {
+            LinearProgressIndicator(progress = { g.betProgress() / 7f }, modifier = Modifier.fillMaxWidth(), color = C.Gold, trackColor = C.Line)
+            Text("Día ${g.betProgress()}/7 · apostaste ${g.money(g.betStake())} → cobras ${g.money(g.betPayout())}", fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        } else {
+            if (g.betLost) Text("Perdiste la última apuesta por faltar un día.", color = C.Red, fontSize = 12.sp)
+            if (g.dailyClaimable(today)) Text("Reclama primero tu premio diario para apostar.", color = C.Dim, fontSize = 12.sp)
+            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (amt in g.betOptions()) OutlinedButton(onClick = { vm.doAction { it.placeStreakBet(today, amt) } }) { Text(g.money(amt)) }
+            }
+        }
+    }
+}
+
+// ================================================================ MUNDO: ranking y explorar
+
+@Composable
+fun RankingPanel(g: Game) {
+    val all = remember(g.season, g.slotIndex) {
+        g.clubs.sortedWith(compareBy<Club> { it.tier }.thenByDescending { g.teamStrength(it) })
+    }
+    val me = all.indexOfFirst { it.isUser } + 1
+    Panel {
+        Text("Tu posición: #$me de ${all.size}", fontWeight = FontWeight.Black, color = C.Accent)
+        Text("Ranking por división y nivel del XI inicial", color = C.Dim, fontSize = 12.sp)
+    }
+    Panel {
+        all.forEachIndexed { i, club ->
+            val col = if (club.isUser) C.Accent else C.Text
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}", Modifier.width(30.dp), color = C.Dim, fontSize = 13.sp)
+                Jersey(club, 22.dp)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(club.name, color = col, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp,
+                        fontWeight = if (club.isUser) FontWeight.Bold else FontWeight.Normal)
+                    Text(g.divName(club.tier), color = C.Dim, fontSize = 11.sp)
+                }
+                Text("%.1f".format(g.teamStrength(club)), color = col, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun ExplorePanel(g: Game) {
+    Text("Tu carrera se juega en un solo país. Estos son los 6 campeonatos del juego:", color = C.Dim, fontSize = 13.sp,
+        modifier = Modifier.padding(vertical = 4.dp))
+    for (ct in com.example.misterfc.engine.Countries.all) {
+        val mine = ct.id == g.country
+        Panel(color = if (mine) Color(0xFF173B2D) else C.Card) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(ct.flag, fontSize = 34.sp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(ct.name, fontWeight = FontWeight.Black)
+                    Text(ct.league, color = C.Dim, fontSize = 13.sp)
+                }
+                if (mine) Tag("Tu liga", C.Accent, Color(0xFF05120C))
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(ct.divisions.mapIndexed { i, d -> "${i + 1}. $d" }.joinToString("  ·  "), fontSize = 12.sp, color = C.Dim)
+            Text(ct.tagline, fontSize = 12.sp, color = C.Dim)
+        }
+    }
+}

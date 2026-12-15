@@ -188,7 +188,10 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
             }
         }
 
+        MiniTable(vm, g) { go(3) }
+        TeamStatsPanel(g)
         MissionsPanel(vm, g)
+        FunPanels(vm, g)
 
         SectionTitle("Noticias")
         for (n in g.news.take(8)) Text("• $n", fontSize = 13.sp, color = C.Dim, modifier = Modifier.padding(vertical = 2.dp))
@@ -252,8 +255,10 @@ private fun EventBanner(e: GameEvent, now: Long, upcoming: Boolean) {
 @Composable
 private fun TeamCol(club: Club, rank: Int, pts: Int, crest: androidx.compose.ui.graphics.ImageBitmap?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(112.dp)) {
-        ClubBadge(club.name, club.id, 64.dp, crest)
-        Spacer(Modifier.height(6.dp))
+        ClubBadge(club.name, club.id, 56.dp, crest)
+        Spacer(Modifier.height(4.dp))
+        Jersey(club, 40.dp)
+        Spacer(Modifier.height(4.dp))
         Text(club.name, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text("${rank}º · $pts pts", color = C.Dim, fontSize = 13.sp)
     }
@@ -298,9 +303,9 @@ private fun PreviewRow(label: String, a: String, b: String) {
 // ================================================================ EQUIPO
 
 @Composable
-fun SquadScreen(vm: GameViewModel, g: Game) {
+fun SquadScreen(vm: GameViewModel, g: Game, subState: MutableState<Int>) {
     val c = g.userClub
-    var sub by rememberSaveable { mutableStateOf(0) }   // 0 plantilla, 1 táctica, 2 entrenamiento, 3 juvenil
+    var sub by subState   // 0 plantilla, 1 táctica, 2 entrenamiento, 3 juvenil, 4 ojeadores, 5 dorsales, 6 favoritos
     var sort by rememberSaveable { mutableStateOf(0) }
     var openPlayer by remember { mutableIntStateOf(-1) }
     when (sub) {
@@ -698,7 +703,7 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Mundo")
         Text("${g.countryInfo()?.flag ?: "🌍"} ${g.leagueName()}", color = C.Dim, fontSize = 13.sp)
-        SegTabs(listOf("Tabla", "Copa", "Goles", "Historial"), view) { view = it }
+        SegTabs(listOf("Tabla", "Copa", "Goles", "Historial", "Ranking", "Explorar"), view) { view = it }
         if (view == 0 || view == 2) {
             ChipRow(listOf(1, 2, 3, 4), tier, { g.divName(it) }) { tier = it }
             Spacer(Modifier.height(6.dp))
@@ -772,6 +777,8 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
                     }
                     if (sc.isEmpty()) item { Text("Aún no hay goles.", color = C.Dim) }
                 }
+                4 -> item { RankingPanel(g) }
+                5 -> item { ExplorePanel(g) }
                 else -> {
                     items(g.history.reversed()) { s ->
                         Panel {
@@ -792,15 +799,10 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
 // ================================================================ MÁS (club: finanzas, instalaciones, cantera...)
 
 @Composable
-fun MoreScreen(vm: GameViewModel, g: Game) {
+fun CodePanel(vm: GameViewModel, g: Game) {
     val c = g.userClub
-    var confirmNew by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
-    var notify by remember { mutableStateOf(Notifier.enabled(ctx)) }
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshReminder() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        ScreenTitle("Club")
-
+    Column {
         Panel {
             Text("Tu código de jugador", color = C.Dim, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -813,6 +815,13 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
             }
             Text("Dáselo al administrador si quiere enviarte un regalo de dinero desde la consola.", color = C.Dim, fontSize = 12.sp)
         }
+    }
+}
+
+@Composable
+fun FinancePanel(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    Column {
         Panel {
             KeyValue("Caja", g.money(c.money), true)
             KeyValue("Ingresos semanales (patrocinio + TV)", g.money(c.lastIncome))
@@ -823,6 +832,16 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
             KeyValue("Bonos de patrocinador", g.money(c.seasonBonus))
         }
 
+    }
+}
+
+@Composable
+fun CalendarPanel(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    val ctx = LocalContext.current
+    var notify by remember { mutableStateOf(Notifier.enabled(ctx)) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshReminder() }
+    Column {
         SectionTitle("Calendario de partidos")
         Panel {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -868,9 +887,13 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
             }
         }
 
-        SectionTitle("Escudo del club")
-        CrestPanel(vm, c)
+    }
+}
 
+@Composable
+fun TicketsPanel(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    Column {
         SectionTitle("Entradas")
         Panel {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -886,6 +909,13 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
             Text("Subir el precio da más por entrada pero llena menos el estadio.", fontSize = 12.sp, color = C.Dim)
         }
 
+    }
+}
+
+@Composable
+fun FacilitiesPanel(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    Column {
         SectionTitle("Instalaciones")
         for (f in Facility.values()) {
             val lvl = Economy.level(c, f)
@@ -906,6 +936,13 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
             }
         }
 
+    }
+}
+
+@Composable
+fun AcademyPanel(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    Column {
         SectionTitle("Cantera")
         val typ = g.youthTypical()
         Panel {
@@ -925,6 +962,13 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
                 modifier = Modifier.padding(top = 8.dp))
         }
 
+    }
+}
+
+@Composable
+fun TrainingSettingsPanel(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    Column {
         SectionTitle("Entrenamiento")
         Panel {
             val bx = Events.boostsAt(vm.events, System.currentTimeMillis())
@@ -943,6 +987,13 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
                 modifier = Modifier.padding(top = 6.dp))
         }
 
+    }
+}
+
+@Composable
+fun SponsorPanel(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    Column {
         SectionTitle("Patrocinio")
         val sp = c.sponsor
         if (sp != null) Panel {
@@ -959,10 +1010,6 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        TextButton(onClick = { confirmNew = true }) { Text("Empezar una carrera nueva", color = C.Dim) }
-        Spacer(Modifier.height(24.dp))
     }
-    if (confirmNew) ConfirmDialog("Carrera nueva", "Se borrará tu partida actual. ¿Seguro?", "Borrar y empezar",
-        { vm.newCareer() }, { confirmNew = false })
 }
+

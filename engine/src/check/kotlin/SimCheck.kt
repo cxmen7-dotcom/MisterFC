@@ -468,6 +468,51 @@ fun giftsCheck() {
     check(g2.claimGifts(evs, "ABC123", t0).isEmpty(), "los regalos cobrados se recuerdan tras guardar y cargar")
 }
 
+fun extrasCheck() {
+    println("== Equipación, ruleta, pronóstico, apuesta, historial ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(2024); g.startCareer("Extra", g.clubsInTier(4).first().id, t0)
+    val uc = g.userClub
+    val k0 = Kits.of(uc); val k1 = Kits.of(g.clubs[3])
+    check(k0.c1 != k0.c2 && g.clubs.all { Kits.of(it).c1 != Kits.of(it).c2 }, "equipación con dos colores distintos")
+    g.setKit(6, 2, 2)
+    val k = Kits.of(uc)
+    check(k.pattern == 6 && k.c1 == Kits.colors[1] && k.c2 != k.c1, "equipación elegida se respeta")
+    check(!g.renameClub("A").accepted && g.renameClub("Nuevo Nombre").accepted && uc.name == "Nuevo Nombre", "renombrar club")
+    check(!g.renameClub(g.clubs.first { !it.isUser }.name).accepted, "no permite nombre repetido")
+    g.touchDay(60000)
+    uc.money = 1_000_000
+    val m = uc.money
+    check(g.spinRoulette(60000).accepted && uc.money > m && !g.spinRoulette(60000).accepted, "ruleta una vez al día")
+    // pronóstico
+    val fx = g.forecastFixtures()
+    check(fx.size == 4 || fx.size == 5 || fx.isEmpty(), "pronóstico: partidos ajenos de la jornada (${fx.size})")
+    check(fx.size == 4, "liga de 10 equipos: 4 partidos ajenos + el tuyo")
+    check(!g.setForecast(IntArray(fx.size) { 5 }).accepted, "pronóstico inválido")
+    check(g.setForecast(IntArray(fx.size) { 0 }).accepted && g.forecastSaved() != null, "pronóstico guardado")
+    g.advance()
+    check(g.forecastPendingClaim(), "tras la jornada se resuelve")
+    val mm = uc.money
+    check(g.claimForecast().accepted && !g.claimForecast().accepted && uc.money >= mm, "reclamar pronóstico una vez")
+    // apuesta de racha
+    uc.money = 1_000_000
+    g.claimDaily(60000)
+    check(!g.placeStreakBet(60001, 1000).accepted, "apuesta exige premio diario del día")
+    val amt = g.betOptions()[0]
+    check(g.placeStreakBet(60000, amt).accepted && g.betActive(), "apuesta aceptada")
+    val before = uc.money
+    for (d in 60001L..60007L) g.claimDaily(d)
+    check(!g.betActive() && uc.money > before + amt * 2 - 1, "7 días seguidos cobra el doble")
+    g.claimDaily(60010); g.placeStreakBet(60010, amt)
+    g.claimDaily(60013)
+    check(!g.betActive() && g.betLost, "faltar un día pierde la apuesta")
+    // historial de fichajes
+    uc.money = 5_000_000
+    val tgt = g.clubs.first { !it.isUser && it.players.size > 20 }.players.first()
+    g.payClause(tgt.id)
+    check(g.transferHistory().any { it.contains(tgt.name) }, "historial de fichajes registra la compra")
+}
+
 fun main() {
     matchCalibrationSafe()
 }
@@ -480,6 +525,7 @@ fun matchCalibrationSafe() {
     newFeatures()
     countriesCheck()
     giftsCheck()
+    extrasCheck()
     saveLoad()
     actions()
     economy()

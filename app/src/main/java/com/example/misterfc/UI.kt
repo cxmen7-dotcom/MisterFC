@@ -228,6 +228,7 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val t = vm.tick // fuerza redibujar cuando cambia el juego
     val snack = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableStateOf(0) }
+    val squadSub = rememberSaveable { mutableStateOf(0) }
 
     // Calendario automático: revisa cada pocos segundos si ya toca jugar algún partido.
     LaunchedEffect(Unit) {
@@ -253,7 +254,7 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
                     NavigationBar(containerColor = C.Card) {
                         MainTab.values().forEachIndexed { i, tb ->
                             NavigationBarItem(
-                                selected = tab == i, onClick = { tab = i },
+                                selected = tab == i, onClick = { if (i == 1 && tab != 1) squadSub.value = 0; tab = i },
                                 colors = NavigationBarItemDefaults.colors(
                                     indicatorColor = C.CardHi, selectedTextColor = C.Text, unselectedTextColor = C.Dim
                                 ),
@@ -279,10 +280,10 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
                 Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 14.dp)) {
                     when (MainTab.values()[tab]) {
                         MainTab.HOME -> HomeScreen(vm, g) { tab = it }
-                        MainTab.SQUAD -> SquadScreen(vm, g)
+                        MainTab.SQUAD -> SquadScreen(vm, g, squadSub)
                         MainTab.MARKET -> MarketScreen(vm, g)
                         MainTab.WORLD -> WorldScreen(vm, g)
-                        MainTab.MORE -> MoreScreen(vm, g)
+                        MainTab.MORE -> MoreScreen(vm, g) { t, sb -> if (sb >= 0) squadSub.value = sb; tab = t }
                     }
                 }
             }

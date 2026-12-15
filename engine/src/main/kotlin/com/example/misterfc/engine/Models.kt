@@ -120,6 +120,10 @@ class Club(val id: Int, var name: String, var tier: Int) : Serializable {
     var talk = 0
     /** Prima por partido: 0 ninguna, 1 pequeña, 2 buena, 3 grande. */
     var bonus = 0
+    /** Equipación: dibujo y colores (índices; 0 en colores = automático según el club). */
+    var kitPattern = 0
+    var kitC1 = 0
+    var kitC2 = 0
     var lastTrainDay = 0L
     var trainStreak = 0
     var bestStreak = 0

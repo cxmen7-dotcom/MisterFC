@@ -619,6 +619,7 @@ class Game(seed: Long) : Serializable {
                 log("${clubs[winners[0]].name} gana la Copa")
             }
         }
+        if (!slot.isCup) resolveForecast(slot.round)
         weeklyUpdate()
         slotIndex++
         var summary: SeasonSummary? = null
@@ -804,6 +805,12 @@ class Game(seed: Long) : Serializable {
         p.wage = Economy.wageFor(p)
         to.players.add(p)
         offers.removeAll { it.playerId == p.id }
+        if (to.isUser || from?.isUser == true) {
+            val tl = transferLogList()
+            tl.add(0, if (to.isUser) "T$season · ➡ Fichaje: ${p.name} (${p.ovr}) por ${money(fee)}" + (if (from != null) " · desde ${from.name}" else "")
+                      else "T$season · ⬅ Venta: ${p.name} (${p.ovr}) por ${money(fee)} · a ${to.name}")
+            while (tl.size > 60) tl.removeAt(tl.size - 1)
+        }
         if (to.isUser && from?.isUser != true) { wSign++; dBid = 1 }
     }
 
@@ -1702,6 +1709,7 @@ class Game(seed: Long) : Serializable {
         if (lastLoginDay == day) return OfferResult(false, "Ya reclamaste el premio de hoy.")
         loginStreak = streakAfterClaim(day)
         lastLoginDay = day
+        betTick(day)
         val r = dailyReward(loginStreak)
         userClub.money += r
         return OfferResult(true, "Racha de $loginStreak día(s): +${money(r)}")
@@ -1731,5 +1739,141 @@ class Game(seed: Long) : Serializable {
             out.add(msg)
         }
         return out
+    }
+
+    // ------------------------------------------------------------------ historial de fichajes y equipación
+
+    private var transferLogF: ArrayList<String>? = null
+    private fun transferLogList(): ArrayList<String> { var l = transferLogF; if (l == null) { l = ArrayList(); transferLogF = l }; return l }
+    fun transferHistory(): List<String> = transferLogF ?: emptyList()
+
+    fun setKit(pattern: Int, c1: Int, c2: Int) {
+        val c = userClub
+        c.kitPattern = pattern.coerceIn(0, Kits.patterns.size - 1)
+        c.kitC1 = c1.coerceIn(1, Kits.colors.size)
+        c.kitC2 = if (c2 == c1) (c2 % Kits.colors.size) + 1 else c2.coerceIn(1, Kits.colors.size)
+    }
+
+    fun renameClub(name: String): OfferResult {
+        val n = name.trim().take(26)
+        if (n.length < 3) return OfferResult(false, "El nombre es muy corto.")
+        if (clubs.any { it !== userClub && it.name.equals(n, true) }) return OfferResult(false, "Ya existe un club con ese nombre.")
+        userClub.name = n
+        return OfferResult(true, "Tu club ahora se llama $n")
+    }
+
+    // ------------------------------------------------------------------ ruleta, pronóstico y apuesta de racha
+
+    var lastSpinDay = 0L
+        private set
+    var lastSpinIndex = -1
+        private set
+    val rouletteMultipliers = intArrayOf(1, 2, 1, 3, 1, 5, 2, 10)
+    private val rouletteWeights = doubleArrayOf(20.0, 18.0, 20.0, 14.0, 12.0, 6.0, 8.0, 2.0)
+
+    fun canSpin(day: Long) = lastSpinDay != day
+
+    fun spinRoulette(day: Long): OfferResult {
+        if (lastSpinDay == day) return OfferResult(false, "Ya giraste la ruleta hoy.")
+        val i = weighted(rouletteWeights)
+        lastSpinDay = day; lastSpinIndex = i
+        val r = rewardBase(false) * rouletteMultipliers[i]
+        userClub.money += r
+        return OfferResult(true, "🎡 La ruleta cayó en ×${rouletteMultipliers[i]}: +${money(r)}")
+    }
+
+    private var fcKey = 0
+    private var fcPicks: IntArray? = null
+    private var fcResolved = false
+    private var fcCorrect = 0
+    private var fcClaimed = false
+
+    /** Partidos de la próxima jornada de tu liga (si la próxima fecha es de liga). */
+    fun forecastFixtures(): List<Fixture> {
+        if (!careerStarted || slotIndex >= calendar.size) return emptyList()
+        val s = calendar[slotIndex]
+        if (s.isCup) return emptyList()
+        return fixtures[userClub.tier]!![s.round].filter { it.home != userClubId && it.away != userClubId }
+    }
+
+    fun forecastKey() = season * 100 + slotIndex + 1
+    fun forecastSaved(): IntArray? = if (fcKey == forecastKey() && !fcResolved) fcPicks else null
+    fun forecastPendingClaim(): Boolean = fcResolved && !fcClaimed && fcKey != 0
+    fun forecastCorrect(): Int = fcCorrect
+    fun forecastTotal(): Int = fcPicks?.size ?: 0
+    fun forecastReward(correct: Int, total: Int): Int {
+        val b = rewardBase(false)
+        return when { total > 0 && correct == total -> b * 8; correct >= total - 1 && total >= 4 -> b * 3; correct >= 3 -> b; else -> 0 }
+    }
+
+    fun setForecast(picks: IntArray): OfferResult {
+        val fx = forecastFixtures()
+        if (fx.isEmpty()) return OfferResult(false, "Hoy no hay jornada de liga para pronosticar.")
+        if (picks.size != fx.size || picks.any { it !in 0..2 }) return OfferResult(false, "Elige un resultado para cada partido.")
+        if (fcResolved && !fcClaimed && fcKey != forecastKey()) return OfferResult(false, "Reclama primero tu premio anterior.")
+        fcKey = forecastKey(); fcPicks = picks.copyOf(); fcResolved = false; fcClaimed = false; fcCorrect = 0
+        return OfferResult(true, "Pronóstico guardado. Se resuelve cuando se juegue la jornada.")
+    }
+
+    private fun resolveForecast(slotRound: Int) {
+        val picks = fcPicks ?: return
+        if (fcKey != forecastKey() || fcResolved) return
+        val fx = fixtures[userClub.tier]!![slotRound].filter { it.home != userClubId && it.away != userClubId }
+        if (fx.size != picks.size) return
+        var ok = 0
+        for (i in fx.indices) {
+            val f = fx[i]
+            val r = if (f.homeGoals > f.awayGoals) 0 else if (f.homeGoals == f.awayGoals) 1 else 2
+            if (r == picks[i]) ok++
+        }
+        fcCorrect = ok; fcResolved = true; fcClaimed = false
+        log("🔮 Pronóstico: acertaste $ok de ${fx.size}")
+    }
+
+    fun claimForecast(): OfferResult {
+        if (!forecastPendingClaim()) return OfferResult(false, "No hay premio por reclamar.")
+        val total = fcPicks?.size ?: 0
+        val r = forecastReward(fcCorrect, total)
+        fcClaimed = true
+        if (r > 0) userClub.money += r
+        return OfferResult(true, if (r > 0) "🔮 Acertaste $fcCorrect de $total: +${money(r)}" else "Acertaste $fcCorrect de $total. Sin premio esta vez.")
+    }
+
+    private var betAmount = 0
+    private var betDays = 0
+    private var betLastDay = 0L
+    var betLost = false
+        private set
+
+    fun betActive() = betAmount > 0
+    fun betProgress() = betDays
+    fun betPayout() = betAmount * 2
+    fun betStake() = betAmount
+    fun betOptions(): List<Int> = listOf(1, 3, 8).map { rewardBase(false) * it }
+
+    fun placeStreakBet(day: Long, amount: Int): OfferResult {
+        if (betAmount > 0) return OfferResult(false, "Ya tienes una apuesta en curso.")
+        if (lastLoginDay != day) return OfferResult(false, "Primero reclama tu premio diario de hoy.")
+        if (userClub.money < amount) return OfferResult(false, "No tienes fondos.")
+        userClub.money -= amount
+        betAmount = amount; betDays = 0; betLastDay = day; betLost = false
+        return OfferResult(true, "Apuesta de ${money(amount)}: entra 7 días seguidos y cobra ${money(amount * 2)}.")
+    }
+
+    /** Se llama al reclamar el premio diario: avanza o pierde la apuesta. */
+    private fun betTick(day: Long) {
+        if (betAmount <= 0 || day == betLastDay) return
+        if (day == betLastDay + 1) {
+            betDays++; betLastDay = day
+            if (betDays >= 7) {
+                val p = betAmount * 2
+                userClub.money += p
+                log("🎯 ¡Ganaste la apuesta de racha! +${money(p)}")
+                betAmount = 0; betDays = 0
+            }
+        } else {
+            log("🎯 Perdiste la apuesta de racha: faltaste un día.")
+            betAmount = 0; betDays = 0; betLost = true
+        }
     }
 }
