@@ -11,7 +11,11 @@ class GameEvent(
     val message: String,
     val multiplier: Double,
     val start: Long,
-    val end: Long
+    val end: Long,
+    /** Solo para regalos de dinero: cantidad. */
+    val amount: Long = 0L,
+    /** Solo para regalos: código del jugador que lo recibe (vacío = todos). */
+    val target: String = ""
 ) {
     fun activeAt(t: Long): Boolean = t in start until end
 }
@@ -34,6 +38,8 @@ object Events {
     const val PRIZE = "prize_money"
     const val TRANSFER = "transfer_discount"
     const val ANNOUNCEMENT = "announcement"
+    const val GIFT = "gift_money"
+    const val MAX_GIFT = 10_000_000L
 
     /** Varios eventos del mismo tipo no se suman: gana el mejor. Los valores se limitan para evitar errores de tipeo. */
     fun boostsAt(events: List<GameEvent>, t: Long): Boosts {
@@ -57,6 +63,7 @@ object Events {
         GATE -> "Taquilla ×${fmt(e.multiplier.coerceIn(1.0, 5.0))}"
         PRIZE -> "Premios ×${fmt(e.multiplier.coerceIn(1.0, 5.0))}"
         TRANSFER -> "Fichajes -${((1.0 - e.multiplier.coerceIn(0.3, 1.0)) * 100).toInt()}%"
+        GIFT -> "Regalo de dinero"
         else -> ""
     }
 }

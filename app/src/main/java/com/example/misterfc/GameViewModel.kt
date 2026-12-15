@@ -201,9 +201,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    val playerCode: String by lazy { EventsRepo.playerCode(getApplication()) }
+
+    private fun claimGifts(g: Game) {
+        if (!g.careerStarted || g.fired || events.none { it.type == Events.GIFT }) return
+        val msgs = g.claimGifts(events, playerCode, System.currentTimeMillis())
+        if (msgs.isNotEmpty()) { toast = msgs.joinToString("\n"); tick++; save() }
+    }
+
     fun checkSchedule() {
         val g = game ?: return
         refreshEvents()
+        claimGifts(g)
         tickAuctions(g)
         if (g.careerStarted) g.touchDay(today())
         if (report != null || summary != null || catchUp != null) return

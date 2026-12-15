@@ -32,12 +32,29 @@ object EventsRepo {
                 out.add(
                     GameEvent(
                         o.optString("id", "ev$i"), o.optString("type", ""), o.optString("title", ""),
-                        o.optString("message", ""), o.optDouble("multiplier", 1.0), start, end
+                        o.optString("message", ""), o.optDouble("multiplier", 1.0), start, end,
+                        o.optLong("amount", 0L), o.optString("target", "").trim().uppercase()
                     )
                 )
             }
         } catch (e: Exception) { /* JSON dañado: se ignora */ }
         return out
+    }
+
+    /** Código corto de este teléfono para recibir regalos dirigidos desde la consola. */
+    fun playerCode(ctx: Context): String {
+        val f = File(ctx.filesDir, "player_code.txt")
+        try {
+            if (f.exists()) {
+                val t = f.readText().trim()
+                if (t.length == 6) return t
+            }
+        } catch (e: Exception) { }
+        val alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+        val rnd = java.security.SecureRandom()
+        val code = (1..6).map { alphabet[rnd.nextInt(alphabet.length)] }.joinToString("")
+        try { f.writeText(code) } catch (e: Exception) { }
+        return code
     }
 
     fun loadCached(ctx: Context): List<GameEvent> = try {

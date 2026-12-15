@@ -445,6 +445,29 @@ fun countriesCheck() {
     check(Game.create(1).suggestClubName(6).isNotBlank(), "sugerencia de nombre")
 }
 
+fun giftsCheck() {
+    println("== Regalos de dinero desde la consola ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(77); g.startCareer("Regalo", g.clubsInTier(4).first().id, t0)
+    val m0 = g.userClub.money
+    val evs = listOf(
+        GameEvent("g1", Events.GIFT, "Para todos", "", 1.0, t0 - 1000, t0 + 10_000, 5000L, ""),
+        GameEvent("g2", Events.GIFT, "Solo ABC123", "", 1.0, t0 - 1000, t0 + 10_000, 7000L, "abc123"),
+        GameEvent("g3", Events.GIFT, "Otro jugador", "", 1.0, t0 - 1000, t0 + 10_000, 9000L, "ZZZ999"),
+        GameEvent("g4", Events.GIFT, "Futuro", "", 1.0, t0 + 50_000, t0 + 90_000, 1000L, ""),
+        GameEvent("g5", Events.GIFT, "Exagerado", "", 1.0, t0 - 1000, t0 + 10_000, 999_999_999_999L, "ABC123")
+    )
+    val r1 = g.claimGifts(evs, "ABC123", t0)
+    check(r1.size == 3, "recibe el de todos, el suyo (sin importar mayúsculas) y el exagerado: ${r1.size}")
+    check(g.userClub.money == m0 + 5000 + 7000 + Events.MAX_GIFT, "monto correcto y limitado a ${Events.MAX_GIFT}")
+    check(g.claimGifts(evs, "ABC123", t0).isEmpty(), "no se cobra dos veces")
+    check(g.claimGifts(evs, "ABC123", t0 + 60_000).size == 1, "el programado se cobra cuando empieza")
+    check(Game.create(1).claimGifts(evs, "ABC123", t0).isEmpty(), "sin carrera iniciada no hay regalo")
+    val bos = ByteArrayOutputStream(); ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = ObjectInputStream(ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.claimGifts(evs, "ABC123", t0).isEmpty(), "los regalos cobrados se recuerdan tras guardar y cargar")
+}
+
 fun main() {
     matchCalibrationSafe()
 }
@@ -456,6 +479,7 @@ fun matchCalibrationSafe() {
     eventsCheck()
     newFeatures()
     countriesCheck()
+    giftsCheck()
     saveLoad()
     actions()
     economy()

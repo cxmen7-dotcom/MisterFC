@@ -97,8 +97,8 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
 
         // Eventos activos y próximos (programados desde la consola)
         val clock by produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
-        for (e in vm.events.filter { it.activeAt(clock) }) EventBanner(e, clock, false)
-        for (e in vm.events.filter { it.start > clock && it.start - clock < 48 * 3_600_000L }.sortedBy { it.start }.take(2))
+        for (e in vm.events.filter { it.activeAt(clock) && it.type != Events.GIFT }) EventBanner(e, clock, false)
+        for (e in vm.events.filter { it.type != Events.GIFT && it.start > clock && it.start - clock < 48 * 3_600_000L }.sortedBy { it.start }.take(2))
             EventBanner(e, clock, true)
 
         // Próximo partido
@@ -798,6 +798,18 @@ fun MoreScreen(vm: GameViewModel, g: Game) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         ScreenTitle("Club")
 
+        Panel {
+            Text("Tu código de jugador", color = C.Dim, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(vm.playerCode, fontSize = 26.sp, fontWeight = FontWeight.Black, color = C.Gold)
+                OutlinedButton(onClick = {
+                    val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("codigo", vm.playerCode))
+                    vm.toast = "Código copiado"
+                }) { Text("Copiar") }
+            }
+            Text("Dáselo al administrador si quiere enviarte un regalo de dinero desde la consola.", color = C.Dim, fontSize = 12.sp)
+        }
         Panel {
             KeyValue("Caja", g.money(c.money), true)
             KeyValue("Ingresos semanales (patrocinio + TV)", g.money(c.lastIncome))

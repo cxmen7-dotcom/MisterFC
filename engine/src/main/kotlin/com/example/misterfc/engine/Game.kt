@@ -1706,4 +1706,30 @@ class Game(seed: Long) : Serializable {
         userClub.money += r
         return OfferResult(true, "Racha de $loginStreak día(s): +${money(r)}")
     }
+
+    // ------------------------------------------------------------------ regalos desde la consola
+
+    private var giftsF: HashSet<String>? = null
+
+    /**
+     * Aplica los regalos de dinero activos que apuntan a todos o a este código de jugador.
+     * Cada regalo se cobra una sola vez por partida (se guarda el id).
+     */
+    fun claimGifts(events: List<GameEvent>, code: String, now: Long): List<String> {
+        if (!careerStarted || fired) return emptyList()
+        var set = giftsF
+        if (set == null) { set = HashSet(); giftsF = set }
+        val out = ArrayList<String>()
+        for (e in events) {
+            if (e.type != Events.GIFT || !e.activeAt(now) || e.id in set) continue
+            if (e.target.isNotEmpty() && !e.target.equals(code, ignoreCase = true)) continue
+            val amt = e.amount.coerceIn(1L, Events.MAX_GIFT)
+            userClub.money += amt
+            set.add(e.id)
+            val msg = "🎁 Regalo recibido: +${money(amt)}" + (if (e.title.isNotBlank()) " · ${e.title}" else "")
+            log(msg)
+            out.add(msg)
+        }
+        return out
+    }
 }
