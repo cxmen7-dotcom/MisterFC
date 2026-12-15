@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": 1797228169541,
+  "updated": 1797337286902,
   "events": [
     {
       "id": "ev1797228160926",
@@ -10,6 +10,17 @@
       "multiplier": 0.7,
       "start": 1797228120000,
       "end": 1797271320000
+    },
+    {
+      "id": "ev1797337284771",
+      "type": "gift_money",
+      "title": "Regalo del administrador",
+      "message": "¡Un regalito para tu club!",
+      "multiplier": 1,
+      "start": 1797337200000,
+      "end": 1797942000000,
+      "amount": 2000000,
+      "target": "QH4V27"
     }
   ]
 }
