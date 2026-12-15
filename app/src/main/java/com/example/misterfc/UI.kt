@@ -258,8 +258,14 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
                                     indicatorColor = C.CardHi, selectedTextColor = C.Text, unselectedTextColor = C.Dim
                                 ),
                                 icon = {
-                                    if (i == 2 && g.offers.isNotEmpty()) {
-                                        BadgedBox(badge = { Badge { Text("${g.offers.size}") } }) {
+                                    val n = when (i) {
+                                        0 -> g.missions().count { it.done && !it.claimed } + (if (g.dailyClaimable(vm.today())) 1 else 0)
+                                        1 -> if (g.trainedToday(vm.today())) 0 else 1
+                                        2 -> g.offers.size + g.myAuctions().count { it.outbid }
+                                        else -> 0
+                                    }
+                                    if (n > 0) {
+                                        BadgedBox(badge = { Badge { Text(if (i == 1) "!" else "$n") } }) {
                                             Text(tb.icon, fontSize = 22.sp)
                                         }
                                     } else Text(tb.icon, fontSize = 22.sp)

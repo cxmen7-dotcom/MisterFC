@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MisterFC"
+rootProject.name = "NextLegend"
 include(":app", ":engine")

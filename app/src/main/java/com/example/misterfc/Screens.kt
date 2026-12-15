@@ -167,6 +167,9 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
         val expiring = c.players.count { it.contract <= 1 }
         val step: Triple<String, String, Int> = when {
             g.offers.isNotEmpty() -> Triple("💰", "Responde a las ${g.offers.size} oferta(s) que esperan por tus jugadores", 2)
+            g.myAuctions().any { it.outbid } -> Triple("🔨", "Te superaron en una puja: ve a Mercado → Mis pujas", 2)
+            !g.trainedToday(vm.today()) -> Triple("🏋️", "Entrena hoy: tus jugadores ganan XP y mantienes la racha", 1)
+            g.missions().any { it.done && !it.claimed } -> Triple("🎁", "Tienes misiones cumplidas: reclama tus premios", 0)
             c.sponsor == null -> Triple("🤝", "Elige un patrocinador para tu club", 4)
             unavailable > 0 -> Triple("🩹", "Tienes $unavailable baja(s): revisa tu alineación", 1)
             expiring > 0 -> Triple("📄", "$expiring contrato(s) terminan esta temporada: renueva o negocia", 1)

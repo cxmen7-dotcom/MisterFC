@@ -79,7 +79,7 @@ object Notifier {
         )
         val n = NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("Mister FC")
+            .setContentTitle("Next Legend")
             .setContentText("⚽ Ya toca tu partido. Abre la app para ver el resultado.")
             .setAutoCancel(true)
             .setContentIntent(open)

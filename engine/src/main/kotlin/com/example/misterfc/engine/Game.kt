@@ -63,7 +63,7 @@ class Game(seed: Long) : Serializable {
     var country = 0
         private set
     fun countryInfo(): Country? = Countries.get(country)
-    fun leagueName(): String = countryInfo()?.league ?: "Liga Mister"
+    fun leagueName(): String = countryInfo()?.league ?: "Liga Legend"
     fun divName(tier: Int): String = countryInfo()?.divisions?.getOrNull(tier - 1) ?: "División $tier"
 
     // Calendario automático: cada `intervalMs` se juega una jornada (liga o copa) sin tocar nada.
