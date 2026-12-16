@@ -126,6 +126,10 @@ class Game(seed: Long) : Serializable {
     fun acknowledgeAd() { matchesSinceAd = 0 }
 
     companion object {
+        private val DAILY_MULT = doubleArrayOf(1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0)
+        private val STAFF_ROLES = listOf("Entrenador", "Preparador físico", "Analista táctico", "Director de cantera")
+        private val STAFF_EFFECTS = listOf("+6% de XP por nivel", "Recuperación más rápida y lesiones más cortas", "+0,3% de rendimiento en partidos por nivel", "Mejores promesas en la cantera")
+        private val SLOT_NAMES = listOf("Pecho", "Mangas", "Estadio")
         private val ROULETTE_MULT = intArrayOf(1, 2, 1, 3, 1, 5, 2, 10)
         private val ROULETTE_W = doubleArrayOf(20.0, 18.0, 20.0, 14.0, 12.0, 6.0, 8.0, 2.0)
         private const val serialVersionUID = 1L
@@ -1716,7 +1720,7 @@ class Game(seed: Long) : Serializable {
         return OfferResult(true, "¡Cofre abierto! +${money(r)}")
     }
 
-    val dailyMultipliers = doubleArrayOf(1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0)
+    val dailyMultipliers: DoubleArray get() = DAILY_MULT
 
     fun dailyClaimable(day: Long): Boolean = lastLoginDay != day
     fun streakAfterClaim(day: Long): Int = if (lastLoginDay == day) loginStreak else if (lastLoginDay == day - 1) loginStreak + 1 else 1
@@ -1897,8 +1901,8 @@ class Game(seed: Long) : Serializable {
 
     // ------------------------------------------------------------------ cuerpo técnico
 
-    val staffRoles = listOf("Entrenador", "Preparador físico", "Analista táctico", "Director de cantera")
-    val staffEffects = listOf("+6% de XP por nivel", "Recuperación más rápida y lesiones más cortas", "+0,3% de rendimiento en partidos por nivel", "Mejores promesas en la cantera")
+    val staffRoles: List<String> get() = STAFF_ROLES
+    val staffEffects: List<String> get() = STAFF_EFFECTS
     fun staffMax() = 5
     fun staffLevel(role: Int): Int = when (role) { 0 -> userClub.staffCoach; 1 -> userClub.staffPhysio; 2 -> userClub.staffAnalyst; else -> userClub.staffYouth }
     fun staffWages(c: Club): Int = ((c.staffCoach + c.staffPhysio + c.staffAnalyst + c.staffYouth) * 180 * Economy.scale[c.tier - 1]).toInt()
@@ -1917,7 +1921,7 @@ class Game(seed: Long) : Serializable {
 
     // ------------------------------------------------------------------ patrocinadores extra
 
-    val extraSlotNames = listOf("Pecho", "Mangas", "Estadio")
+    val extraSlotNames: List<String> get() = SLOT_NAMES
     private var extraOffersF: ArrayList<Sponsor>? = null
     private var extraOffersSlotF = 0
     fun extraOffers(): List<Sponsor> = extraOffersF ?: emptyList()
