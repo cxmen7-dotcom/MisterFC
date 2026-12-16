@@ -452,6 +452,7 @@ class Game(seed: Long) : Serializable {
         var f = 1.0
         val avg = xi.map { it.moral }.average()
         f *= (1.0 + (avg - 70.0) * 0.0006).coerceIn(0.985, 1.012)
+        f *= 1.0 + 0.003 * c.staffAnalyst
         when (c.talk) {
             1 -> for (p in xi) p.mood = (p.mood + 1).coerceIn(-50, 30)
             2 -> { f *= 1.006; for (p in xi) p.mood = (p.mood + 2).coerceIn(-50, 30) }
@@ -554,8 +555,8 @@ class Game(seed: Long) : Serializable {
             res.awayWon -> { mark(away, 'W'); mark(home, 'L') }
             else -> { mark(home, 'D'); mark(away, 'D') }
         }
-        if (res.homeWon) home.sponsor?.let { home.money += it.winBonus; home.seasonBonus += it.winBonus }
-        if (res.awayWon) away.sponsor?.let { away.money += it.winBonus; away.seasonBonus += it.winBonus }
+        if (res.homeWon) for (s in listOf(home.sponsor, home.sponsor2, home.sponsor3)) s?.let { home.money += it.winBonus; home.seasonBonus += it.winBonus }
+        if (res.awayWon) for (s in listOf(away.sponsor, away.sponsor2, away.sponsor3)) s?.let { away.money += it.winBonus; away.seasonBonus += it.winBonus }
 
         val att = attendance(home)
         val gate = (att * home.ticketPrice * (if (home.isUser) boosts.gate else 1.0)).toInt()
@@ -580,7 +581,7 @@ class Game(seed: Long) : Serializable {
         totalUserMatches++
         val names = HashMap<Int, String>()
         for (p in byId.values) names[p.id] = p.name
-        val rep = MatchReport(comp, roundName, home.name, away.name, home.isUser, res, att, gate, names)
+        val rep = MatchReport(comp, roundName, home.name, away.name, home.isUser, res, att, gate, names, home.id, away.id)
         val score = "${res.homeGoals}-${res.awayGoals}" + (if (res.penHome >= 0) " (pen. ${res.penHome}-${res.penAway})" else "")
         log("$roundName: ${home.name} $score ${away.name}")
         return rep
@@ -633,9 +634,9 @@ class Game(seed: Long) : Serializable {
 
     private fun weeklyUpdate() {
         for (c in clubs) {
-            val income = (c.sponsor?.weekly ?: 0) + Economy.tv[c.tier - 1]
+            val income = (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0) + Economy.tv[c.tier - 1]
             val wages = c.players.sumOf { it.wage }
-            val upkeep = Economy.upkeep(c)
+            val upkeep = Economy.upkeep(c) + staffWages(c)
             c.money += (income - wages - upkeep).toLong()
             c.lastIncome = income; c.lastWages = wages; c.lastUpkeep = upkeep
 
@@ -651,8 +652,20 @@ class Game(seed: Long) : Serializable {
                 }
             }
             for (p in c.players) {
-                p.fitness = min(100, p.fitness + c.intensity.recovery)
-                if (p.injured > 0) p.injured--
+                p.fitness = min(100, p.fitness + c.intensity.recovery + c.staffPhysio)
+                if (p.injured > 0) {
+                    p.injured--
+                    if (p.injured > 0 && c.staffPhysio > 0 && rnd.nextDouble() < 0.12 * c.staffPhysio) p.injured--
+                }
+            }
+            for (sp2 in listOf(c.sponsor2, c.sponsor3)) {
+                if (sp2 != null) {
+                    sp2.weeksLeft--
+                    if (sp2.weeksLeft <= 0) {
+                        if (c.sponsor2 === sp2) c.sponsor2 = null else c.sponsor3 = null
+                        if (c.isUser) log("Terminó el contrato de ${sp2.name}. Puedes firmar otro en Más > Patrocinador.")
+                    }
+                }
             }
             train(c)
             if (c.isUser) userMoodWeek(c)
@@ -1172,6 +1185,7 @@ class Game(seed: Long) : Serializable {
         val c = userClub
         var x = baseXp(p) * intensityXp(c.intensity)
         x *= 1.0 + 0.10 * (c.trainingLevel - 1)
+        x *= 1.0 + 0.06 * c.staffCoach
         if (c.focus == p.pos) x *= 1.25
         x *= boostProvider?.invoke(now)?.trainingXp ?: 1.0
         x *= 1.0 + 0.01 * min(30, if (day > 0) currentStreak(day) else c.trainStreak)
@@ -1360,6 +1374,7 @@ class Game(seed: Long) : Serializable {
         val dur = if (first) (1 + rnd.nextInt(30)) * 3_600_000L else (3 + rnd.nextInt(34)) * 3_600_000L
         val end = now + dur + rnd.nextInt(60) * 60_000L
         auctionList().add(Auction(++nextAuctionId, p.id, p.clubId, start, -1, end, now + (10 + rnd.nextInt(90)) * 60_000L, gem))
+        if (!first && alerts().any { it.matches(p) }) log("🔔 Alerta de mercado: ${p.name} (${p.pos.label}, ${p.ovr}, ${p.age} años) está en subasta.")
     }
 
     private fun aiBidder(a: Auction, newBid: Int): Club? {
@@ -1508,7 +1523,7 @@ class Game(seed: Long) : Serializable {
         return if (z > 0) 1.0 - p else p
     }
 
-    fun youthMean(level: Int): Double = 44.0 + level * 4.5
+    fun youthMean(level: Int): Double = 44.0 + level * 4.5 + userClub.staffYouth * 1.5
 
     fun youthBuckets(): List<IntRange> = listOf(35..49, 50..59, 60..69, 70..79, 80..89, 90..95)
 
@@ -1878,5 +1893,88 @@ class Game(seed: Long) : Serializable {
             log("🎯 Perdiste la apuesta de racha: faltaste un día.")
             betAmount = 0; betDays = 0; betLost = true
         }
+    }
+
+    // ------------------------------------------------------------------ cuerpo técnico
+
+    val staffRoles = listOf("Entrenador", "Preparador físico", "Analista táctico", "Director de cantera")
+    val staffEffects = listOf("+6% de XP por nivel", "Recuperación más rápida y lesiones más cortas", "+0,3% de rendimiento en partidos por nivel", "Mejores promesas en la cantera")
+    fun staffMax() = 5
+    fun staffLevel(role: Int): Int = when (role) { 0 -> userClub.staffCoach; 1 -> userClub.staffPhysio; 2 -> userClub.staffAnalyst; else -> userClub.staffYouth }
+    fun staffWages(c: Club): Int = ((c.staffCoach + c.staffPhysio + c.staffAnalyst + c.staffYouth) * 180 * Economy.scale[c.tier - 1]).toInt()
+    fun staffCost(role: Int): Int { val n = staffLevel(role) + 1; return (9000 * Economy.scale[userClub.tier - 1] * n * n).toInt() }
+
+    fun upgradeStaff(role: Int): OfferResult {
+        val c = userClub
+        if (role !in 0..3) return OfferResult(false, "Rol inválido")
+        if (staffLevel(role) >= staffMax()) return OfferResult(false, "Ya es nivel máximo.")
+        val cost = staffCost(role)
+        if (c.money < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
+        c.money -= cost
+        when (role) { 0 -> c.staffCoach++; 1 -> c.staffPhysio++; 2 -> c.staffAnalyst++; else -> c.staffYouth++ }
+        return OfferResult(true, "${staffRoles[role]} sube a nivel ${staffLevel(role)}")
+    }
+
+    // ------------------------------------------------------------------ patrocinadores extra
+
+    val extraSlotNames = listOf("Pecho", "Mangas", "Estadio")
+    private var extraOffersF: ArrayList<Sponsor>? = null
+    private var extraOffersSlotF = 0
+    fun extraOffers(): List<Sponsor> = extraOffersF ?: emptyList()
+    fun extraOffersSlot(): Int = extraOffersSlotF
+    fun sponsorOf(slot: Int): Sponsor? = when (slot) { 0 -> userClub.sponsor; 1 -> userClub.sponsor2; else -> userClub.sponsor3 }
+    /** Reputación mínima para abrir el hueco: mangas 30, estadio 45. */
+    fun slotRep(slot: Int) = if (slot == 1) 30 else 45
+    fun slotUnlocked(slot: Int) = slot == 0 || userClub.reputation >= slotRep(slot)
+
+    fun requestExtraOffers(slot: Int): OfferResult {
+        if (slot !in 1..2) return OfferResult(false, "Hueco inválido")
+        if (!slotUnlocked(slot)) return OfferResult(false, "Necesitas prestigio ${slotRep(slot)} (tienes ${userClub.reputation}).")
+        if (sponsorOf(slot) != null) return OfferResult(false, "Ese hueco ya está ocupado.")
+        val c = userClub
+        val k = if (slot == 1) 0.45 else 0.35
+        val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0) * k
+        val taken = listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).map { it.name }.toSet()
+        val names = Names.sponsors.filter { it !in taken }.shuffled(rnd)
+        extraOffersF = arrayListOf(
+            Sponsor(names[0], (base * 1.15).toInt(), 12, (base * 0.5).toInt()),
+            Sponsor(names[1], base.toInt(), 23, (base * 0.2).toInt()),
+            Sponsor(names[2], (base * 0.9).toInt(), 46, 0)
+        )
+        extraOffersSlotF = slot
+        return OfferResult(true, "Tienes 3 ofertas para ${extraSlotNames[slot]}.")
+    }
+
+    fun chooseExtraSponsor(index: Int): OfferResult {
+        val offers = extraOffers()
+        if (offers.isEmpty()) return OfferResult(false, "No hay ofertas.")
+        val slot = extraOffersSlotF
+        if (sponsorOf(slot) != null) return OfferResult(false, "Ese hueco ya está ocupado.")
+        val s = offers[index.coerceIn(0, offers.size - 1)]
+        if (slot == 1) userClub.sponsor2 = s else userClub.sponsor3 = s
+        extraOffersF = ArrayList()
+        return OfferResult(true, "Firmaste con ${s.name} (${extraSlotNames[slot]})")
+    }
+
+    // ------------------------------------------------------------------ alertas de mercado
+
+    private var alertsF: ArrayList<MarketAlert>? = null
+    private var nextAlertId = 0
+    fun alerts(): List<MarketAlert> = alertsF ?: emptyList()
+    fun addAlert(pos: Int, minOvr: Int, maxAge: Int): OfferResult {
+        val l = alertsF ?: ArrayList<MarketAlert>().also { alertsF = it }
+        if (l.size >= 5) return OfferResult(false, "Máximo 5 alertas.")
+        l.add(MarketAlert(++nextAlertId, pos, minOvr, maxAge))
+        return OfferResult(true, "Alerta creada. Te avisaré en las noticias cuando salga un jugador así en subasta.")
+    }
+    fun removeAlert(id: Int) { alertsF?.removeAll { it.id == id } }
+
+    /** Jugadores que cumplen alguna alerta: subastas activas y agentes libres. */
+    fun alertMatches(now: Long): List<Pair<Player, Auction?>> {
+        val al = alerts(); if (al.isEmpty()) return emptyList()
+        val out = ArrayList<Pair<Player, Auction?>>()
+        for (a in auctions) { if (a.endsAt <= now) continue; val p = auctionPlayer(a) ?: continue; if (al.any { it.matches(p) }) out.add(p to a) }
+        for (p in freeAgents) if (al.any { it.matches(p) }) out.add(p to null)
+        return out
     }
 }

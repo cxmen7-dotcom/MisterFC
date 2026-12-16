@@ -513,6 +513,46 @@ fun extrasCheck() {
     check(g.transferHistory().any { it.contains(tgt.name) }, "historial de fichajes registra la compra")
 }
 
+fun staffCheck() {
+    println("== Cuerpo técnico, patrocinadores extra, alertas ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(31); g.startOwnClub("Staff", 1, "Staff FC", t0)
+    val uc = g.userClub
+    uc.money = 50_000_000
+    fun xs() = uc.players.sumOf { g.xpExpected(it) }
+    val x0 = xs()
+    check(g.upgradeStaff(0).accepted && uc.staffCoach == 1 && xs() > x0, "entrenador sube el XP")
+    repeat(10) { g.upgradeStaff(0) }
+    check(uc.staffCoach == 5 && !g.upgradeStaff(0).accepted, "nivel máximo 5")
+    uc.money = 10
+    check(!g.upgradeStaff(1).accepted, "sin fondos no contrata")
+    uc.money = 50_000_000; uc.staffPhysio = 3
+    val w = g.staffWages(uc)
+    check(w > 0, "los sueldos del cuerpo técnico cuestan dinero ($w)")
+    val y0 = g.youthMean(1); g.upgradeStaff(3)
+    check(g.youthMean(1) > y0, "director de cantera mejora la cantera")
+    // patrocinadores extra
+    uc.reputation = 20
+    check(!g.requestExtraOffers(1).accepted, "mangas exige prestigio")
+    uc.reputation = 50
+    check(g.requestExtraOffers(1).accepted && g.extraOffers().size == 3, "3 ofertas de mangas")
+    val inc0 = uc.money
+    check(g.chooseExtraSponsor(0).accepted && uc.sponsor2 != null, "firma patrocinador de mangas")
+    check(!g.requestExtraOffers(1).accepted, "hueco ocupado")
+    check(g.requestExtraOffers(2).accepted && g.chooseExtraSponsor(1).accepted && uc.sponsor3 != null, "patrocinador de estadio")
+    val sumW = (uc.sponsor?.weekly ?: 0) + uc.sponsor2!!.weekly + uc.sponsor3!!.weekly
+    g.advance()
+    check(uc.lastIncome >= sumW, "los tres patrocinadores suman ingresos (${uc.lastIncome} >= $sumW)")
+    // alertas
+    check(g.addAlert(-1, 40, 40).accepted && g.alerts().size == 1, "alerta creada")
+    g.auctionTick(t0 + 1000)
+    check(g.alertMatches(t0 + 1000).isNotEmpty(), "la alerta encuentra jugadores")
+    repeat(5) { g.addAlert(0, 90, 20) }
+    check(g.alerts().size == 5, "máximo 5 alertas")
+    g.removeAlert(g.alerts().first().id)
+    check(g.alerts().size == 4, "borrar alerta")
+}
+
 fun main() {
     matchCalibrationSafe()
 }
@@ -526,6 +566,7 @@ fun matchCalibrationSafe() {
     countriesCheck()
     giftsCheck()
     extrasCheck()
+    staffCheck()
     saveLoad()
     actions()
     economy()

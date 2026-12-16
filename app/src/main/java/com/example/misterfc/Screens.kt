@@ -416,6 +416,9 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
     var src by remember { mutableIntStateOf(0) }
     var pos by remember { mutableStateOf<Pos?>(null) }
     var maxPrice by remember { mutableIntStateOf(150_000) }
+    var maxAgeF by remember { mutableIntStateOf(99) }
+    var minOvrF by remember { mutableIntStateOf(0) }
+    var sortF by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var offerFor by remember { mutableIntStateOf(-1) }
     var openPlayer by remember { mutableIntStateOf(-1) }
@@ -440,12 +443,20 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
 
         when (main) {
             0 -> {
-                ChipRow(listOf(0, 1, 2), src, { when (it) { 0 -> "Subastas (${g.auctions.size})"; 1 -> "Traspasos"; else -> "Libres (${g.freeAgents.size})" } }) { src = it }
+                ChipRow(listOf(0, 1, 2, 3, 4), src, { when (it) { 0 -> "Subastas (${g.auctions.size})"; 1 -> "Traspasos"; 2 -> "Libres (${g.freeAgents.size})"; 3 -> "🔔 Alertas (${g.alerts().size})"; else -> "Historial" } }) { src = it }
                 Spacer(Modifier.height(6.dp))
                 ChipRow(listOf<Pos?>(null) + Pos.values().toList(), pos, { it?.label ?: "Todas" }) { pos = it }
                 if (src == 1 && query.isBlank()) {
                     Spacer(Modifier.height(6.dp))
                     ChipRow(listOf(30_000, 80_000, 150_000, 500_000, 2_000_000, 50_000_000), maxPrice, { "≤ " + g.money(it) }) { maxPrice = it }
+                }
+                if (src <= 2) {
+                    Spacer(Modifier.height(6.dp))
+                    ChipRow(listOf(99, 21, 25, 30), maxAgeF, { if (it == 99) "Edad: todas" else "≤ $it años" }) { maxAgeF = it }
+                    Spacer(Modifier.height(4.dp))
+                    ChipRow(listOf(0, 55, 60, 65, 70, 75), minOvrF, { if (it == 0) "Media: todas" else "Media ≥ $it" }) { minOvrF = it }
+                    Spacer(Modifier.height(4.dp))
+                    ChipRow(listOf(0, 1, 2), sortF, { when (it) { 0 -> "Orden: media"; 1 -> "Orden: edad"; else -> "Orden: valor" } }) { sortF = it }
                 }
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
@@ -453,23 +464,33 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                     modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)
                 )
                 val q = query.trim().lowercase()
-                if (src == 0) {
-                    val list = remember(vm.tick, pos, q, now) {
+                fun okP(p: Player) = p.age <= maxAgeF && p.ovr >= minOvrF
+                fun <T> sortBy(l: List<T>, pl: (T) -> Player): List<T> = when (sortF) {
+                    1 -> l.sortedBy { pl(it).age }
+                    2 -> l.sortedByDescending { Economy.value(pl(it)) }
+                    else -> l.sortedByDescending { pl(it).ovr }
+                }
+                if (src == 3) {
+                    AlertsPanel(vm, g, now, { bidFor = it }, { openPlayer = it })
+                } else if (src == 4) {
+                    TransferHistoryPanel(g)
+                } else if (src == 0) {
+                    val list = remember(vm.tick, pos, q, now, maxAgeF, minOvrF, sortF) {
                         g.auctions.filter { a ->
                             val p = g.auctionPlayer(a)
-                            p != null && a.endsAt > now && (pos == null || p.pos == pos) && (q.isEmpty() || p.name.lowercase().contains(q))
-                        }.sortedWith(compareByDescending<Auction> { it.gem }.thenBy { it.endsAt })
+                            p != null && a.endsAt > now && (pos == null || p.pos == pos) && (q.isEmpty() || p.name.lowercase().contains(q)) && okP(p)
+                        }.let { l -> if (sortF == 0) l.sortedWith(compareByDescending<Auction> { it.gem }.thenBy { it.endsAt }) else sortBy(l) { g.auctionPlayer(it)!! } }
                     }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(list, key = { it.id }) { a -> AuctionCard(vm, g, a, now) { bidFor = a.id } }
                         if (list.isEmpty()) item { Text("No hay subastas con ese filtro.", color = C.Dim) }
                     }
                 } else if (src == 1) {
-                    val list = remember(vm.tick, pos, maxPrice, q) {
-                        if (q.isEmpty()) g.marketSearch(pos, maxPrice, 0, 45)
+                    val list = remember(vm.tick, pos, maxPrice, q, maxAgeF, minOvrF, sortF) {
+                        sortBy(if (q.isEmpty()) g.marketSearch(pos, maxPrice, minOvrF, maxAgeF.coerceAtMost(45))
                         else g.clubs.filter { !it.isUser }.flatMap { it.players }
-                            .filter { (pos == null || it.pos == pos) && it.name.lowercase().contains(q) }
-                            .sortedByDescending { it.ovr }.take(60)
+                            .filter { (pos == null || it.pos == pos) && it.name.lowercase().contains(q) && okP(it) }
+                            .sortedByDescending { it.ovr }.take(60)) { it }
                     }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(list, key = { it.id }) { p ->
@@ -504,8 +525,8 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                         if (list.isEmpty()) item { Text("Sin resultados con estos filtros.", color = C.Dim) }
                     }
                 } else {
-                    val list = remember(vm.tick, pos, q) {
-                        g.freeAgentSearch(pos).filter { q.isEmpty() || it.name.lowercase().contains(q) }
+                    val list = remember(vm.tick, pos, q, maxAgeF, minOvrF, sortF) {
+                        sortBy(g.freeAgentSearch(pos).filter { (q.isEmpty() || it.name.lowercase().contains(q)) && okP(it) }) { it }
                     }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(list, key = { it.id }) { p ->

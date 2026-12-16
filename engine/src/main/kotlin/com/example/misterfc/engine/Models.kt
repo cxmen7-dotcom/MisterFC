@@ -104,6 +104,14 @@ class Club(val id: Int, var name: String, var tier: Int) : Serializable {
     var ticketPrice = 4
     var reputation = 20
     var sponsor: Sponsor? = null
+    /** Patrocinadores extra: mangas y estadio (nulos en partidas viejas). */
+    var sponsor2: Sponsor? = null
+    var sponsor3: Sponsor? = null
+    /** Cuerpo técnico: nivel 0..5 de cada rol. */
+    var staffCoach = 0
+    var staffPhysio = 0
+    var staffAnalyst = 0
+    var staffYouth = 0
     var intensity = Intensity.NORMAL
     var focus: Pos? = null
     var isUser = false
@@ -130,6 +138,12 @@ class Club(val id: Int, var name: String, var tier: Int) : Serializable {
     var youthCreated = 0
     var youthSeason = 0
 
+    companion object { private const val serialVersionUID = 1L }
+}
+
+/** Alerta de mercado: avisa cuando aparece un jugador que cumple los criterios (pos -1 = cualquiera). */
+class MarketAlert(val id: Int, val pos: Int, val minOvr: Int, val maxAge: Int) : Serializable {
+    fun matches(p: Player) = (pos < 0 || p.pos.ordinal == pos) && p.ovr >= minOvr && p.age <= maxAge
     companion object { private const val serialVersionUID = 1L }
 }
 
@@ -198,7 +212,8 @@ class MatchReport(
     val competition: String, val round: String,
     val homeName: String, val awayName: String, val userIsHome: Boolean,
     val result: MatchResult, val attendance: Int, val gate: Int,
-    val playerNames: Map<Int, String>
+    val playerNames: Map<Int, String>,
+    val homeId: Int = -1, val awayId: Int = -1
 ) {
     val userGoals: Int get() = if (userIsHome) result.homeGoals else result.awayGoals
     val oppGoals: Int get() = if (userIsHome) result.awayGoals else result.homeGoals

@@ -193,7 +193,8 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 "history" -> HistoryPage(g)
                 "finance" -> FinancePanel(vm, g)
                 "facilities" -> FacilitiesPanel(vm, g)
-                "sponsor" -> SponsorPanel(vm, g)
+                "sponsor" -> SponsorsPage(vm, g)
+                "staff" -> StaffPage(vm, g)
                 "contracts" -> ContractsPage(g)
                 "transfers" -> TransfersPage(g)
                 "calendar" -> CalendarPage(vm, g)
@@ -228,7 +229,8 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             MenuItem("🏗", "Instalaciones", "Estadio, entrenamiento, cantera, ojeo") { page = "facilities" },
             MenuItem("💰", "Finanzas", g.money(c.money)) { page = "finance" },
             MenuItem("🔁", "Mis transferencias", "${g.transferHistory().size} movimientos") { page = "transfers" },
-            MenuItem("🤝", "Patrocinador", c.sponsor?.name ?: "Sin patrocinador", if (c.sponsor == null) "Elegir" else "") { page = "sponsor" },
+            MenuItem("🤝", "Patrocinadores", "${listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).size}/3 huecos · ${g.money((c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0))}/sem", if (c.sponsor == null) "Elegir" else "") { page = "sponsor" },
+            MenuItem("🧑‍🏫", "Cuerpo técnico", "Entrenador, físico, analista, cantera") { page = "staff" },
         ))
         MenuGroup("Plantilla", listOf(
             MenuItem("👥", "Plantilla", "${c.players.size} jugadores") { go(1, 0) },
@@ -259,7 +261,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
 
 private fun pageTitle(p: String) = when (p) {
     "stadium" -> "Estadio"; "museum" -> "Museo del club"; "history" -> "Historia del club"; "finance" -> "Finanzas"
-    "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinador"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
+    "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinadores"; "staff" -> "Cuerpo técnico"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
     "calendar" -> "Calendario"; "academy" -> "Academia"; "training" -> "Entrenamiento"; "guide" -> "Guía del mánager"
     "account" -> "Código y carrera"; else -> "Más"
 }
@@ -599,5 +601,137 @@ fun ExplorePanel(g: Game) {
             Text(ct.divisions.mapIndexed { i, d -> "${i + 1}. $d" }.joinToString("  ·  "), fontSize = 12.sp, color = C.Dim)
             Text(ct.tagline, fontSize = 12.sp, color = C.Dim)
         }
+    }
+}
+
+// ================================================================ PATROCINADORES Y CUERPO TÉCNICO
+
+@Composable
+fun SponsorsPage(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    val total = (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0)
+    Panel { KeyValue("Ingresos por patrocinio", "${g.money(total)}/sem", true) }
+    for (slot in 0..2) {
+        SectionTitle(when (slot) { 0 -> "👕 Pecho (principal)"; 1 -> "💪 Mangas"; else -> "🏟 Estadio" })
+        val s = g.sponsorOf(slot)
+        if (s != null) {
+            Panel {
+                Text(s.name, fontWeight = FontWeight.Bold)
+                Text("${g.money(s.weekly)}/sem · bono por victoria ${g.money(s.winBonus)} · ${s.weeksLeft} sem. restantes", fontSize = 13.sp, color = C.Dim)
+            }
+        } else if (slot == 0) {
+            if (g.sponsorOffers.isEmpty()) Text("Sin ofertas por ahora.", color = C.Dim)
+            g.sponsorOffers.forEachIndexed { i, o ->
+                Panel {
+                    Text(o.name, fontWeight = FontWeight.Bold)
+                    Text("${g.money(o.weekly)}/sem · bono por victoria ${g.money(o.winBonus)} · ${o.weeksLeft} sem.", fontSize = 13.sp, color = C.Dim)
+                    Button(onClick = { vm.doAction { it.chooseSponsor(i) } }, modifier = Modifier.padding(top = 6.dp)) { Text("Firmar") }
+                }
+            }
+        } else if (!g.slotUnlocked(slot)) {
+            Panel { Text("🔒 Necesitas prestigio ${g.slotRep(slot)} (tu club tiene ${c.reputation}). Sube de prestigio ganando y ascendiendo.", color = C.Dim, fontSize = 13.sp) }
+        } else if (g.extraOffersSlot() == slot && g.extraOffers().isNotEmpty()) {
+            g.extraOffers().forEachIndexed { i, o ->
+                Panel {
+                    Text(o.name, fontWeight = FontWeight.Bold)
+                    Text("${g.money(o.weekly)}/sem · bono por victoria ${g.money(o.winBonus)} · ${o.weeksLeft} sem.", fontSize = 13.sp, color = C.Dim)
+                    Button(onClick = { vm.doAction { it.chooseExtraSponsor(i) } }, modifier = Modifier.padding(top = 6.dp)) { Text("Firmar") }
+                }
+            }
+        } else {
+            Panel {
+                Text("Hueco libre. Pide ofertas a las marcas.", color = C.Dim, fontSize = 13.sp)
+                Button(onClick = { vm.doAction { it.requestExtraOffers(slot) } }, modifier = Modifier.padding(top = 6.dp)) { Text("Pedir ofertas") }
+            }
+        }
+    }
+}
+
+@Composable
+fun StaffPage(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    Panel {
+        KeyValue("Sueldos del cuerpo técnico", "${g.money(g.staffWages(c))}/sem")
+        KeyValue("Caja", g.money(c.money), true)
+    }
+    for (r in 0..3) {
+        val lvl = g.staffLevel(r)
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(C.CardHi), contentAlignment = Alignment.Center) {
+                    Text(listOf("🧑‍🏫", "🩺", "📊", "🌱")[r], fontSize = 22.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("${g.staffRoles[r]} · nivel $lvl/${g.staffMax()}", fontWeight = FontWeight.Bold)
+                    Text(g.staffEffects[r], color = C.Dim, fontSize = 12.sp)
+                    SmallBar(lvl / g.staffMax().toFloat(), C.Accent, Modifier.fillMaxWidth().padding(top = 6.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                if (lvl < g.staffMax()) Button(onClick = { vm.doAction { it.upgradeStaff(r) } }) { Text(g.money(g.staffCost(r))) }
+                else Tag("MÁX", C.CardHi, C.Gold)
+            }
+        }
+    }
+    Text("Cada nivel cuesta un pago único y suma un sueldo semanal.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+}
+
+// ================================================================ MERCADO: filtros extra y alertas
+
+@Composable
+fun AlertsPanel(vm: GameViewModel, g: Game, now: Long, onBid: (Int) -> Unit, onOffer: (Int) -> Unit) {
+    var pos by remember { mutableStateOf<com.example.misterfc.engine.Pos?>(null) }
+    var minOvr by remember { mutableIntStateOf(60) }
+    var maxAge by remember { mutableIntStateOf(30) }
+    val matches = remember(vm.tick, now) { g.alertMatches(now) }
+    LazyColumnLike {
+        Panel {
+            Text("Nueva alerta", fontWeight = FontWeight.Bold)
+            Text("Te aviso en las noticias cuando salga en subasta un jugador así.", color = C.Dim, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            ChipRow(listOf<com.example.misterfc.engine.Pos?>(null) + com.example.misterfc.engine.Pos.values().toList(), pos, { it?.label ?: "Cualquiera" }) { pos = it }
+            Spacer(Modifier.height(4.dp))
+            ChipRow(listOf(45, 55, 60, 65, 70, 75, 80), minOvr, { "Media ≥ $it" }) { minOvr = it }
+            Spacer(Modifier.height(4.dp))
+            ChipRow(listOf(20, 23, 26, 30, 40), maxAge, { "≤ $it años" }) { maxAge = it }
+            Button(onClick = { vm.doAction { it.addAlert(pos?.ordinal ?: -1, minOvr, maxAge) } }, modifier = Modifier.padding(top = 8.dp)) { Text("Crear alerta") }
+        }
+        SectionTitle("Mis alertas (${g.alerts().size}/5)")
+        if (g.alerts().isEmpty()) Text("Aún no tienes alertas.", color = C.Dim)
+        for (a in g.alerts()) Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🔔 ${if (a.pos < 0) "Cualquier posición" else com.example.misterfc.engine.Pos.values()[a.pos].label} · media ≥ ${a.minOvr} · ≤ ${a.maxAge} años", Modifier.weight(1f), fontSize = 13.sp)
+                TextButton(onClick = { vm.act { it.removeAlert(a.id) } }) { Text("Quitar", color = C.Red) }
+            }
+        }
+        if (matches.isNotEmpty()) {
+            SectionTitle("Coincidencias ahora (${matches.size})")
+            for ((p, a) in matches.take(15)) Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RatingBadge(p.ovr, 40.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${p.pos.label} · ${p.age} años · ${if (a != null) "subasta" else "libre"}", color = C.Dim, fontSize = 12.sp)
+                    }
+                    if (a != null) Button(onClick = { onBid(a.id) }) { Text("Pujar") }
+                    else Button(onClick = { onOffer(p.id) }) { Text("Ver") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LazyColumnLike(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp), content = content)
+}
+
+@Composable
+fun TransferHistoryPanel(g: Game) {
+    val h = g.transferHistory()
+    LazyColumnLike {
+        if (h.isEmpty()) Text("Aún no has fichado ni vendido jugadores.", color = C.Dim)
+        else Panel { for (t in h) Text(t, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp)) }
     }
 }

@@ -289,7 +289,7 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
             }
         }
 
-        vm.report?.let { MatchDialog(it, onContinueAfterMatch) }
+        vm.report?.let { MatchDialog(it, g, onContinueAfterMatch) }
         if (vm.report == null) vm.catchUp?.let { CatchUpDialog(it, onContinueAfterMatch) }
         if (vm.report == null && vm.catchUp == null) vm.summary?.let { SeasonDialog(it, g) { vm.closeSummary() } }
     }
@@ -364,44 +364,7 @@ fun FiredScreen(vm: GameViewModel, g: Game) {
 // ---------------------------------------------------------------- diálogos
 
 @Composable
-fun MatchDialog(r: MatchReport, onContinue: () -> Unit) {
-    val res = r.result
-    AlertDialog(
-        onDismissRequest = {},
-        confirmButton = { Button(onClick = onContinue) { Text("Continuar") } },
-        title = {
-            Column {
-                Text(r.round, fontSize = 13.sp, color = C.Dim)
-                Text("${r.homeName} ${res.homeGoals} - ${res.awayGoals} ${r.awayName}", fontWeight = FontWeight.Bold)
-                if (res.penHome >= 0) Text("Penales: ${res.penHome}-${res.penAway}", fontSize = 14.sp)
-            }
-        },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                val headline = when {
-                    r.userWon -> "¡Victoria!"
-                    r.userLost -> "Derrota"
-                    else -> "Empate"
-                }
-                Text(headline, fontWeight = FontWeight.Bold, color = if (r.userLost) C.Red else C.Accent, fontSize = 18.sp)
-                Spacer(Modifier.height(6.dp))
-                KeyValue("Tiros", "${res.homeShots} - ${res.awayShots}")
-                KeyValue("Posesión", "${res.homePossession}% - ${100 - res.homePossession}%")
-                KeyValue("Asistencia", "${r.attendance} (taquilla €${r.gate})")
-                if (res.extraTime) Text("Hubo prórroga", color = C.Dim, fontSize = 13.sp)
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                for (e in res.events) {
-                    val icon = when (e.type) {
-                        EventType.GOAL -> "⚽"; EventType.YELLOW -> "🟨"; EventType.RED -> "🟥"
-                        EventType.INJURY -> "🩹"; EventType.SUB -> "🔁"; EventType.SHOOTOUT -> "🥅"
-                    }
-                    Text("${e.minute}' $icon ${e.text}", fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp))
-                }
-                if (res.events.isEmpty()) Text("Partido sin incidencias.", color = C.Dim)
-            }
-        }
-    )
-}
+fun MatchDialog(r: MatchReport, g: Game?, onContinue: () -> Unit) = MatchCenter(r, g, onContinue)
 
 @Composable
 fun CatchUpDialog(c: CatchUp, onContinue: () -> Unit) {
