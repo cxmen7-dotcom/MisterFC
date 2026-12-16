@@ -13,6 +13,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
@@ -35,6 +39,14 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+        // Si la app se cierra por un error, guarda el detalle para mostrarlo la próxima vez que abras.
+        val crashFile = java.io.File(filesDir, "crash.txt")
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { th, e ->
+            try { crashFile.writeText(android.util.Log.getStackTraceString(e).take(3500)) } catch (_: Throwable) {}
+            prev?.uncaughtException(th, e)
+        }
+        val lastCrash: String? = try { if (crashFile.exists()) crashFile.readText().also { crashFile.delete() } else null } catch (_: Throwable) { null }
         ads = AdManager(applicationContext)
         // Android 13+: pide permiso para avisarte cuando toque un partido (solo la primera vez).
         if (Build.VERSION.SDK_INT >= 33 && !Notifier.askedPermission(this) &&
@@ -47,6 +59,26 @@ class MainActivity : ComponentActivity() {
         setContent {
             AppTheme {
                 AppRoot(vm = vm, onContinueAfterMatch = { continueAfterMatch() })
+                var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(lastCrash) }
+                crash?.let { txt ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { crash = null },
+                        confirmButton = { androidx.compose.material3.TextButton(onClick = { crash = null }) { androidx.compose.material3.Text("Cerrar") } },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("error", txt))
+                            }) { androidx.compose.material3.Text("Copiar error") }
+                        },
+                        title = { androidx.compose.material3.Text("La app se cerró por un error") },
+                        text = {
+                            androidx.compose.foundation.layout.Box(
+                                androidx.compose.ui.Modifier.heightIn(max = 320.dp)
+                                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            ) { androidx.compose.material3.Text(txt, fontSize = 10.sp) }
+                        }
+                    )
+                }
             }
         }
     }

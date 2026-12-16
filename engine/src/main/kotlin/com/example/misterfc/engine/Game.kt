@@ -126,6 +126,8 @@ class Game(seed: Long) : Serializable {
     fun acknowledgeAd() { matchesSinceAd = 0 }
 
     companion object {
+        private val ROULETTE_MULT = intArrayOf(1, 2, 1, 3, 1, 5, 2, 10)
+        private val ROULETTE_W = doubleArrayOf(20.0, 18.0, 20.0, 14.0, 12.0, 6.0, 8.0, 2.0)
         private const val serialVersionUID = 1L
         const val TEAMS = 10
 
@@ -1766,20 +1768,21 @@ class Game(seed: Long) : Serializable {
 
     var lastSpinDay = 0L
         private set
-    var lastSpinIndex = -1
-        private set
-    val rouletteMultipliers = intArrayOf(1, 2, 1, 3, 1, 5, 2, 10)
-    private val rouletteWeights = doubleArrayOf(20.0, 18.0, 20.0, 14.0, 12.0, 6.0, 8.0, 2.0)
+    /** Índice del último giro + 1 (0 = ninguno); así las partidas viejas quedan en "ninguno". */
+    private var lastSpinIdx1 = 0
+    val lastSpinIndex: Int get() = lastSpinIdx1 - 1
+    // OJO: no guardar arrays como campos de instancia: las partidas viejas los cargan como null.
+    val rouletteMultipliers: IntArray get() = ROULETTE_MULT
 
     fun canSpin(day: Long) = lastSpinDay != day
 
     fun spinRoulette(day: Long): OfferResult {
         if (lastSpinDay == day) return OfferResult(false, "Ya giraste la ruleta hoy.")
-        val i = weighted(rouletteWeights)
-        lastSpinDay = day; lastSpinIndex = i
-        val r = rewardBase(false) * rouletteMultipliers[i]
+        val i = weighted(ROULETTE_W)
+        lastSpinDay = day; lastSpinIdx1 = i + 1
+        val r = rewardBase(false) * ROULETTE_MULT[i]
         userClub.money += r
-        return OfferResult(true, "🎡 La ruleta cayó en ×${rouletteMultipliers[i]}: +${money(r)}")
+        return OfferResult(true, "🎡 La ruleta cayó en ×${ROULETTE_MULT[i]}: +${money(r)}")
     }
 
     private var fcKey = 0
