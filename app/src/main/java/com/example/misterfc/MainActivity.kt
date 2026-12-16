@@ -59,26 +59,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             AppTheme {
                 AppRoot(vm = vm, onContinueAfterMatch = { continueAfterMatch() })
-                var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(lastCrash) }
-                crash?.let { txt ->
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { crash = null },
-                        confirmButton = { androidx.compose.material3.TextButton(onClick = { crash = null }) { androidx.compose.material3.Text("Cerrar") } },
-                        dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = {
-                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                cm.setPrimaryClip(android.content.ClipData.newPlainText("error", txt))
-                            }) { androidx.compose.material3.Text("Copiar error") }
-                        },
-                        title = { androidx.compose.material3.Text("La app se cerró por un error") },
-                        text = {
-                            androidx.compose.foundation.layout.Box(
-                                androidx.compose.ui.Modifier.heightIn(max = 320.dp)
-                                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
-                            ) { androidx.compose.material3.Text(txt, fontSize = 10.sp) }
-                        }
-                    )
-                }
+                CrashDialog(lastCrash)
             }
         }
     }
@@ -170,4 +151,27 @@ class AdManager(private val context: Context) {
         current.show(activity)
         return true
     }
+}
+
+@androidx.compose.runtime.Composable
+private fun CrashDialog(initial: String?) {
+    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val txt = crash ?: return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { crash = null },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { crash = null }) { androidx.compose.material3.Text("Cerrar") } },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("error", txt))
+            }) { androidx.compose.material3.Text("Copiar error") }
+        },
+        title = { androidx.compose.material3.Text("La app se cerró por un error") },
+        text = {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.heightIn(max = 320.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
+            ) { androidx.compose.material3.Text(txt, fontSize = 10.sp) }
+        }
+    )
 }
