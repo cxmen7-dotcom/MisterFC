@@ -107,7 +107,11 @@ class AdManager(private val context: Context) {
     private var ad: InterstitialAd? = null
     private var loading = false
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Los anuncios de Google exigen el hilo principal: si nos llaman desde otro, se reenvía. */
     fun preload() {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { main.post { preload() }; return }
         if (ad != null || loading) return
         loading = true
         InterstitialAd.load(
