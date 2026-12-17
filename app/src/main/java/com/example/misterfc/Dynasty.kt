@@ -255,6 +255,9 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             MenuItem("📖", "Guía del mánager") { page = "guide" },
             MenuItem("🪪", "Código y carrera", "Código de jugador: ${vm.playerCode}") { page = "account" },
         ))
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val ver = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { "${it.versionName} (build ${if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode else @Suppress("DEPRECATION") it.versionCode.toLong()})" } } catch (_: Throwable) { "?" } }
+        Text("Next Legend · versión $ver", color = C.Dim, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 14.dp), textAlign = TextAlign.Center)
         Spacer(Modifier.height(24.dp))
     }
 }
