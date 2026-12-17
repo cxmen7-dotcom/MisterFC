@@ -1337,6 +1337,7 @@ class Game(seed: Long) : Serializable {
 
     private var auctionsF: ArrayList<Auction>? = null
     private var nextAuctionId = 0
+    private var auctionsShortened = false
 
     val auctions: List<Auction> get() = auctionsF ?: ArrayList()
 
@@ -1359,6 +1360,9 @@ class Game(seed: Long) : Serializable {
         return (a.bid / v * 100).roundToInt()
     }
 
+    fun isPromising(p: Player) = p.age <= 21 && p.pot >= p.ovr + 8 && p.pot >= 65
+    fun isProdigy(p: Player) = p.age <= 19 && p.pot >= 85
+
     private fun newAuction(now: Long, first: Boolean) {
         val taken = auctionList().map { it.playerId }.toSet()
         val pool = ArrayList<Player>()
@@ -1368,16 +1372,23 @@ class Game(seed: Long) : Serializable {
         }
         if (pool.isEmpty()) return
         val gemPool = pool.filter { it.age <= 21 && it.pot >= it.ovr + 10 && it.pot >= 70 }
-        val gem = gemPool.isNotEmpty() && rnd.nextDouble() < 0.12
-        val p = if (gem) gemPool.random(rnd) else {
+            .ifEmpty { pool.filter { it.age <= 22 && it.pot >= it.ovr + 8 && it.pot >= 66 } }
+        val promPool = pool.filter { it.age <= 21 && it.pot >= it.ovr + 8 && it.pot >= 65 }
+        val activeGems = auctionList().count { it.gem }
+        val activeProms = auctionList().count { !it.gem && auctionPlayer(it)?.let { q -> isPromising(q) } == true }
+        val gem = gemPool.isNotEmpty() && (activeGems < 3 || rnd.nextDouble() < 0.22)
+        val prom = !gem && promPool.isNotEmpty() && (activeProms < 4 || rnd.nextDouble() < 0.28)
+        val p = if (gem) gemPool.random(rnd) else if (prom) promPool.random(rnd) else {
             val w = DoubleArray(pool.size) { Math.pow(pool[it].ovr / 50.0, 3.0) }
             pool[weighted(w)]
         }
         val v = Economy.value(p)
         val start = (((v * (0.72 + rnd.nextDouble() * 0.28)) / 500.0).roundToInt() * 500).coerceAtLeast(1000)
-        val dur = if (first) (1 + rnd.nextInt(30)) * 3_600_000L else (3 + rnd.nextInt(34)) * 3_600_000L
-        val end = now + dur + rnd.nextInt(60) * 60_000L
+        // Subastas cortas: de 1 a 8 horas (las de joyas hasta 10); al crear el mundo, algunas cierran en minutos.
+        val durMin = if (first) 10 + rnd.nextInt(350) else if (gem) 120 + rnd.nextInt(480) else 60 + rnd.nextInt(420)
+        val end = now + durMin * 60_000L
         auctionList().add(Auction(++nextAuctionId, p.id, p.clubId, start, -1, end, now + (10 + rnd.nextInt(90)) * 60_000L, gem))
+        if (!first && gem) log("💎 ¡Nueva joya única en subasta! ${p.name} (${p.pos.label}, ${p.ovr}, pot ${p.pot})")
         if (!first && alerts().any { it.matches(p) }) log("🔔 Alerta de mercado: ${p.name} (${p.pos.label}, ${p.ovr}, ${p.age} años) está en subasta.")
     }
 
@@ -1398,6 +1409,10 @@ class Game(seed: Long) : Serializable {
         if (!careerStarted || fired) return
         val list = auctionList()
         var guard = 0
+        if (!auctionsShortened) {
+            auctionsShortened = true
+            for (a in list) if (a.endsAt - now > 8 * 3_600_000L) a.endsAt = now + (30 + rnd.nextInt(450)) * 60_000L
+        }
         if (list.size < 22) { var n = 0; while (list.size < 22 && n++ < 40) newAuction(now, list.isEmpty() || list.size < 14) }
         val done = ArrayList<Auction>()
         for (a in list) {
@@ -1430,6 +1445,8 @@ class Game(seed: Long) : Serializable {
             if (now >= a.endsAt) done.add(a)
         }
         for (a in done) { list.remove(a); settle(a) }
+        // un fichaje puede dejar sin jugador a otra subasta (recorte de plantilla): se limpian antes de reponer
+        list.removeAll { auctionPlayer(it) == null }
         var n = 0
         while (list.size < 22 && n++ < 40) newAuction(now, false)
     }

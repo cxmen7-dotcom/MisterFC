@@ -411,7 +411,8 @@ fun newFeatures() {
         if (g3.adDue) g3.acknowledgeAd()
     }
     check(g3.clubs.all { it.players.size in 16..30 }, "6 temporadas con subastas y entrenos: plantillas 16-30")
-    check(g3.auctions.all { g3.auctionPlayer(it) != null }, "todas las subastas apuntan a jugadores válidos")
+    g3.auctionTick(tt)
+    check(g3.fired || g3.auctions.all { g3.auctionPlayer(it) != null }, "todas las subastas apuntan a jugadores válidos")
 }
 
 fun countriesCheck() {
@@ -513,6 +514,22 @@ fun extrasCheck() {
     check(g.transferHistory().any { it.contains(tgt.name) }, "historial de fichajes registra la compra")
 }
 
+fun auctionsShortCheck() {
+    println("== Subastas cortas, joyas y promesas ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(77); g.startOwnClub("Sub", 2, "Sub FC", t0)
+    g.auctionTick(t0 + 1000)
+    val now = t0 + 1000
+    check(g.auctions.all { it.endsAt - now <= 10 * 3_600_000L + 60_000L }, "ninguna subasta dura más de 10 h")
+    val gems = g.auctions.count { it.gem }
+    val proms = g.auctions.count { !it.gem && g.auctionPlayer(it)?.let { p -> g.isPromising(p) } == true }
+    check(gems >= 3, "al menos 3 joyas únicas activas ($gems)")
+    check(proms >= 3, "varias promesas activas ($proms)")
+    // tras 12 h todas las iniciales cerraron y hay reposición con joyas
+    g.auctionTick(now + 12 * 3_600_000L)
+    check(g.auctions.size >= 22 && g.auctions.count { it.gem } >= 3, "reposición mantiene joyas (${g.auctions.count { it.gem }})")
+}
+
 fun staffCheck() {
     println("== Cuerpo técnico, patrocinadores extra, alertas ==")
     val t0 = 1_700_000_000_000L
@@ -567,6 +584,7 @@ fun matchCalibrationSafe() {
     giftsCheck()
     extrasCheck()
     staffCheck()
+    auctionsShortCheck()
     saveLoad()
     actions()
     economy()

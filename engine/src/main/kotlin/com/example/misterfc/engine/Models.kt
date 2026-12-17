@@ -149,7 +149,7 @@ class MarketAlert(val id: Int, val pos: Int, val minOvr: Int, val maxAge: Int) :
 
 class Auction(
     val id: Int, val playerId: Int, val sellerId: Int, var bid: Int, var bidderId: Int,
-    val endsAt: Long, var nextAiAt: Long, val gem: Boolean
+    var endsAt: Long, var nextAiAt: Long, val gem: Boolean
 ) : Serializable {
     var outbid = false
     var userBid = false

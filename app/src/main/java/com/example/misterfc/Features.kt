@@ -605,7 +605,12 @@ fun AuctionCard(vm: GameViewModel, g: Game, a: Auction, now: Long, onBid: () -> 
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
-                if (a.gem) Text("JOYA ÚNICA", color = C.Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                run {
+                    val ap = g.auctionPlayer(a)
+                    if (a.gem) Text("💎 JOYA ÚNICA", color = C.Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    else if (ap != null && g.isProdigy(ap)) Text("🌟 PRODIGIO", color = Color(0xFFB388FF), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    else if (ap != null && g.isPromising(ap)) Text("🌱 PROMESA", color = C.Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                }
                 Text("Valor ${g.money(Economy.value(p))} · termina en ${countdownText(a.endsAt - now)}", color = C.Dim, fontSize = 12.sp)
                 if (mine) Text("Vas ganando", color = C.Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 else if (a.outbid) Text("Te superaron", color = C.Red, fontWeight = FontWeight.Bold, fontSize = 12.sp)
