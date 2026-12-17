@@ -1,5 +1,17 @@
 {
   "version": 1,
-  "updated": 1797481037597,
-  "events": []
+  "updated": 1797481061692,
+  "events": [
+    {
+      "id": "ev1797481056422",
+      "type": "gift_money",
+      "title": "Regalo del administrador",
+      "message": "¡Un regalito para tu club!",
+      "multiplier": 1,
+      "start": 1797480960000,
+      "end": 1798085760000,
+      "amount": 2000000,
+      "target": "DJGEC3"
+    }
+  ]
 }
