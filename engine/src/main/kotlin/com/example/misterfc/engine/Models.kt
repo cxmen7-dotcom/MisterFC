@@ -110,6 +110,12 @@ class Club(val id: Int, var name: String, var tier: Int) : Serializable {
     /** Cuerpo técnico: nivel 0..5 de cada rol. */
     /** Negocio del estadio: palcos VIP, tienda y gastronomía (nivel 0..5). */
     var vipLevel = 0
+    /** Precio VIP = entrada × vipMult (0 = valor por defecto, 5). */
+    var vipMult = 0
+    /** Abonos de temporada vendidos: temporada, cantidad y descuento aplicado. */
+    var passSeason = 0
+    var passHolders = 0
+    var passDiscount = 0
     var shopLevel = 0
     var foodLevel = 0
     var staffCoach = 0

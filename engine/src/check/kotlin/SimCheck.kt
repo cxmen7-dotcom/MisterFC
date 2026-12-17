@@ -540,6 +540,37 @@ fun economyCheck() {
     check(uc.lastIncome >= g.shopWeekly(uc), "ingreso semanal incluye tienda")
 }
 
+fun achCheck() {
+    println("== Logros, VIP editable y abonos ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(91); g.startOwnClub("Ach", 4, "Logro FC", t0)
+    val uc = g.userClub
+    check(g.achList().size == 30 && g.achList().map { it.id }.distinct().size == 30 && g.achList().all { it.id in 0..62 }, "30 logros con ids únicos")
+    check(g.achUnlockedCount() == 0, "empieza sin logros")
+    repeat(6) { g.advance() }
+    g.checkAchievements()
+    check(g.totMatches >= 5 && g.achDone(0), "debutante tras jugar (${g.totMatches} partidos)")
+    val n = g.achClaimableCount()
+    val m0 = uc.money
+    check(n >= 1 && g.claimAllAchievements().accepted && uc.money > m0 && g.achClaimableCount() == 0, "reclamar logros da dinero")
+    check(!g.claimAllAchievements().accepted, "no se puede reclamar dos veces")
+    check(!g.claimAchievement(14).accepted, "logro no conseguido no se reclama")
+    // VIP editable
+    uc.money = 5_000_000; g.upgradeCommercial(0)
+    val att = g.attendance(uc)
+    g.setVipMult(5); val a5 = g.vipIncome(uc, att)
+    g.setVipMult(10); val a10 = g.vipIncome(uc, att)
+    g.setVipMult(2); val a2 = g.vipIncome(uc, att)
+    check(a5 > 0 && a10 != a5 && a2 != a5, "precio VIP cambia el ingreso ($a2/$a5/$a10)")
+    g.setVipMult(99); check(g.vipMultOf(uc) == 10, "precio VIP limitado")
+    // abonos
+    val before = uc.money
+    check(g.sellPasses(15).accepted && uc.money > before && g.passesSold(), "abonos vendidos")
+    check(!g.sellPasses(15).accepted, "abonos una vez por temporada")
+    check(g.attendance(uc) >= g.passesActive(uc), "los abonados siempre asisten")
+    check(g.stadiumName().contains("Logro"), "nombre del estadio por defecto")
+}
+
 fun auctionsShortCheck() {
     println("== Subastas cortas, joyas y promesas ==")
     val t0 = 1_700_000_000_000L
@@ -612,6 +643,7 @@ fun matchCalibrationSafe() {
     staffCheck()
     auctionsShortCheck()
     economyCheck()
+    achCheck()
     saveLoad()
     actions()
     economy()

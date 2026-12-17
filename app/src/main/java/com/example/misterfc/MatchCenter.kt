@@ -38,10 +38,17 @@ fun MatchCenter(r: MatchReport, g: Game?, onContinue: () -> Unit) {
     val shownEvents = if (finished) res.events else res.events.filter { it.minute <= clock && it.type != EventType.SHOOTOUT }
     val hg = if (finished) res.homeGoals else shownEvents.count { it.type == EventType.GOAL && it.home }
     val ag = if (finished) res.awayGoals else shownEvents.count { it.type == EventType.GOAL && !it.home }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var lastGoals by remember(r) { mutableIntStateOf(0) }
+    val goalsNow = shownEvents.count { it.type == EventType.GOAL }
+    LaunchedEffect(goalsNow) {
+        if (goalsNow > lastGoals && !finished) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        lastGoals = goalsNow
+    }
     val home = g?.clubs?.getOrNull(r.homeId)
     val away = g?.clubs?.getOrNull(r.awayId)
 
-    Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = { if (finished) onContinue() else finished = true }, properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = C.Bg) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp)) {
                 Text(r.round, color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
@@ -69,6 +76,7 @@ fun MatchCenter(r: MatchReport, g: Game?, onContinue: () -> Unit) {
                         val headline = when { r.userWon -> "¡Victoria!"; r.userLost -> "Derrota"; else -> "Empate" }
                         Text(headline, fontWeight = FontWeight.Black, fontSize = 22.sp, color = if (r.userLost) C.Red else C.Accent,
                             modifier = Modifier.padding(vertical = 4.dp))
+                        Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Continuar", fontWeight = FontWeight.Black) }
                         Stats(r)
                         Scorers(r)
                         Motm(r)
@@ -94,8 +102,10 @@ fun MatchCenter(r: MatchReport, g: Game?, onContinue: () -> Unit) {
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                if (!finished) OutlinedButton(onClick = { finished = true }, modifier = Modifier.fillMaxWidth().height(50.dp).padding(bottom = 6.dp)) { Text("Saltar al resultado") }
-                else Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(54.dp).padding(bottom = 6.dp)) { Text("Continuar", fontWeight = FontWeight.Black) }
+                if (!finished) OutlinedButton(onClick = { finished = true }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Saltar al resultado") }
+                else Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Continuar", fontWeight = FontWeight.Black) }
+                // En el diálogo a pantalla completa la barra de navegación del teléfono tapa el borde inferior.
+                Spacer(Modifier.height(64.dp))
             }
         }
     }

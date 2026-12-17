@@ -263,6 +263,7 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
                                         0 -> g.missions().count { it.done && !it.claimed } + (if (g.dailyClaimable(vm.today())) 1 else 0)
                                         1 -> if (g.trainedToday(vm.today())) 0 else 1
                                         2 -> g.offers.size + g.myAuctions().count { it.outbid }
+                                        4 -> g.achClaimableCount()
                                         else -> 0
                                     }
                                     if (n > 0) {

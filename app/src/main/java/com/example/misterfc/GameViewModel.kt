@@ -127,6 +127,55 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         crest = null
     }
 
+    /** Copia de seguridad: un .zip con la partida, el escudo y el código de jugador. */
+    fun exportBackup(uri: android.net.Uri): Boolean = try {
+        val g = game ?: return false
+        val bos = ByteArrayOutputStream()
+        ObjectOutputStream(bos).use { it.writeObject(g) }
+        val ctx = getApplication<Application>()
+        ctx.contentResolver.openOutputStream(uri)!!.use { out ->
+            java.util.zip.ZipOutputStream(out.buffered()).use { z ->
+                z.putNextEntry(java.util.zip.ZipEntry("game.sav")); z.write(bos.toByteArray()); z.closeEntry()
+                val crestF = File(ctx.filesDir, "crest.png")
+                if (crestF.exists()) { z.putNextEntry(java.util.zip.ZipEntry("crest.png")); z.write(crestF.readBytes()); z.closeEntry() }
+                z.putNextEntry(java.util.zip.ZipEntry("player_code.txt")); z.write(playerCode.toByteArray()); z.closeEntry()
+            }
+        }
+        true
+    } catch (e: Throwable) { false }
+
+    /** Restaura una copia. Devuelve null si salió bien o el motivo del fallo. */
+    fun importBackup(uri: android.net.Uri): String? {
+        val ctx = getApplication<Application>()
+        try {
+            var gameBytes: ByteArray? = null; var crestBytes: ByteArray? = null; var codeText: String? = null
+            ctx.contentResolver.openInputStream(uri)!!.use { inp ->
+                java.util.zip.ZipInputStream(inp.buffered()).use { z ->
+                    while (true) {
+                        val e = z.nextEntry ?: break
+                        val data = z.readBytes()
+                        when (e.name) { "game.sav" -> gameBytes = data; "crest.png" -> crestBytes = data; "player_code.txt" -> codeText = String(data).trim() }
+                    }
+                }
+            }
+            val gb = gameBytes ?: return "El archivo no es una copia de Next Legend."
+            val loaded = ObjectInputStream(gb.inputStream()).use { it.readObject() } as? Game ?: return "La copia está dañada."
+            if (!loaded.careerStarted) return "La copia no tiene una carrera iniciada."
+            saveFile.writeBytes(gb)
+            crestBytes?.let { File(ctx.filesDir, "crest.png").writeBytes(it) } ?: CrestManager.delete(ctx)
+            codeText?.takeIf { it.length == 6 }?.let { File(ctx.filesDir, "player_code.txt").writeText(it) }
+            game = loaded
+            crest = CrestManager.load(ctx)?.asImageBitmap()
+            attachEvents()
+            report = null; summary = null; catchUp = null; pendingAd = false
+            tick++
+            refreshReminder()
+            return null
+        } catch (e: Throwable) {
+            return "No se pudo leer la copia (${e.javaClass.simpleName})."
+        }
+    }
+
     fun newCareer() {
         saveFile.delete()
         clearCrest()
@@ -214,7 +263,12 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         refreshEvents()
         claimGifts(g)
         tickAuctions(g)
-        if (g.careerStarted) g.touchDay(today())
+        if (g.careerStarted) {
+            g.touchDay(today())
+            val before = g.achUnlockedCount()
+            g.checkAchievements()
+            if (g.achUnlockedCount() != before) { tick++; save() }
+        }
         if (report != null || summary != null || catchUp != null) return
         val r = g.runDue() ?: return
         if (r.slotsPlayed == 1 && r.reports.size == 1) report = r.reports[0]

@@ -183,6 +183,8 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             when (page) {
                 "stadium" -> {
                     Panel {
+                        Text(g.stadiumName(c), fontWeight = FontWeight.Black, fontSize = 17.sp)
+                        if (c.sponsor3 == null) Text("Firma un patrocinador en el hueco Estadio para vender el nombre.", color = C.Dim, fontSize = 12.sp)
                         KeyValue("Capacidad", "${c.capacity}", true)
                         KeyValue("Precio de la entrada", "€${c.ticketPrice}")
                         KeyValue("Asistencia esperada", "${g.attendance(c)}")
@@ -191,8 +193,10 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                     }
                     TicketsPanel(vm, g)
                     CommercialPanel(vm, g)
+                    PassesPanel(vm, g)
                 }
                 "museum" -> MuseumPage(g)
+                "ach" -> AchievementsPage(vm, g)
                 "history" -> HistoryPage(g)
                 "finance" -> FinancePanel(vm, g)
                 "facilities" -> FacilitiesPanel(vm, g)
@@ -227,6 +231,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
         MenuGroup("Club", listOf(
             MenuItem("🏟", "Estadio", "Capacidad ${c.capacity} · entradas €${c.ticketPrice}") { page = "stadium" },
             MenuItem("🏆", "Museo del club", "${c.titles} ligas · ${c.cups} copas") { page = "museum" },
+            MenuItem("🏅", "Logros", "${g.achUnlockedCount()}/${g.achList().size} conseguidos", if (g.achClaimableCount() > 0) "${g.achClaimableCount()} premios" else "") { page = "ach" },
             MenuItem("📜", "Historia del club", "${g.history.size} temporadas") { page = "history" },
             MenuItem("👕", "Estilo del club", "Camiseta, escudo y nombre") { page = "kit" },
             MenuItem("🏗", "Instalaciones", "Estadio, entrenamiento, cantera, ojeo") { page = "facilities" },
@@ -256,7 +261,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
         ))
         MenuGroup("Cuenta", listOf(
             MenuItem("📖", "Guía del mánager") { page = "guide" },
-            MenuItem("🪪", "Código y carrera", "Código de jugador: ${vm.playerCode}") { page = "account" },
+            MenuItem("🪪", "Código, copia y carrera", "Código de jugador: ${vm.playerCode}") { page = "account" },
         ))
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val ver = remember { try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { "${it.versionName} (build ${if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode else @Suppress("DEPRECATION") it.versionCode.toLong()})" } } catch (_: Throwable) { "?" } }
@@ -266,10 +271,10 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
 }
 
 private fun pageTitle(p: String) = when (p) {
-    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "history" -> "Historia del club"; "finance" -> "Finanzas"
+    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "ach" -> "Logros"; "history" -> "Historia del club"; "finance" -> "Finanzas"
     "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinadores"; "staff" -> "Cuerpo técnico"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
     "calendar" -> "Calendario"; "academy" -> "Academia"; "training" -> "Entrenamiento"; "guide" -> "Guía del mánager"
-    "account" -> "Código y carrera"; else -> "Más"
+    "account" -> "Código, copia y carrera"; else -> "Más"
 }
 
 @Composable
@@ -381,6 +386,7 @@ private fun GuidePage() {
 private fun AccountPage(vm: GameViewModel, g: Game) {
     var confirmNew by remember { mutableStateOf(false) }
     CodePanel(vm, g)
+    BackupPanel(vm)
     Spacer(Modifier.height(16.dp))
     TextButton(onClick = { confirmNew = true }) { Text("Empezar una carrera nueva", color = C.Dim) }
     if (confirmNew) ConfirmDialog("Carrera nueva", "Se borrará tu partida actual. ¿Seguro?", "Borrar y empezar",
@@ -770,5 +776,111 @@ fun CommercialPanel(vm: GameViewModel, g: Game) {
             }
         }
     }
+    if (c.vipLevel > 0) Panel {
+        Text("Precio VIP: ${g.vipMultOf(c)}× la entrada (€${g.vipPriceOf(c)})", fontWeight = FontWeight.Bold)
+        Text("Más caro = menos palcos ocupados. Prueba y mira el ingreso por partido.", color = C.Dim, fontSize = 12.sp)
+        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { vm.act { it.setVipMult(g.vipMultOf(c) - 1) } }) { Text("−") }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(onClick = { vm.act { it.setVipMult(g.vipMultOf(c) + 1) } }) { Text("+") }
+            Spacer(Modifier.width(12.dp))
+            Text("VIP: ${g.money(g.vipIncome(c, g.attendance(c)))} por partido", color = C.Accent, fontSize = 13.sp)
+        }
+    }
     Text("Además, cada partido que juegas paga derechos de emisión, y los patrocinadores pagan bastante más que antes.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+fun PassesPanel(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    var disc by rememberSaveable { mutableIntStateOf(15) }
+    SectionTitle("Abonos de temporada")
+    Panel {
+        if (g.passesSold(c)) {
+            Text("🎟 ${c.passHolders} abonados esta temporada (${c.passDiscount}% de descuento)", fontWeight = FontWeight.Bold)
+            Text("Los abonados siempre vienen al estadio. Podrás vender abonos otra vez la próxima temporada.", color = C.Dim, fontSize = 12.sp)
+        } else {
+            Text("Vende abonos al empezar la temporada: cobras todo de golpe y esos asientos siempre se llenan.", color = C.Dim, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            ChipRow(listOf(0, 10, 15, 25, 40), disc, { "$it% dto." }) { disc = it }
+            val n = g.passHoldersFor(c, disc)
+            Text("Abono: ${g.money(g.passPrice(c, disc))} (${g.homeGames(c)} partidos en casa) · se venderían ~$n", fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("Ingreso inmediato: ${g.money(n.toLong() * g.passPrice(c, disc))}", color = C.Accent, fontWeight = FontWeight.Bold)
+            Button(onClick = { vm.doAction { it.sellPasses(disc) } }, modifier = Modifier.padding(top = 6.dp)) { Text("Vender abonos") }
+        }
+    }
+}
+
+// ================================================================ LOGROS
+
+@Composable
+fun AchievementsPage(vm: GameViewModel, g: Game) {
+    val list = g.achList()
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🏅", fontSize = 34.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${g.achUnlockedCount()} de ${list.size} logros", fontWeight = FontWeight.Black, fontSize = 18.sp)
+                SmallBar(g.achUnlockedCount() / list.size.toFloat(), C.Gold, Modifier.fillMaxWidth().padding(top = 6.dp))
+            }
+        }
+        if (g.achClaimableCount() > 0) Button(onClick = { vm.doAction { it.claimAllAchievements() } }, modifier = Modifier.padding(top = 8.dp).fillMaxWidth()) {
+            Text("Reclamar ${g.achClaimableCount()} premios")
+        }
+    }
+    val sorted = list.sortedWith(compareBy({ !(g.achDone(it.id) && !g.achClaimedFlag(it.id)) }, { g.achClaimedFlag(it.id) }, { it.id }))
+    for (a in sorted) {
+        val done = g.achDone(a.id); val claimed = g.achClaimedFlag(a.id)
+        Panel(color = if (done && !claimed) Color(0xFF3A2C10) else C.Card) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(a.icon, fontSize = 28.sp, modifier = Modifier.width(44.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(a.title, fontWeight = FontWeight.Bold, color = if (done) C.Text else C.Dim)
+                    Text(a.desc, color = C.Dim, fontSize = 12.sp)
+                    if (!done && a.target > 1) {
+                        SmallBar(g.achProgress(a) / a.target.toFloat(), C.Accent, Modifier.fillMaxWidth().padding(top = 4.dp))
+                        if (a.target <= 1000) Text("${g.achProgress(a)}/${a.target}", color = C.Dim, fontSize = 11.sp)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                when {
+                    claimed -> Tag("✔ Reclamado", C.CardHi, C.Dim)
+                    done -> Button(onClick = { vm.doAction { it.claimAchievement(a.id) } }) { Text(g.money(g.achReward(a))) }
+                    else -> Text("🎁 ${g.money(g.achReward(a))}", color = C.Dim, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+// ================================================================ COPIA DE SEGURIDAD
+
+@Composable
+fun BackupPanel(vm: GameViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var pending by remember { mutableStateOf<android.net.Uri?>(null) }
+    val exportL = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) vm.toast = if (vm.exportBackup(uri)) "✅ Copia guardada" else "No se pudo guardar la copia"
+    }
+    val importL = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) pending = uri
+    }
+    SectionTitle("Copia de seguridad")
+    Panel {
+        Text("Guarda tu partida en un archivo (por ejemplo en Drive o en tu teléfono) para no perderla si desinstalas la app o cambias de teléfono.", color = C.Dim, fontSize = 12.sp)
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { exportL.launch("NextLegend-copia.zip") }) { Text("Guardar copia") }
+            OutlinedButton(onClick = { importL.launch(arrayOf("*/*")) }) { Text("Restaurar copia") }
+        }
+    }
+    pending?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Restaurar copia") },
+            text = { Text("Se reemplazará tu partida actual por la de la copia. ¿Continuar?") },
+            confirmButton = { TextButton(onClick = { val err = vm.importBackup(uri); vm.toast = err ?: "✅ Partida restaurada"; pending = null }) { Text("Restaurar") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancelar") } }
+        )
+    }
 }

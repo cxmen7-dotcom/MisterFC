@@ -126,6 +126,38 @@ class Game(seed: Long) : Serializable {
     fun acknowledgeAd() { matchesSinceAd = 0 }
 
     companion object {
+        private val ACHS: List<Ach> = listOf(
+            Ach(0, "⚽", "Debutante", "Juega tu primer partido", 1, 1) { it.totMatches },
+            Ach(1, "✅", "Primera victoria", "Gana un partido", 1, 1) { it.totWins },
+            Ach(2, "🔟", "Diez victorias", "Gana 10 partidos", 10, 2) { it.totWins },
+            Ach(3, "💯", "Cincuenta victorias", "Gana 50 partidos", 50, 6) { it.totWins },
+            Ach(4, "🎯", "Goleador", "Marca 25 goles", 25, 2) { it.totGoals },
+            Ach(5, "🔥", "Máquina de goles", "Marca 100 goles", 100, 5) { it.totGoals },
+            Ach(6, "💥", "Goleada", "Gana por 4 goles de diferencia", 4, 2) { it.biggestWin },
+            Ach(7, "🚀", "Racha de fuego", "Encadena 5 victorias seguidas", 5, 3) { it.bestWinStreak },
+            Ach(8, "🤝", "Primer fichaje", "Ficha a un jugador", 1, 1) { it.signCount },
+            Ach(9, "🧳", "Mercader", "Ficha a 10 jugadores", 10, 3) { it.signCount },
+            Ach(10, "💸", "Buen vendedor", "Vende 5 jugadores", 5, 2) { it.saleCount },
+            Ach(11, "🔨", "Cazador de subastas", "Gana 3 subastas", 3, 2) { it.auctionWins },
+            Ach(12, "🏋️", "Constancia", "Entrena 7 veces", 7, 1) { it.trainCount },
+            Ach(13, "💪", "Atleta", "Entrena 50 veces", 50, 4) { it.trainCount },
+            Ach(14, "🏆", "Campeón", "Gana una liga", 1, 8) { it.userClub.titles },
+            Ach(15, "👑", "Tricampeón", "Gana 3 ligas", 3, 20) { it.userClub.titles },
+            Ach(16, "🥇", "Copero", "Gana una copa", 1, 6) { it.userClub.cups },
+            Ach(17, "⬆️", "Ascenso", "Asciende de división", 1, 4) { g -> g.history.count { it.promoted } },
+            Ach(18, "⭐", "Llegar a la élite", "Juega en la primera división", 1, 10) { if (it.userClub.tier == 1) 1 else 0 },
+            Ach(19, "🌱", "Semillero", "Crea 3 juveniles", 3, 2) { it.userClub.youthCreated },
+            Ach(20, "🧑‍🏫", "Cuerpo técnico", "Sube los 4 roles al nivel 3", 1, 3) { g -> val c = g.userClub; if (minOf(c.staffCoach, c.staffPhysio, c.staffAnalyst, c.staffYouth) >= 3) 1 else 0 },
+            Ach(21, "🥂", "Negocio redondo", "VIP, tienda y gastronomía al nivel 3", 1, 4) { g -> val c = g.userClub; if (minOf(c.vipLevel, c.shopLevel, c.foodLevel) >= 3) 1 else 0 },
+            Ach(22, "🏟", "Estadio mayor", "Estadio al nivel 5", 5, 4) { it.userClub.stadiumLevel },
+            Ach(23, "🤑", "Tres patrocinadores", "Ten los 3 huecos de patrocinio ocupados", 1, 2) { g -> val c = g.userClub; if (c.sponsor != null && c.sponsor2 != null && c.sponsor3 != null) 1 else 0 },
+            Ach(24, "💰", "Millonario", "Ten 500.000 en caja", 500_000, 3) { g -> g.userClub.money.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() },
+            Ach(25, "🏦", "Multimillonario", "Ten 5.000.000 en caja", 5_000_000, 8) { g -> g.userClub.money.coerceAtMost(Int.MAX_VALUE.toLong()).toInt() },
+            Ach(26, "📆", "Racha diaria", "Entra 7 días seguidos", 7, 3) { it.loginStreak },
+            Ach(27, "🌟", "Plantilla estelar", "Media del once de 75", 75, 6) { g -> g.avgXI(g.userClub) },
+            Ach(28, "💎", "Tengo una joya", "Ten un jugador de media 80", 80, 4) { g -> g.userClub.players.maxOfOrNull { it.ovr } ?: 0 },
+            Ach(29, "📜", "Veterano", "Completa 5 temporadas", 5, 5) { it.history.size },
+        )
         private val COMM_NAMES = listOf("Palcos VIP", "Tienda del club", "Gastronomía")
         private val COMM_INFO = listOf("Asientos VIP: ingresan 5 veces el precio de la entrada en cada partido en casa", "Ingreso fijo cada semana según el prestigio del club", "Venta de comida y bebida a cada asistente en casa")
         private const val USER_SPONSOR_MULT = 2.2
@@ -521,7 +553,7 @@ class Game(seed: Long) : Serializable {
         }.average()
         val priceEff = ((c.ticketPrice / ref) - 1.0).coerceIn(-0.5, 1.5) * 0.45
         val fill = (base + (fs - 0.5) * 0.2 - priceEff).coerceIn(0.12, 1.0)
-        return (c.capacity * fill).toInt()
+        return max((c.capacity * fill).toInt(), passesActive(c).coerceAtMost(c.capacity))
     }
 
     private fun playFixture(fx: Fixture, cup: Boolean, comp: String, roundName: String): MatchReport? {
@@ -578,6 +610,13 @@ class Game(seed: Long) : Serializable {
             val won = if (home.isUser) res.homeWon else res.awayWon
             val lost = if (home.isUser) res.awayWon else res.homeWon
             if (won) wWins++
+            run {
+                val gf = if (home.isUser) res.homeGoals else res.awayGoals
+                val ga = if (home.isUser) res.awayGoals else res.homeGoals
+                totMatches++; totGoals += gf
+                if (won) { totWins++; curWinStreak++; bestWinStreak = max(bestWinStreak, curWinStreak); biggestWin = max(biggestWin, gf - ga) }
+                else curWinStreak = 0
+            }
             val d = if (won) 2 else if (lost) -2 else 0
             val xiIds = (if (home.isUser) hs else aw).xi.map { it.id }.toSet()
             for (p in uc.players) {
@@ -632,6 +671,7 @@ class Game(seed: Long) : Serializable {
             }
         }
         if (!slot.isCup) resolveForecast(slot.round)
+        checkAchievements()
         weeklyUpdate()
         slotIndex++
         var summary: SeasonSummary? = null
@@ -831,6 +871,7 @@ class Game(seed: Long) : Serializable {
         offers.removeAll { it.playerId == p.id }
         if (to.isUser || from?.isUser == true) {
             val tl = transferLogList()
+            if (to.isUser) signCount++ else saleCount++
             tl.add(0, if (to.isUser) "T$season · ➡ Fichaje: ${p.name} (${p.ovr}) por ${money(fee)}" + (if (from != null) " · desde ${from.name}" else "")
                       else "T$season · ⬅ Venta: ${p.name} (${p.ovr}) por ${money(fee)} · a ${to.name}")
             while (tl.size > 60) tl.removeAt(tl.size - 1)
@@ -1217,7 +1258,7 @@ class Game(seed: Long) : Serializable {
         val c = userClub
         if (c.lastTrainDay == day) return SessionResult(false, "Ya entrenaste hoy. Vuelve mañana.")
         touchDay(day)
-        dTrain = 1; wTrain++
+        dTrain = 1; wTrain++; trainCount++
         val streak = if (c.lastTrainDay == day - 1) c.trainStreak + 1 else 1
         c.trainStreak = streak
         c.bestStreak = max(c.bestStreak, streak)
@@ -1479,6 +1520,7 @@ class Game(seed: Long) : Serializable {
             if (buyer.money < fee) { log("Perdiste la subasta por ${p.name}: no tenías fondos al cerrar."); return }
             if (buyer.players.size >= 30) { log("Ganaste la puja por ${p.name}, pero tu plantilla estaba llena."); return }
             transfer(p, buyer, fee, 3)
+            auctionWins++
             log("¡Ganaste la subasta! ${p.name} es tuyo por ${money(fee)}")
         } else {
             if (buyer.money < fee) return
@@ -2019,14 +2061,37 @@ class Game(seed: Long) : Serializable {
     fun commercialMax() = 5
     fun commercialLevel(kind: Int, c: Club = userClub) = when (kind) { 0 -> c.vipLevel; 1 -> c.shopLevel; else -> c.foodLevel }
     fun vipSeats(c: Club): Int = if (c.vipLevel == 0) 0 else max(10, (c.capacity * 0.03 * c.vipLevel).toInt())
-    fun vipPriceOf(c: Club): Int = c.ticketPrice * 5
+    fun vipMultOf(c: Club): Int = if (c.vipMult == 0) 5 else c.vipMult
+    fun vipPriceOf(c: Club): Int = c.ticketPrice * vipMultOf(c)
+    fun setVipMult(m: Int) { userClub.vipMult = m.coerceIn(2, 10) }
     fun vipIncome(c: Club, att: Int): Int {
         val seats = vipSeats(c); if (seats == 0) return 0
-        val fill = (att / max(1.0, c.capacity.toDouble())).coerceIn(0.2, 1.0) * 0.9
+        // más caro = menos palcos ocupados (a ×5 es lo normal)
+        val priceF = Math.pow(5.0 / vipMultOf(c), 0.9).coerceIn(0.35, 1.5)
+        val fill = ((att / max(1.0, c.capacity.toDouble())).coerceIn(0.2, 1.0) * 0.9 * priceF).coerceAtMost(1.0)
         return (seats * vipPriceOf(c) * fill).toInt()
     }
     fun foodIncome(c: Club, att: Int): Int = (att * c.ticketPrice * 0.10 * c.foodLevel).toInt()
-    fun gateIncome(c: Club, att: Int): Int = att * c.ticketPrice + vipIncome(c, att) + foodIncome(c, att)
+    fun passesActive(c: Club): Int = if (c.passSeason == season) c.passHolders else 0
+    fun gateIncome(c: Club, att: Int): Int = max(0, att - passesActive(c)) * c.ticketPrice + vipIncome(c, att) + foodIncome(c, att)
+    fun homeGames(c: Club): Int = max(1, clubs.count { it.tier == c.tier } - 1)
+    fun passPrice(c: Club, discount: Int): Int = (c.ticketPrice * homeGames(c) * (1.0 - discount / 100.0)).toInt()
+    fun passHoldersFor(c: Club, discount: Int): Int =
+        (c.capacity * (0.08 + c.reputation / 400.0) * (1.0 + discount / 40.0)).toInt().coerceIn(0, (c.capacity * 0.6).toInt())
+    fun passesSold(c: Club = userClub) = c.passSeason == season
+    fun sellPasses(discount: Int): OfferResult {
+        val c = userClub
+        if (passesSold(c)) return OfferResult(false, "Ya vendiste los abonos de esta temporada.")
+        val d = discount.coerceIn(0, 40)
+        val n = passHoldersFor(c, d)
+        if (n <= 0) return OfferResult(false, "No hay demanda de abonos.")
+        val income = n.toLong() * passPrice(c, d)
+        c.money += income; c.seasonGate += income.toInt()
+        c.passSeason = season; c.passHolders = n; c.passDiscount = d
+        return OfferResult(true, "🎟 Vendiste $n abonos: +${money(income)}")
+    }
+    /** Nombre del estadio: si vendes los derechos al patrocinador del hueco Estadio, lleva su marca. */
+    fun stadiumName(c: Club = userClub): String = c.sponsor3?.let { "${it.name} Arena" } ?: "Estadio ${c.name}"
     fun expectedGate(c: Club = userClub): Int = gateIncome(c, attendance(c))
     fun shopWeekly(c: Club): Int = if (c.shopLevel == 0) 0 else (c.shopLevel * Economy.tv[c.tier - 1] * 0.3 * (0.6 + c.reputation / 100.0)).toInt()
     fun commercialUpkeep(c: Club): Int = ((c.vipLevel + c.shopLevel + c.foodLevel) * 25 * Economy.scale[c.tier - 1]).toInt()
@@ -2045,5 +2110,62 @@ class Game(seed: Long) : Serializable {
         when (kind) { 0 -> c.vipLevel++; 1 -> c.shopLevel++; else -> c.foodLevel++ }
         log("Mejora completada: ${COMM_NAMES[kind]}")
         return OfferResult(true, "${COMM_NAMES[kind]} sube al nivel ${commercialLevel(kind)}")
+    }
+
+    // ------------------------------------------------------------------ logros
+
+    var totMatches = 0; private set
+    var totWins = 0; private set
+    var totGoals = 0; private set
+    var signCount = 0; private set
+    var saleCount = 0; private set
+    var auctionWins = 0; private set
+    var trainCount = 0; private set
+    var curWinStreak = 0; private set
+    var bestWinStreak = 0; private set
+    var biggestWin = 0; private set
+    private var achUnlocked = 0L
+    private var achClaimed = 0L
+
+    class Ach(val id: Int, val icon: String, val title: String, val desc: String, val target: Int, val mult: Int, val value: (Game) -> Int)
+
+    fun achList(): List<Ach> = ACHS
+    fun achDone(id: Int) = achUnlocked and (1L shl id) != 0L
+    fun achClaimedFlag(id: Int) = achClaimed and (1L shl id) != 0L
+    fun achProgress(a: Ach) = min(a.value(this), a.target)
+    fun achReward(a: Ach): Int = rewardBase(false) * a.mult
+    fun achClaimableCount(): Int = ACHS.count { achDone(it.id) && !achClaimedFlag(it.id) }
+    fun achUnlockedCount(): Int = ACHS.count { achDone(it.id) }
+
+    /** Revisa los logros y avisa en las noticias de los nuevos. */
+    fun checkAchievements() {
+        if (!careerStarted) return
+        for (a in ACHS) {
+            if (achDone(a.id)) continue
+            if (a.value(this) >= a.target) {
+                achUnlocked = achUnlocked or (1L shl a.id)
+                log("🏅 Logro desbloqueado: ${a.title}. Reclama tu premio en Más > Logros.")
+            }
+        }
+    }
+
+    fun claimAchievement(id: Int): OfferResult {
+        val a = ACHS.firstOrNull { it.id == id } ?: return OfferResult(false, "Logro inválido")
+        checkAchievements()
+        if (!achDone(id)) return OfferResult(false, "Aún no lo has conseguido.")
+        if (achClaimedFlag(id)) return OfferResult(false, "Ya reclamaste este premio.")
+        achClaimed = achClaimed or (1L shl id)
+        val r = achReward(a)
+        userClub.money += r
+        return OfferResult(true, "🏅 ${a.title}: +${money(r)}")
+    }
+
+    fun claimAllAchievements(): OfferResult {
+        checkAchievements()
+        var total = 0L; var n = 0
+        for (a in ACHS) if (achDone(a.id) && !achClaimedFlag(a.id)) { achClaimed = achClaimed or (1L shl a.id); total += achReward(a); n++ }
+        if (n == 0) return OfferResult(false, "No hay premios por reclamar.")
+        userClub.money += total
+        return OfferResult(true, "🏅 $n premios reclamados: +${money(total)}")
     }
 }
