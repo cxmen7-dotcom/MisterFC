@@ -108,6 +108,10 @@ class Club(val id: Int, var name: String, var tier: Int) : Serializable {
     var sponsor2: Sponsor? = null
     var sponsor3: Sponsor? = null
     /** Cuerpo técnico: nivel 0..5 de cada rol. */
+    /** Negocio del estadio: palcos VIP, tienda y gastronomía (nivel 0..5). */
+    var vipLevel = 0
+    var shopLevel = 0
+    var foodLevel = 0
     var staffCoach = 0
     var staffPhysio = 0
     var staffAnalyst = 0

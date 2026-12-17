@@ -186,8 +186,11 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                         KeyValue("Capacidad", "${c.capacity}", true)
                         KeyValue("Precio de la entrada", "€${c.ticketPrice}")
                         KeyValue("Asistencia esperada", "${g.attendance(c)}")
+                        KeyValue("Asientos VIP", "${g.vipSeats(c)}")
+                        KeyValue("Ingreso por partido en casa", g.money(g.expectedGate(c)), true)
                     }
                     TicketsPanel(vm, g)
+                    CommercialPanel(vm, g)
                 }
                 "museum" -> MuseumPage(g)
                 "history" -> HistoryPage(g)
@@ -737,4 +740,35 @@ fun TransferHistoryPanel(g: Game) {
         if (h.isEmpty()) Text("Aún no has fichado ni vendido jugadores.", color = C.Dim)
         else Panel { for (t in h) Text(t, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp)) }
     }
+}
+
+@Composable
+fun CommercialPanel(vm: GameViewModel, g: Game) {
+    val c = g.userClub
+    SectionTitle("Negocio del estadio")
+    for (k in 0..2) {
+        val lvl = g.commercialLevel(k)
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(C.CardHi), contentAlignment = Alignment.Center) {
+                    Text(listOf("🥂", "🛍", "🍔")[k], fontSize = 22.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("${g.commercialNames[k]} · nivel $lvl/${g.commercialMax()}", fontWeight = FontWeight.Bold)
+                    Text(g.commercialInfo[k], color = C.Dim, fontSize = 12.sp)
+                    val now = when (k) {
+                        0 -> "Ahora: ${g.vipSeats(c)} asientos · ${g.money(g.vipIncome(c, g.attendance(c)))} por partido"
+                        1 -> "Ahora: ${g.money(g.shopWeekly(c))} por semana"
+                        else -> "Ahora: ${g.money(g.foodIncome(c, g.attendance(c)))} por partido"
+                    }
+                    Text(now, color = C.Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                if (lvl < g.commercialMax()) Button(onClick = { vm.doAction { it.upgradeCommercial(k) } }) { Text(g.money(g.commercialCost(k))) }
+                else Tag("MÁX", C.CardHi, C.Gold)
+            }
+        }
+    }
+    Text("Además, cada partido que juegas paga derechos de emisión, y los patrocinadores pagan bastante más que antes.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
 }

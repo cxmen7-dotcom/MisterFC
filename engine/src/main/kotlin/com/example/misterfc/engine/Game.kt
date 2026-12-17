@@ -126,6 +126,9 @@ class Game(seed: Long) : Serializable {
     fun acknowledgeAd() { matchesSinceAd = 0 }
 
     companion object {
+        private val COMM_NAMES = listOf("Palcos VIP", "Tienda del club", "Gastronomía")
+        private val COMM_INFO = listOf("Asientos VIP: ingresan 5 veces el precio de la entrada en cada partido en casa", "Ingreso fijo cada semana según el prestigio del club", "Venta de comida y bebida a cada asistente en casa")
+        private const val USER_SPONSOR_MULT = 2.2
         private val DAILY_MULT = doubleArrayOf(1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0)
         private val STAFF_ROLES = listOf("Entrenador", "Preparador físico", "Analista táctico", "Director de cantera")
         private val STAFF_EFFECTS = listOf("+6% de XP por nivel", "Recuperación más rápida y lesiones más cortas", "+0,3% de rendimiento en partidos por nivel", "Mejores promesas en la cantera")
@@ -563,13 +566,15 @@ class Game(seed: Long) : Serializable {
         if (res.awayWon) for (s in listOf(away.sponsor, away.sponsor2, away.sponsor3)) s?.let { away.money += it.winBonus; away.seasonBonus += it.winBonus }
 
         val att = attendance(home)
-        val gate = (att * home.ticketPrice * (if (home.isUser) boosts.gate else 1.0)).toInt()
+        val gate = (gateIncome(home, att) * (if (home.isUser) boosts.gate else 1.0)).toInt()
         home.money += gate
         home.seasonGate += gate
 
         if (!home.isUser && !away.isUser) return null
         run {
             val uc = if (home.isUser) home else away
+            val bc = (Economy.tv[uc.tier - 1] * 0.8).toInt()
+            uc.money += bc; uc.seasonBonus += bc
             val won = if (home.isUser) res.homeWon else res.awayWon
             val lost = if (home.isUser) res.awayWon else res.homeWon
             if (won) wWins++
@@ -638,9 +643,9 @@ class Game(seed: Long) : Serializable {
 
     private fun weeklyUpdate() {
         for (c in clubs) {
-            val income = (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0) + Economy.tv[c.tier - 1]
+            val income = (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0) + Economy.tv[c.tier - 1] + shopWeekly(c)
             val wages = c.players.sumOf { it.wage }
-            val upkeep = Economy.upkeep(c) + staffWages(c)
+            val upkeep = Economy.upkeep(c) + staffWages(c) + commercialUpkeep(c)
             c.money += (income - wages - upkeep).toLong()
             c.lastIncome = income; c.lastWages = wages; c.lastUpkeep = upkeep
 
@@ -939,7 +944,7 @@ class Game(seed: Long) : Serializable {
         if (c.money < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
         c.money -= cost
         when (f) {
-            Facility.STADIUM -> { c.stadiumLevel++; c.capacity = (c.capacity * 1.2).toInt() }
+            Facility.STADIUM -> { c.stadiumLevel++; c.capacity = (c.capacity * 1.35).toInt() / 50 * 50 }
             Facility.TRAINING -> c.trainingLevel++
             Facility.YOUTH -> c.youthLevel++
             Facility.SCOUT -> c.scoutLevel++
@@ -953,7 +958,7 @@ class Game(seed: Long) : Serializable {
     fun setAutoSubs(b: Boolean) { userClub.autoSubs = b }
 
     private fun sponsorOffersFor(c: Club): List<Sponsor> {
-        val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0)
+        val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0) * (if (c.isUser) USER_SPONSOR_MULT else 1.0)
         val names = Names.sponsors.shuffled(rnd)
         return listOf(
             Sponsor(names[0], (base * 1.15).toInt(), 12, (base * 0.6).toInt()),
@@ -1338,6 +1343,7 @@ class Game(seed: Long) : Serializable {
     private var auctionsF: ArrayList<Auction>? = null
     private var nextAuctionId = 0
     private var auctionsShortened = false
+    private var econV2 = false
 
     val auctions: List<Auction> get() = auctionsF ?: ArrayList()
 
@@ -1412,6 +1418,13 @@ class Game(seed: Long) : Serializable {
         if (!auctionsShortened) {
             auctionsShortened = true
             for (a in list) if (a.endsAt - now > 8 * 3_600_000L) a.endsAt = now + (30 + rnd.nextInt(450)) * 60_000L
+        }
+        if (!econV2) {
+            econV2 = true
+            val u = userClub
+            u.capacity = (u.capacity * 1.5).toInt() / 50 * 50
+            u.sponsor?.let { u.sponsor = Sponsor(it.name, (it.weekly * USER_SPONSOR_MULT).toInt(), it.weeksLeft, (it.winBonus * USER_SPONSOR_MULT).toInt()) }
+            if (sponsorOffers.isNotEmpty()) sponsorOffers = ArrayList(sponsorOffersFor(u))
         }
         if (list.size < 22) { var n = 0; while (list.size < 22 && n++ < 40) newAuction(now, list.isEmpty() || list.size < 14) }
         val done = ArrayList<Auction>()
@@ -1954,7 +1967,7 @@ class Game(seed: Long) : Serializable {
         if (sponsorOf(slot) != null) return OfferResult(false, "Ese hueco ya está ocupado.")
         val c = userClub
         val k = if (slot == 1) 0.45 else 0.35
-        val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0) * k
+        val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0) * k * USER_SPONSOR_MULT
         val taken = listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).map { it.name }.toSet()
         val names = Names.sponsors.filter { it !in taken }.shuffled(rnd)
         extraOffersF = arrayListOf(
@@ -1997,5 +2010,40 @@ class Game(seed: Long) : Serializable {
         for (a in auctions) { if (a.endsAt <= now) continue; val p = auctionPlayer(a) ?: continue; if (al.any { it.matches(p) }) out.add(p to a) }
         for (p in freeAgents) if (al.any { it.matches(p) }) out.add(p to null)
         return out
+    }
+
+    // ------------------------------------------------------------------ negocio del estadio: VIP, tienda, gastronomía
+
+    val commercialNames: List<String> get() = COMM_NAMES
+    val commercialInfo: List<String> get() = COMM_INFO
+    fun commercialMax() = 5
+    fun commercialLevel(kind: Int, c: Club = userClub) = when (kind) { 0 -> c.vipLevel; 1 -> c.shopLevel; else -> c.foodLevel }
+    fun vipSeats(c: Club): Int = if (c.vipLevel == 0) 0 else max(10, (c.capacity * 0.03 * c.vipLevel).toInt())
+    fun vipPriceOf(c: Club): Int = c.ticketPrice * 5
+    fun vipIncome(c: Club, att: Int): Int {
+        val seats = vipSeats(c); if (seats == 0) return 0
+        val fill = (att / max(1.0, c.capacity.toDouble())).coerceIn(0.2, 1.0) * 0.9
+        return (seats * vipPriceOf(c) * fill).toInt()
+    }
+    fun foodIncome(c: Club, att: Int): Int = (att * c.ticketPrice * 0.10 * c.foodLevel).toInt()
+    fun gateIncome(c: Club, att: Int): Int = att * c.ticketPrice + vipIncome(c, att) + foodIncome(c, att)
+    fun expectedGate(c: Club = userClub): Int = gateIncome(c, attendance(c))
+    fun shopWeekly(c: Club): Int = if (c.shopLevel == 0) 0 else (c.shopLevel * Economy.tv[c.tier - 1] * 0.3 * (0.6 + c.reputation / 100.0)).toInt()
+    fun commercialUpkeep(c: Club): Int = ((c.vipLevel + c.shopLevel + c.foodLevel) * 25 * Economy.scale[c.tier - 1]).toInt()
+    fun commercialCost(kind: Int): Int {
+        val n = commercialLevel(kind) + 1
+        val base = doubleArrayOf(9000.0, 5000.0, 6000.0)[kind]
+        return (base * Economy.scale[userClub.tier - 1] * Math.pow(n.toDouble(), 1.5)).toInt()
+    }
+    fun upgradeCommercial(kind: Int): OfferResult {
+        val c = userClub
+        if (kind !in 0..2) return OfferResult(false, "Opción inválida")
+        if (commercialLevel(kind) >= commercialMax()) return OfferResult(false, "Ya está al nivel máximo.")
+        val cost = commercialCost(kind)
+        if (c.money < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
+        c.money -= cost
+        when (kind) { 0 -> c.vipLevel++; 1 -> c.shopLevel++; else -> c.foodLevel++ }
+        log("Mejora completada: ${COMM_NAMES[kind]}")
+        return OfferResult(true, "${COMM_NAMES[kind]} sube al nivel ${commercialLevel(kind)}")
     }
 }

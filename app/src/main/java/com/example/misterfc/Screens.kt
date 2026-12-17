@@ -845,7 +845,7 @@ fun FinancePanel(vm: GameViewModel, g: Game) {
     Column {
         Panel {
             KeyValue("Caja", g.money(c.money), true)
-            KeyValue("Ingresos semanales (patrocinio + TV)", g.money(c.lastIncome))
+            KeyValue("Ingresos semanales (patrocinio + TV + tienda)", g.money(c.lastIncome))
             KeyValue("Sueldos semanales", g.money(c.lastWages))
             KeyValue("Mantenimiento semanal", g.money(c.lastUpkeep))
             KeyValue("Taquilla esta temporada", g.money(c.seasonGate))
@@ -926,7 +926,9 @@ fun TicketsPanel(vm: GameViewModel, g: Game) {
                 }
             }
             val att = g.attendance(c)
-            Text("Asistencia esperada: $att de ${c.capacity} → ${g.money(att * c.ticketPrice)} por partido en casa", fontSize = 13.sp, color = C.Dim)
+            Text("Asistencia esperada: $att de ${c.capacity}", fontSize = 13.sp, color = C.Dim)
+            Text("Entradas ${g.money(att * c.ticketPrice)} · VIP ${g.money(g.vipIncome(c, att))} · Gastronomía ${g.money(g.foodIncome(c, att))}", fontSize = 12.sp, color = C.Dim)
+            Text("Total por partido en casa: ${g.money(g.gateIncome(c, att))}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = C.Accent)
             Text("Subir el precio da más por entrada pero llena menos el estadio.", fontSize = 12.sp, color = C.Dim)
         }
 

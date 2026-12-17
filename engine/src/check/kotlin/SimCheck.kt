@@ -514,6 +514,32 @@ fun extrasCheck() {
     check(g.transferHistory().any { it.contains(tgt.name) }, "historial de fichajes registra la compra")
 }
 
+fun economyCheck() {
+    println("== Economía: patrocinios, VIP, tienda, gastronomía ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(55); g.startOwnClub("Eco", 3, "Eco FC", t0)
+    val uc = g.userClub
+    val cap0 = uc.capacity
+    g.auctionTick(t0 + 1000)
+    check(uc.capacity > cap0, "aforo inicial ampliado ($cap0 -> ${uc.capacity})")
+    check(g.sponsorOffers.isEmpty() || g.sponsorOffers.maxOf { it.weekly } > Economy.sponsorBase[3] * 1.5, "ofertas de patrocinio mejoradas")
+    uc.money = 5_000_000
+    val ex0 = g.expectedGate()
+    check(g.upgradeCommercial(0).accepted && g.upgradeCommercial(2).accepted && g.upgradeCommercial(1).accepted, "mejoras comerciales")
+    check(g.expectedGate() > ex0, "VIP y gastronomía suben la taquilla (${g.money(ex0)} -> ${g.money(g.expectedGate())})")
+    check(g.shopWeekly(uc) > 0, "la tienda da ingresos semanales (${g.shopWeekly(uc)})")
+    repeat(6) { g.upgradeCommercial(0) }
+    check(uc.vipLevel == 5 && !g.upgradeCommercial(0).accepted, "máximo nivel 5")
+    val cap1 = uc.capacity; uc.money = 50_000_000
+    g.upgrade(Facility.STADIUM)
+    check(uc.capacity >= (cap1 * 1.3).toInt() - 50, "ampliar estadio +35% ($cap1 -> ${uc.capacity})")
+    // un partido en casa y uno fuera pagan derechos
+    val m0 = uc.money; val bonus0 = uc.seasonBonus
+    g.advance()
+    check(uc.seasonBonus > bonus0, "cada partido paga derechos de emisión")
+    check(uc.lastIncome >= g.shopWeekly(uc), "ingreso semanal incluye tienda")
+}
+
 fun auctionsShortCheck() {
     println("== Subastas cortas, joyas y promesas ==")
     val t0 = 1_700_000_000_000L
@@ -585,6 +611,7 @@ fun matchCalibrationSafe() {
     extrasCheck()
     staffCheck()
     auctionsShortCheck()
+    economyCheck()
     saveLoad()
     actions()
     economy()
