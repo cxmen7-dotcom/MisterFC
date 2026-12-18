@@ -67,7 +67,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); Sound.onResume() }
     override fun onPause() { Sound.onPause(); super.onPause() }
 
     /** El jugador cierra el resumen del partido; si toca anuncio (cada 6 partidos) se intenta mostrar. */
@@ -86,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Sound.onResume()
         vm.checkSchedule()
     }
 
