@@ -679,7 +679,7 @@ class Game(seed: Long) : Serializable {
         weeklyUpdate()
         slotIndex++
         var summary: SeasonSummary? = null
-        if (slotIndex >= calendar.size) summary = endSeason()
+        if (slotIndex >= calendar.size) { playNations(); summary = endSeason() }
         return WeekReport(label, userReport, summary, adDue)
     }
 
@@ -1820,12 +1820,36 @@ class Game(seed: Long) : Serializable {
      * Aplica los regalos de dinero activos que apuntan a todos o a este código de jugador.
      * Cada regalo se cobra una sola vez por partida (se guarda el id).
      */
+    private var giftWarnF: HashSet<String>? = null
+
     fun claimGifts(events: List<GameEvent>, code: String, now: Long): List<String> {
         if (!careerStarted || fired) return emptyList()
         var set = giftsF
         if (set == null) { set = HashSet(); giftsF = set }
         val out = ArrayList<String>()
         for (e in events) {
+            if (e.type == Events.GIFT_PLAYER && e.activeAt(now) && e.id !in set &&
+                (e.target.isEmpty() || e.target.equals(code, ignoreCase = true))) {
+                val uc = userClub
+                if (uc.players.size >= 30) {
+                    var w = giftWarnF; if (w == null) { w = HashSet(); giftWarnF = w }
+                    if (w.add(e.id)) out.add("🎁 Te regalan a ${e.pname.ifBlank { "un jugador especial" }}, pero tu plantilla está llena: libera un hueco y se unirá solo.")
+                    continue
+                }
+                val pos = Pos.values().firstOrNull { it.name.equals(e.pos, true) || it.label.equals(e.pos, true) } ?: Pos.MID
+                val ovr = e.ovr.coerceIn(20, 99)
+                val pot = e.pot.coerceIn(ovr, 99)
+                val nat = if (Countries.get(e.nat) != null) e.nat else country
+                val nm = e.pname.trim().take(24).ifBlank { genName(nat) }
+                val p = Player(nextPlayerId++, nm, e.age.coerceIn(15, 42), pos, ovr, pot, 0, 3, uc.id)
+                p.nat = nat
+                p.wage = Economy.wageFor(p)
+                uc.players.add(p)
+                set.add(e.id)
+                val msg = "🎁 ¡Jugador especial! ${p.name} (${p.pos.label}, media ${p.ovr}, pot ${p.pot}, ${p.age} años) se une a tu club."
+                log(msg); out.add(msg)
+                continue
+            }
             if (e.type != Events.GIFT || !e.activeAt(now) || e.id in set) continue
             if (e.target.isNotEmpty() && !e.target.equals(code, ignoreCase = true)) continue
             val amt = e.amount.coerceIn(1L, Events.MAX_GIFT)
@@ -2280,5 +2304,131 @@ class Game(seed: Long) : Serializable {
             } else log("Torneo ${t.name} terminado. Campeón: ${clubs[t.champion].name}.")
         }
         return report
+    }
+
+    // ------------------------------------------------------------------ copas de selecciones
+
+    private var nationsF: ArrayList<NationsCup>? = null
+    fun nationsCups(): List<NationsCup> = nationsF ?: emptyList()
+    fun nationsActive() = country != 0
+    /** Temporada de la próxima copa y si es Mundial (cada 4 temporadas). */
+    fun nextNationsIsWorld() = season % 4 == 0
+    private fun natPos(c: Club) = c.players
+
+    /** Convocatoria: los mejores de cada puesto con esa nacionalidad (todas las divisiones); si faltan, se completa con jugadores virtuales. */
+    private fun nationalClub(nat: Int, homeLevel: Double, r: java.util.Random): Club {
+        val club = Club(-1 - nat, Countries.get(nat)?.name ?: "Selección", 1)
+        val pool = clubs.flatMap { it.players }.filter { it.nat == nat }
+        val offset = java.util.Random(nat * 7919L).nextGaussian() * 2.5
+        val level = if (nat == country) homeLevel else homeLevel + offset - 2.0
+        val plan = listOf(Pos.GK to 3, Pos.DEF to 7, Pos.MID to 7, Pos.FWD to 5)
+        var vid = -1000 * (nat + 1)
+        val squad = ArrayList<Player>()
+        for ((pos, n) in plan) {
+            val real = pool.filter { it.pos == pos && (nat == country || it.ovr >= level - 6) }.sortedByDescending { it.ovr }.take(n)
+            squad.addAll(real)
+            repeat(n - real.size) {
+                val ovr = (level + r.nextGaussian() * 3.5).roundToInt().coerceIn(35, 92)
+                val nm = Countries.get(nat)?.let { c -> c.first[r.nextInt(c.first.size)] + " " + c.last[r.nextInt(c.last.size)] } ?: "Jugador"
+                val p = Player(vid--, nm, 22 + r.nextInt(12), pos, ovr, ovr, 0, 1, club.id)
+                p.nat = nat
+                squad.add(p)
+            }
+        }
+        club.players.addAll(squad)
+        club.formation = Formation.values()[r.nextInt(Formation.values().size)]
+        return club
+    }
+
+    fun playNations() {
+        if (!nationsActive() || !careerStarted) return
+        val kinds = ArrayList<Int>(); kinds.add(0); if (season % 4 == 0) kinds.add(1)
+        for (k in kinds) playNationsCup(k)
+    }
+
+    private class NT(val nat: Int, val club: Club) { var pts = 0; var gf = 0; var ga = 0; var w = 0; var d = 0; var l = 0
+        val gd get() = gf - ga }
+
+    private fun playNationsCup(kind: Int) {
+        val cup = NationsCup(kind, season)
+        val ids = (Countries.all).map { it.id }
+        val topXI = clubs.flatMap { it.players }.filter { it.nat == country }.sortedByDescending { it.ovr }.take(11)
+        val homeLevel = if (topXI.isEmpty()) 60.0 else topXI.map { it.ovr }.average()
+        val r = java.util.Random(season * 1009L + kind * 31L + clubs.size)
+        val teams = ids.map { NT(it, nationalClub(it, homeLevel, r)) }.shuffled(rnd)
+        val groupA = teams.subList(0, 3); val groupB = teams.subList(3, 6)
+        cup.groups = listOf(groupA.map { it.nat }, groupB.map { it.nat })
+        val scorers = HashMap<String, Int>()
+        val played = HashMap<Int, Int>()          // jugador real -> partidos
+        val myIds = userClub.players.map { it.id }.toSet()
+        fun nm(t: NT) = t.club.name
+        fun fl(t: NT) = Countries.flag(t.nat)
+
+        fun match(a: NT, b: NT, ko: Boolean, tag: String): NT? {
+            val res = Sim.play(sheet(a.club), sheet(b.club), rnd, ko)
+            val all = HashMap<Int, Player>(); for (p in a.club.players + b.club.players) all[p.id] = p
+            for ((pid, mins) in res.minutes) {
+                val p = all[pid] ?: continue
+                if (mins > 0 && p.clubId >= 0 && pid >= 0) {
+                    played[pid] = (played[pid] ?: 0) + 1
+                    p.caps++
+                    p.fitness = max(0, (p.fitness - mins * 0.18).roundToInt())
+                }
+            }
+            for ((pid, weeks) in res.injuries) all[pid]?.let { if (pid >= 0 && weeks + 1 > it.injured) it.injured = min(weeks + 1, 8) }
+            for (gl in res.goals) all[gl.scorerId]?.let { p -> val key = "${p.name} (${Countries.get(p.nat)?.name ?: ""})"; scorers[key] = (scorers[key] ?: 0) + 1 }
+            a.gf += res.homeGoals; a.ga += res.awayGoals; b.gf += res.awayGoals; b.ga += res.homeGoals
+            val pen = if (res.penHome >= 0) " (pen. ${res.penHome}-${res.penAway})" else ""
+            cup.lines.add("$tag: ${fl(a)} ${nm(a)} ${res.homeGoals}-${res.awayGoals} ${nm(b)} ${fl(b)}$pen")
+            return when { res.homeWon -> a; res.awayWon -> b; else -> null }
+        }
+
+        fun group(g: List<NT>, name: String): List<NT> {
+            for (i in 0 until 3) for (j in i + 1 until 3) {
+                val a = g[i]; val b = g[j]
+                val before = intArrayOf(a.gf, b.gf)
+                val w = match(a, b, false, "Grupo $name")
+                if (w == null) { a.pts++; b.pts++; a.d++; b.d++ } else { w.pts += 3; w.w++; (if (w === a) b else a).l++ }
+            }
+            val sorted = g.sortedWith(compareByDescending<NT> { it.pts }.thenByDescending { it.gd }.thenByDescending { it.gf }.thenBy { rnd.nextInt() })
+            cup.tables.add("Grupo $name: " + sorted.joinToString(" · ") { "${fl(it)} ${nm(it)} ${it.pts} pts" })
+            return sorted
+        }
+        val sa = group(groupA, "A"); val sb = group(groupB, "B")
+        val s1 = match(sa[0], sb[1], true, "Semifinal")!!
+        val s2 = match(sb[0], sa[1], true, "Semifinal")!!
+        val fin = match(s1, s2, true, "Final")!!
+        val runner = if (fin === s1) s2 else s1
+        cup.champion = fin.nat; cup.runnerUp = runner.nat
+        cup.userNationFinish = when {
+            fin.nat == country -> "Campeón"
+            runner.nat == country -> "Finalista"
+            (sa.take(2) + sb.take(2)).any { it.nat == country } -> "Semifinales"
+            else -> "Fase de grupos"
+        }
+        cup.scorers.addAll(scorers.entries.sortedByDescending { it.value }.take(6).map { "${it.key}: ${it.value}" })
+
+        // efectos en los jugadores reales de tu club
+        val b = rewardBase(false)
+        val champNat = cup.champion
+        var bonus = 0L
+        for (p in userClub.players) {
+            val n = played[p.id] ?: continue
+            cup.myCallups.add(intArrayOf(p.id, p.nat, n)); cup.myNames.add(p.name)
+            val xpGain = 20 * n + (if (p.nat == champNat) 60 else 0)
+            p.xp += xpGain
+            while (p.xp >= 100 && p.ovr < p.pot) { p.xp -= 100; p.ovr += 1 }
+            if (p.ovr >= p.pot) p.xp = min(p.xp, 99)
+            p.mood = (p.mood + 3 + (if (p.nat == champNat) 6 else 0)).coerceIn(-50, 30)
+            val pay = (b * 0.12 * n * (if (kind == 1) 3 else 1)).toLong()
+            bonus += pay
+        }
+        // premio de cesión por jugador convocado
+        userClub.money += bonus; cup.bonus = bonus
+        val lst = ArrayList(nationsCups()); lst.add(cup); while (lst.size > 8) lst.removeAt(0)
+        nationsF = lst
+        val champName = Countries.get(champNat)?.name ?: ""
+        log("🌍 ${cup.title}: campeón ${Countries.flag(champNat)} $champName." +
+            (if (cup.myCallups.isNotEmpty()) " Tus convocados: ${cup.myNames.joinToString(", ")} (+${money(bonus)} de cesión)." else " Ningún jugador de tu club fue convocado."))
     }
 }

@@ -71,6 +71,7 @@
     <button data-p="transfer">🏷 Fichajes −30% · 12 h</button>
     <button data-p="ann">📢 Anuncio · 24 h</button>
     <button data-p="gift">🎁 Regalo de dinero · 7 días</button>
+    <button data-p="gplayer">⭐ Jugador especial · 7 días</button>
   </div>
   <label>Tipo</label>
   <select id="type">
@@ -80,14 +81,35 @@
     <option value="transfer_discount">🏷 Descuento en fichajes (0.7 = −30%)</option>
     <option value="announcement">📢 Solo anuncio (sin efecto)</option>
     <option value="gift_money">🎁 Regalo de dinero a un jugador</option>
+    <option value="gift_player">⭐ Regalar un jugador especial</option>
   </select>
   <label>Título</label><input id="title" maxlength="60">
   <label>Mensaje (opcional)</label><textarea id="message" maxlength="140"></textarea>
   <div id="multBox"><label id="multLabel">Multiplicador (2 = doble)</label><input id="mult" type="number" step="0.1" value="2"></div>
   <div id="giftBox" style="display:none">
-    <label>Cantidad de dinero (€, máximo 10.000.000)</label><input id="amount" type="number" step="1000" min="1" value="50000">
+    <div id="amountBox">
+      <label>Cantidad de dinero (€, máximo 10.000.000)</label><input id="amount" type="number" step="1000" min="1" value="50000">
+    </div>
+    <div id="playerBox" style="display:none">
+      <label>Nombre del jugador</label><input id="pname" maxlength="24" placeholder="Ej: Leo Gómez">
+      <div class="row">
+        <div><label>Nacionalidad</label>
+          <select id="pnat">
+            <option value="1">🇨🇴 Colombia</option><option value="2">🇲🇽 México</option><option value="3">🇦🇷 Argentina</option>
+            <option value="4">🇧🇷 Brasil</option><option value="5">🇪🇸 España</option><option value="6">🏴 Inglaterra</option>
+          </select></div>
+        <div><label>Posición</label>
+          <select id="ppos"><option value="GK">Portero</option><option value="DEF">Defensa</option><option value="MID" selected>Mediocampista</option><option value="FWD">Delantero</option></select></div>
+      </div>
+      <div class="row">
+        <div><label>Edad (15–42)</label><input id="page" type="number" min="15" max="42" value="19"></div>
+        <div><label>Media (20–99)</label><input id="povr" type="number" min="20" max="99" value="75"></div>
+        <div><label>Potencial (20–99)</label><input id="ppot" type="number" min="20" max="99" value="90"></div>
+      </div>
+      <div class="dim">Su sueldo semanal lo calcula el juego según su media: un jugador muy bueno cobra mucho. Si la plantilla del jugador está llena (30), se une cuando libere un hueco.</div>
+    </div>
     <label>Código del jugador (déjalo vacío para regalar a todos)</label><input id="target" maxlength="8" placeholder="Ej: K7M2QX" autocapitalize="characters">
-    <div class="dim">El jugador ve su código en el juego: Más → «Tu código de jugador». Cada regalo se cobra una sola vez, al abrir el juego con internet dentro de las fechas.</div>
+    <div class="dim">El jugador ve su código en el juego: Más → «Código, copia y carrera». Cada regalo se cobra una sola vez, al abrir el juego con internet dentro de las fechas.</div>
   </div>
   <div class="row">
     <div><label>Empieza</label><input id="start" type="datetime-local"></div>
@@ -165,12 +187,13 @@ async function save() {
 
 const TYPE = {
   training_xp: ['⚡', 'Entrenamiento'], gate_income: ['🎟', 'Taquilla'], prize_money: ['🏆', 'Premios'],
-  transfer_discount: ['🏷', 'Fichajes'], announcement: ['📢', 'Anuncio'], gift_money: ['🎁', 'Regalo']
+  transfer_discount: ['🏷', 'Fichajes'], announcement: ['📢', 'Anuncio'], gift_money: ['🎁', 'Regalo'], gift_player: ['⭐', 'Jugador especial']
 };
 function effect(e) {
   const m = Number(e.multiplier) || 1;
   if (e.type === 'transfer_discount') return 'Fichajes −' + Math.round((1 - m) * 100) + '%';
   if (e.type === 'announcement') return 'Solo anuncio';
+  if (e.type === 'gift_player') return e.pname + ' (' + e.pos + ', ' + e.age + ' años, media ' + e.ovr + ', pot ' + e.pot + ') → ' + (e.target ? 'código ' + e.target : 'todos los jugadores');
   if (e.type === 'gift_money') return '€' + Number(e.amount || 0).toLocaleString('es') + ' → ' + (e.target ? 'código ' + e.target : 'todos los jugadores');
   return (TYPE[e.type] ? TYPE[e.type][1] : e.type) + ' ×' + m;
 }
@@ -197,8 +220,11 @@ const local = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.g
 function fillDates(hours) { const s = Date.now(); $('#start').value = local(s); $('#end').value = local(s + hours * 3600000); }
 function syncLabel() {
   const t = $('#type').value;
-  $('#giftBox').style.display = t === 'gift_money' ? 'block' : 'none';
-  $('#multBox').style.display = (t === 'gift_money' || t === 'announcement') ? 'none' : 'block';
+  const gift = t === 'gift_money' || t === 'gift_player';
+  $('#giftBox').style.display = gift ? 'block' : 'none';
+  $('#amountBox').style.display = t === 'gift_money' ? 'block' : 'none';
+  $('#playerBox').style.display = t === 'gift_player' ? 'block' : 'none';
+  $('#multBox').style.display = (gift || t === 'announcement') ? 'none' : 'block';
   $('#multLabel').textContent = t === 'transfer_discount' ? 'Multiplicador del precio (0.7 = 30% más barato)' : t === 'announcement' ? 'Multiplicador (se ignora)' : 'Multiplicador (2 = doble)';
 }
 const PRESETS = {
@@ -207,7 +233,8 @@ const PRESETS = {
   prize: ['prize_money', '🏆 Premios dobles', 'Premios de liga y copa ×2.', 2, 24],
   transfer: ['transfer_discount', '🏷 Rebajas en el mercado', 'Fichajes 30% más baratos.', 0.7, 12],
   ann: ['announcement', '📢 Novedad', '', 1, 24],
-  gift: ['gift_money', '🎁 Regalo del administrador', '¡Un regalito para tu club!', 1, 168]
+  gift: ['gift_money', '🎁 Regalo del administrador', '¡Un regalito para tu club!', 1, 168],
+  gplayer: ['gift_player', '⭐ Jugador especial', '¡Un jugador especial se une a tu club!', 1, 168]
 };
 document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
   const p = PRESETS[b.dataset.p];
@@ -225,12 +252,20 @@ $('#btnAdd').onclick = () => {
   if (type === 'gift_money') {
     if (!(amount >= 1 && amount <= 10000000)) return say('La cantidad debe estar entre 1 y 10.000.000.', false);
     if (target && !/^[A-Z0-9]{4,8}$/.test(target)) return say('El código solo lleva letras y números (4 a 8 caracteres).', false);
+  } else if (type === 'gift_player') {
+    const pn = $('#pname').value.trim(), pa = +$('#page').value, po = +$('#povr').value, pp = +$('#ppot').value;
+    if (!pn) return say('Ponle un nombre al jugador.', false);
+    if (!(pa >= 15 && pa <= 42)) return say('La edad debe estar entre 15 y 42.', false);
+    if (!(po >= 20 && po <= 99) || !(pp >= 20 && pp <= 99)) return say('Media y potencial deben estar entre 20 y 99.', false);
+    if (pp < po) return say('El potencial no puede ser menor que la media.', false);
+    if (target && !/^[A-Z0-9]{4,8}$/.test(target)) return say('El código solo lleva letras y números (4 a 8 caracteres).', false);
   } else if (type !== 'announcement') {
     if (type === 'transfer_discount' && !(mult >= 0.3 && mult <= 1)) return say('Para descuento usa un valor entre 0.3 y 1 (0.7 = −30%).', false);
     if (type !== 'transfer_discount' && !(mult >= 1 && mult <= 5)) return say('El multiplicador debe estar entre 1 y 5.', false);
   }
-  const ev = { id: 'ev' + Date.now(), type, title: $('#title').value.trim(), message: $('#message').value.trim(), multiplier: (type === 'announcement' || type === 'gift_money') ? 1 : mult, start, end };
+  const ev = { id: 'ev' + Date.now(), type, title: $('#title').value.trim(), message: $('#message').value.trim(), multiplier: (type === 'announcement' || type === 'gift_money' || type === 'gift_player') ? 1 : mult, start, end };
   if (type === 'gift_money') { ev.amount = amount; ev.target = target; }
+  if (type === 'gift_player') { ev.target = target; ev.pname = $('#pname').value.trim(); ev.nat = +$('#pnat').value; ev.pos = $('#ppos').value; ev.age = +$('#page').value; ev.ovr = +$('#povr').value; ev.pot = +$('#ppot').value; }
   events.push(ev);
   render(); setDirty(true); say('Agregado. Falta pulsar «Guardar y publicar».');
   $('#title').value = ''; $('#message').value = '';

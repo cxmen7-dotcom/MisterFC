@@ -33,7 +33,8 @@ object EventsRepo {
                     GameEvent(
                         o.optString("id", "ev$i"), o.optString("type", ""), o.optString("title", ""),
                         o.optString("message", ""), o.optDouble("multiplier", 1.0), start, end,
-                        o.optLong("amount", 0L), o.optString("target", "").trim().uppercase()
+                        o.optLong("amount", 0L), o.optString("target", "").trim().uppercase(),
+                        o.optString("pname", "").trim().take(24), o.optInt("nat", 0), o.optInt("age", 0), o.optInt("ovr", 0), o.optInt("pot", 0), o.optString("pos", "")
                     )
                 )
             }

@@ -540,6 +540,48 @@ fun economyCheck() {
     check(uc.lastIncome >= g.shopWeekly(uc), "ingreso semanal incluye tienda")
 }
 
+fun nationsCheck() {
+    println("== Selecciones y jugador especial ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(222); g.startOwnClub("Nac", 2, "Nación FC", t0)
+    val uc = g.userClub
+    check(g.nationsCups().isEmpty(), "sin copas al inicio")
+    var guard = 0
+    while (g.nationsCups().isEmpty() && guard++ < 200) g.advance()
+    val c = g.nationsCups().firstOrNull()
+    check(c != null, "la copa se juega al final de la temporada")
+    if (c != null) {
+        check(c.lines.size == 9, "9 partidos (6 de grupo, 2 semis, final): ${c.lines.size}")
+        check(c.champion in 1..6 && c.runnerUp in 1..6 && c.champion != c.runnerUp, "campeón ${c.champion}, finalista ${c.runnerUp}")
+        check(c.tables.size == 2 && c.groups.flatten().distinct().size == 6, "dos grupos de 3")
+        check(c.scorers.isNotEmpty() || c.lines.all { it.contains(" 0-0 ") }, "hay goleadores")
+        val capped = g.clubs.flatMap { it.players }.count { it.caps > 0 }
+        check(capped >= 11, "jugadores reales de varias ligas convocados ($capped con partidos)")
+        check(g.clubs.flatMap { it.players }.filter { it.caps > 0 }.map { it.clubId }.distinct().size >= 6, "convocados de muchos clubes")
+        check(c.userNationFinish.isNotEmpty(), "resultado de tu selección: ${c.userNationFinish}")
+        println("  info: campeón=${Countries.get(c.champion)?.name}, tu nación=${c.userNationFinish}, convocados tuyos=${c.myNames.size}, bonus=${c.bonus}")
+    }
+    // varias temporadas: Mundial en la 4ª
+    var seasons = 0
+    while (g.nationsCups().none { it.kind == 1 } && seasons++ < 800 && !g.fired) g.advance()
+    check(g.fired || g.nationsCups().any { it.kind == 1 }, "hay Mundial cada 4 temporadas")
+    // jugador especial
+    val ev = GameEvent("gp1", Events.GIFT_PLAYER, "Regalo", "", 1.0, t0 - 1000, t0 + 86_400_000L, 0L, "", "Super Estrella", 3, 19, 82, 95, "FWD")
+    val n0 = uc.players.size
+    if (!g.fired) {
+        val m = g.claimGifts(listOf(ev), "ABC123", t0)
+        val sp = uc.players.firstOrNull { it.name == "Super Estrella" }
+        check(sp != null && sp.nat == 3 && sp.age == 19 && sp.ovr == 82 && sp.pot == 95 && sp.pos == Pos.FWD && uc.players.size == n0 + 1, "jugador especial creado con sus datos")
+        check(g.claimGifts(listOf(ev), "ABC123", t0).isEmpty() && uc.players.count { it.name == "Super Estrella" } == 1, "no se reclama dos veces")
+        val ev2 = GameEvent("gp2", Events.GIFT_PLAYER, "", "", 1.0, t0 - 1000, t0 + 86_400_000L, 0L, "ZZZZZZ", "Otro", 1, 30, 70, 70, "GK")
+        check(g.claimGifts(listOf(ev2), "ABC123", t0).isEmpty() && uc.players.none { it.name == "Otro" }, "regalo de otro código no llega")
+        val ev3 = GameEvent("gp3", Events.GIFT_PLAYER, "", "", 1.0, t0 - 1000, t0 + 86_400_000L, 0L, "", "Limite", 99, 200, 150, 10, "xx")
+        g.claimGifts(listOf(ev3), "ABC123", t0)
+        val lm = uc.players.firstOrNull { it.name == "Limite" }
+        check(lm != null && lm.age <= 42 && lm.ovr <= 99 && lm.pot <= 99 && lm.pot >= lm.ovr, "valores fuera de rango se limitan")
+    }
+}
+
 fun tournCheck() {
     println("== Torneos especiales y formaciones ==")
     val t0 = 1_700_000_000_000L
@@ -685,6 +727,7 @@ fun matchCalibrationSafe() {
     economyCheck()
     achCheck()
     tournCheck()
+    nationsCheck()
     saveLoad()
     actions()
     economy()

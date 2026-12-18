@@ -170,7 +170,11 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
             g.myAuctions().any { it.outbid } -> Triple("🔨", "Te superaron en una puja: ve a Mercado → Mis pujas", 2)
             !g.trainedToday(vm.today()) -> Triple("🏋️", "Entrena hoy: tus jugadores ganan XP y mantienes la racha", 1)
             g.missions().any { it.done && !it.claimed } -> Triple("🎁", "Tienes misiones cumplidas: reclama tus premios", 0)
+            g.achClaimableCount() > 0 -> Triple("🏅", "Tienes ${g.achClaimableCount()} premio(s) de logros por reclamar (Más → Logros)", 4)
             c.sponsor == null -> Triple("🤝", "Elige un patrocinador para tu club", 4)
+            g.tournCanStart(vm.today()) && g.tournament()?.let { it.round < 3 } != true -> Triple("⚡", "Hay un torneo especial disponible hoy: juega Bronce, Plata u Oro", 0)
+            g.tournament()?.let { it.round < 3 } == true -> Triple("⚡", "Tu torneo especial sigue en marcha: juega la siguiente ronda", 0)
+            !g.passesSold() && g.userClub.capacity >= 1500 -> Triple("🎟", "Vende abonos de temporada para cobrar ingresos de golpe (Más → Estadio)", 4)
             unavailable > 0 -> Triple("🩹", "Tienes $unavailable baja(s): revisa tu alineación", 1)
             expiring > 0 -> Triple("📄", "$expiring contrato(s) terminan esta temporada: renueva o negocia", 1)
             else -> Triple("⚽", "Todo en orden: ¡a jugar la próxima jornada!", 0)
@@ -368,7 +372,7 @@ private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${if (p.number > 0) "${p.number} · " else ""}${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
+                    Text("${if (p.number > 0) "${p.number} · " else ""}${flagOf(p.nat)} ${p.name}${if (p.caps > 0) " 🎖" else ""}", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (inXI) { Spacer(Modifier.width(6.dp)); Tag("XI", C.Text, C.Bg) }
                     if (p.listedPrice > 0) { Spacer(Modifier.width(6.dp)); Tag("EN VENTA", Color(0x33F5B83D), C.Gold) }
@@ -724,7 +728,7 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Mundo")
         Text("${g.countryInfo()?.flag ?: "🌍"} ${g.leagueName()}", color = C.Dim, fontSize = 13.sp)
-        SegTabs(listOf("Tabla", "Copa", "Goles", "Historial", "Ranking", "Explorar"), view) { view = it }
+        SegTabs(listOf("Tabla", "Copa", "Goles", "Historial", "Ranking", "Explorar", "Selecciones"), view) { view = it }
         if (view == 0 || view == 2) {
             ChipRow(listOf(1, 2, 3, 4), tier, { g.divName(it) }) { tier = it }
             Spacer(Modifier.height(6.dp))
@@ -800,6 +804,7 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
                 }
                 4 -> item { RankingPanel(g) }
                 5 -> item { ExplorePanel(g) }
+                6 -> item { NationsPanel(g) }
                 else -> {
                     items(g.history.reversed()) { s ->
                         Panel {

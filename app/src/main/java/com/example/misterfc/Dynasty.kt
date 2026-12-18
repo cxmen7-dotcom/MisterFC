@@ -975,3 +975,54 @@ fun SoundPanel() {
         }
     }
 }
+
+// ================================================================ SELECCIONES
+
+@Composable
+fun NationsPanel(g: Game) {
+    val cups = g.nationsCups().reversed()
+    val mine = com.example.misterfc.engine.Countries.get(g.country)
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🌍", fontSize = 34.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Copas de selecciones", fontWeight = FontWeight.Black, fontSize = 17.sp)
+                Text("Cada fin de temporada se juega la Copa de Naciones; cada 4 temporadas, el Mundial Legend. Se convoca a los mejores de cada país de todas las divisiones.", color = C.Dim, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        val worldNext = g.nextNationsIsWorld()
+        Text("Próxima: ${if (worldNext) "🏆 Mundial Legend + Copa de Naciones" else "Copa de Naciones"} · al terminar la temporada ${g.season}", fontSize = 13.sp, color = C.Accent)
+        if (mine != null) Text("Tu país: ${mine.flag} ${mine.name}", fontSize = 13.sp, color = C.Dim)
+    }
+    if (cups.isEmpty()) { Text("Aún no se ha jugado ninguna copa. ¡Termina la temporada!", color = C.Dim, modifier = Modifier.padding(8.dp)); return }
+    val c0 = g.userClub
+    for (cup in cups) {
+        val champ = com.example.misterfc.engine.Countries.get(cup.champion)
+        val run = com.example.misterfc.engine.Countries.get(cup.runnerUp)
+        Panel {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${if (cup.kind == 1) "🏆" else "🌍"} ${cup.title} · T${cup.season}", fontWeight = FontWeight.Black)
+                Tag(cup.userNationFinish, if (cup.userNationFinish == "Campeón") C.Gold else C.CardHi, if (cup.userNationFinish == "Campeón") C.Bg else C.Dim)
+            }
+            Text("Campeón: ${champ?.flag} ${champ?.name} · Subcampeón: ${run?.flag} ${run?.name}", fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            if (cup.myNames.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("🎖 Convocados de ${c0.name}: ${cup.myNames.joinToString(", ")}", fontSize = 13.sp)
+                if (cup.bonus > 0) Text("Premio de cesión: +${g.money(cup.bonus)}", color = C.Accent, fontSize = 12.sp)
+            } else Text("Ningún jugador de tu club fue convocado.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            var open by rememberSaveable(cup.season, cup.kind) { mutableStateOf(false) }
+            TextButton(onClick = { open = !open }) { Text(if (open) "Ocultar detalle" else "Ver resultados") }
+            if (open) {
+                for (t in cup.tables) Text(t, fontSize = 12.sp, color = C.Dim, modifier = Modifier.padding(vertical = 2.dp))
+                Spacer(Modifier.height(4.dp))
+                for (l in cup.lines) Text(l, fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp))
+                if (cup.scorers.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp)); Text("Goleadores", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    for (s in cup.scorers) Text("⚽ $s", fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}

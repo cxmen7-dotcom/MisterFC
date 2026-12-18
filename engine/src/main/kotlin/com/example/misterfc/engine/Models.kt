@@ -87,6 +87,8 @@ class Player(
     var number = 0
     /** Nacionalidad: id de país (0 = sin definir). */
     var nat = 0
+    /** Partidos con la selección. */
+    var caps = 0
     val moral: Int get() = (70 + mood).coerceIn(0, 100)
     val available: Boolean get() = injured == 0 && suspended == 0
 
@@ -279,5 +281,23 @@ class Tournament(val name: String, val level: Int, val startDay: Long, ids: List
     var won = 0L                // premios cobrados
     var fee = 0
     val results = ArrayList<String>()
+    companion object { private const val serialVersionUID = 1L }
+}
+
+
+/** Copa de selecciones (se juega al final de cada temporada; el Mundial, cada 4). */
+class NationsCup(val kind: Int, val season: Int) : Serializable {
+    var groups: List<List<Int>> = emptyList()
+    val lines = ArrayList<String>()          // resultados en orden
+    val tables = ArrayList<String>()         // tablas de grupo
+    val scorers = ArrayList<String>()
+    var champion = 0
+    var runnerUp = 0
+    var userNationFinish = ""                // "Campeón", "Final", "Semifinales", "Fase de grupos"
+    /** Jugadores de tu club convocados: id -> (nación, partidos). */
+    val myCallups = ArrayList<IntArray>()    // [playerId, nat, partidos]
+    val myNames = ArrayList<String>()
+    var bonus = 0L
+    val title: String get() = if (kind == 1) "Mundial Legend" else "Copa de Naciones"
     companion object { private const val serialVersionUID = 1L }
 }

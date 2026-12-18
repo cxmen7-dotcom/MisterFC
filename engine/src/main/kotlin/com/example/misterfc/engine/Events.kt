@@ -15,7 +15,14 @@ class GameEvent(
     /** Solo para regalos de dinero: cantidad. */
     val amount: Long = 0L,
     /** Solo para regalos: código del jugador que lo recibe (vacío = todos). */
-    val target: String = ""
+    val target: String = "",
+    /** Solo para regalos de jugador: datos del jugador especial. */
+    val pname: String = "",
+    val nat: Int = 0,
+    val age: Int = 0,
+    val ovr: Int = 0,
+    val pot: Int = 0,
+    val pos: String = ""
 ) {
     fun activeAt(t: Long): Boolean = t in start until end
 }
@@ -39,6 +46,7 @@ object Events {
     const val TRANSFER = "transfer_discount"
     const val ANNOUNCEMENT = "announcement"
     const val GIFT = "gift_money"
+    const val GIFT_PLAYER = "gift_player"
     const val MAX_GIFT = 10_000_000L
 
     /** Varios eventos del mismo tipo no se suman: gana el mejor. Los valores se limitan para evitar errores de tipeo. */
