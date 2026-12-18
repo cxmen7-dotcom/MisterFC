@@ -154,6 +154,13 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                         Text(if (next?.playing == false) "Simular ronda" else "Jugar", fontWeight = FontWeight.Black, fontSize = 17.sp)
                     }
                 }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("⏸ Pausa en el descanso", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Al jugar con la app abierta, para en el minuto 45 y puedes hacer cambios y cambiar la táctica.", color = C.Dim, fontSize = 11.sp)
+                    }
+                    Switch(checked = vm.liveHalftime, onCheckedChange = { vm.setLiveHalftime(it) })
+                }
                 val left = (g.adEvery - g.matchesSinceAd).coerceAtLeast(0)
                 Text(
                     if (left == 0) "Anuncio tras el próximo partido" else "Próximo anuncio en $left partido(s)",

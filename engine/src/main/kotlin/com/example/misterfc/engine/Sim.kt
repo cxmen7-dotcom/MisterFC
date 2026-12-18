@@ -29,8 +29,8 @@ class TeamSheet(
     val xi: MutableList<Player>,
     val slots: MutableList<Pos>,
     val bench: MutableList<Player>,
-    val formation: Formation,
-    val style: Style,
+    var formation: Formation,
+    var style: Style,
     val autoSubs: Boolean,
     val injuryFactor: Double,
     val boost: Double = 1.0
@@ -96,27 +96,48 @@ object Sim {
         return weights.size - 1
     }
 
-    fun play(h: TeamSheet, a: TeamSheet, rng: Random, needWinner: Boolean): MatchResult {
-        val sides = arrayOf(Side(h, true), Side(a, false))
-        val ev = ArrayList<MatchEvent>()
-        val goals = ArrayList<GoalRec>()
-        val yellowIds = ArrayList<Int>()
-        val redIds = ArrayList<Int>()
-        val injuries = ArrayList<Pair<Int, Int>>()
-        val enter = HashMap<Int, Int>()
-        val exit = HashMap<Int, Int>()
-        for (s in sides) for (p in s.sheet.xi) enter[p.id] = 0
-        val score = intArrayOf(0, 0)
-        val shots = intArrayOf(0, 0)
-        val ctl = intArrayOf(0, 0)
+    fun play(h: TeamSheet, a: TeamSheet, rng: Random, needWinner: Boolean): MatchResult =
+        LiveMatch(h, a, rng, needWinner).finish()
 
-        fun substitute(side: Side, idx: Int, minute: Int, reason: String): Boolean {
+    /** Partido por tramos: permite parar (p. ej. en el descanso), cambiar jugadores/táctica y seguir. */
+    class LiveMatch(val h: TeamSheet, val a: TeamSheet, private val rng: Random, private val needWinner: Boolean) {
+        private val sides = arrayOf(Side(h, true), Side(a, false))
+        private val ev = ArrayList<MatchEvent>()
+        private val goals = ArrayList<GoalRec>()
+        private val yellowIds = ArrayList<Int>()
+        private val redIds = ArrayList<Int>()
+        private val injuries = ArrayList<Pair<Int, Int>>()
+        private val enter = HashMap<Int, Int>()
+        private val exit = HashMap<Int, Int>()
+        private val score = intArrayOf(0, 0)
+        private val shots = intArrayOf(0, 0)
+        private val ctl = intArrayOf(0, 0)
+        private var end = 90
+        var minute = 1
+            private set
+        private var finished = false
+        private var result: MatchResult? = null
+
+        init { for (s in sides) for (p in s.sheet.xi) enter[p.id] = 0 }
+
+        val homeGoals: Int get() = score[0]
+        val awayGoals: Int get() = score[1]
+        val events: List<MatchEvent> get() = ev
+        fun subsUsed(home: Boolean) = sides[if (home) 0 else 1].subs
+        fun sheetOf(home: Boolean) = if (home) h else a
+
+        private fun substitute(side: Side, idx: Int, minute: Int, reason: String): Boolean {
             val s = side.sheet
-            val out = s.xi[idx]
             val slot = s.slots[idx]
             val cand = s.bench
                 .filter { it.available && it.fitness > 40 && (slot == Pos.GK) == (it.pos == Pos.GK) }
                 .maxByOrNull { eff(it, slot, it.fitness.toDouble()) } ?: return false
+            return swap(side, idx, cand, minute, reason)
+        }
+
+        private fun swap(side: Side, idx: Int, cand: Player, minute: Int, reason: String): Boolean {
+            val s = side.sheet
+            val out = s.xi[idx]
             s.bench.remove(cand)
             s.xi[idx] = cand
             exit[out.id] = minute
@@ -128,18 +149,47 @@ object Sim {
             return true
         }
 
-        fun removePlayer(side: Side, idx: Int, minute: Int) {
-            val p = side.sheet.xi[idx]
-            exit[p.id] = minute
-            side.sheet.xi.removeAt(idx)
-            side.sheet.slots.removeAt(idx)
-            side.missing++
+        /** Cambio manual (el técnico). Máximo 5 en total. Devuelve un mensaje de error o null si salió bien. */
+        fun manualSub(home: Boolean, xiIndex: Int, inPlayer: Player): String? {
+            val side = sides[if (home) 0 else 1]
+            val s = side.sheet
+            if (finished) return "El partido ya terminó."
+            if (side.subs >= 5) return "Ya hiciste los 5 cambios."
+            if (xiIndex !in s.xi.indices) return "Jugador no válido."
+            if (!s.bench.contains(inPlayer)) return "Ese jugador no está en el banquillo."
+            val slot = s.slots[xiIndex]
+            if ((slot == Pos.GK) != (inPlayer.pos == Pos.GK) && s.xi[xiIndex].pos == Pos.GK) return "El portero solo se cambia por otro portero."
+            swap(side, xiIndex, inPlayer, maxOf(minute - 1, 1), " (decisión del técnico)")
+            return null
+        }
+
+        /** Cambia el esquema: los jugadores que siguen en el campo se recolocan por línea. */
+        fun changeFormation(home: Boolean, f: Formation) {
+            val side = sides[if (home) 0 else 1]
+            val s = side.sheet
+            if (s.formation == f) return
+            val order = listOf(Pos.GK, Pos.DEF, Pos.MID, Pos.FWD)
+            val players = s.xi.withIndex().sortedWith(compareBy({ order.indexOf(s.slots[it.index]) }, { it.index })).map { it.value }
+            val newSlots = f.slots()
+            while (newSlots.size > players.size) newSlots.removeAt(newSlots.size - 1)
+            s.xi.clear(); s.xi.addAll(players)
+            s.slots.clear(); s.slots.addAll(newSlots)
+            s.formation = f
             side.ratings = null
         }
 
-        var end = 90
-        var m = 1
-        while (m <= end) {
+        fun changeStyle(home: Boolean, st: Style) {
+            val side = sides[if (home) 0 else 1]
+            side.sheet.style = st
+            side.ratings = null
+        }
+
+        /** Juega hasta el minuto indicado (inclusive). */
+        fun runTo(until: Int) {
+            while (minute <= end && minute <= until) { step(minute); minute++ }
+        }
+
+        private fun step(m: Int) {
             if (m == 1 || m == 46 || m == 61 || m == 76 || m == 91) {
                 if (m == 61 || m == 76) {
                     for (side in sides) {
@@ -240,37 +290,51 @@ object Sim {
             }
 
             if (m == 90 && needWinner && score[0] == score[1] && end == 90) end = 120
-            m++
         }
 
-        var penH = -1
-        var penA = -1
-        if (needWinner && score[0] == score[1]) {
-            var ph = 0
-            var pa = 0
-            repeat(5) {
-                if (rng.nextDouble() < 0.75) ph++
-                if (rng.nextDouble() < 0.75) pa++
-            }
-            var guard = 0
-            while (ph == pa && guard < 30) {
-                if (rng.nextDouble() < 0.75) ph++
-                if (rng.nextDouble() < 0.75) pa++
-                guard++
-            }
-            if (ph == pa) ph++
-            penH = ph; penA = pa
-            ev.add(MatchEvent(end, EventType.SHOOTOUT, ph > pa, "Tanda de penales: $ph-$pa"))
+        private fun removePlayer(side: Side, idx: Int, minute: Int) {
+            val p = side.sheet.xi[idx]
+            exit[p.id] = minute
+            side.sheet.xi.removeAt(idx)
+            side.sheet.slots.removeAt(idx)
+            side.missing++
+            side.ratings = null
         }
 
-        val minutes = HashMap<Int, Int>()
-        for ((pid, e) in enter) minutes[pid] = max(0, (exit[pid] ?: end) - e)
-        for (s in sides) for (p in s.sheet.xi) if (!minutes.containsKey(p.id)) minutes[p.id] = 0
-        val tc = ctl[0] + ctl[1]
-        val poss = if (tc == 0) 50 else (100.0 * ctl[0] / tc).roundToInt()
-        return MatchResult(
-            score[0], score[1], ev, goals, yellowIds, redIds, injuries, minutes,
-            shots[0], shots[1], poss, penH, penA, end > 90
-        )
+        fun finish(): MatchResult {
+            result?.let { return it }
+            runTo(Int.MAX_VALUE)
+            var penH = -1
+            var penA = -1
+            if (needWinner && score[0] == score[1]) {
+                var ph = 0
+                var pa = 0
+                repeat(5) {
+                    if (rng.nextDouble() < 0.75) ph++
+                    if (rng.nextDouble() < 0.75) pa++
+                }
+                var guard = 0
+                while (ph == pa && guard < 30) {
+                    if (rng.nextDouble() < 0.75) ph++
+                    if (rng.nextDouble() < 0.75) pa++
+                    guard++
+                }
+                if (ph == pa) ph++
+                penH = ph; penA = pa
+                ev.add(MatchEvent(end, EventType.SHOOTOUT, ph > pa, "Tanda de penales: $ph-$pa"))
+            }
+            val minutes = HashMap<Int, Int>()
+            for ((pid, e) in enter) minutes[pid] = max(0, (exit[pid] ?: end) - e)
+            for (s in sides) for (p in s.sheet.xi) if (!minutes.containsKey(p.id)) minutes[p.id] = 0
+            val tc = ctl[0] + ctl[1]
+            val poss = if (tc == 0) 50 else (100.0 * ctl[0] / tc).roundToInt()
+            finished = true
+            val r = MatchResult(
+                score[0], score[1], ev, goals, yellowIds, redIds, injuries, minutes,
+                shots[0], shots[1], poss, penH, penA, end > 90
+            )
+            result = r
+            return r
+        }
     }
 }

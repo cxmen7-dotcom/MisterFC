@@ -292,7 +292,8 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
             }
         }
 
-        vm.report?.let { MatchDialog(it, g, onContinueAfterMatch) }
+        vm.report?.let { MatchDialog(it, g, vm.reportStart, onContinueAfterMatch) }
+        if (vm.report == null && g.liveActive()) HalftimeDialog(vm, g)
         if (vm.report == null) vm.catchUp?.let { CatchUpDialog(it, onContinueAfterMatch) }
         val trophy = if (vm.report == null && vm.catchUp == null) g.pendingTrophy() else null
         if (trophy != null) key(System.identityHashCode(trophy)) { TrophyDialog(trophy, g) { vm.closeTrophy() } }
@@ -369,7 +370,7 @@ fun FiredScreen(vm: GameViewModel, g: Game) {
 // ---------------------------------------------------------------- diálogos
 
 @Composable
-fun MatchDialog(r: MatchReport, g: Game?, onContinue: () -> Unit) = MatchCenter(r, g, onContinue)
+fun MatchDialog(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -> Unit) = MatchCenter(r, g, startMinute, onContinue)
 
 @Composable
 fun CatchUpDialog(c: CatchUp, onContinue: () -> Unit) {

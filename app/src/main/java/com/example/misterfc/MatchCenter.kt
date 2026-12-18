@@ -26,10 +26,10 @@ import kotlinx.coroutines.delay
 
 /** Centro de partido: marcador en vivo animado, cronología, estadísticas y jugador del partido. */
 @Composable
-fun MatchCenter(r: MatchReport, g: Game?, onContinue: () -> Unit) {
+fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -> Unit) {
     val res = r.result
     val lastMin = remember(r) { maxOf(if (res.extraTime) 120 else 90, (res.events.filter { it.type != EventType.SHOOTOUT }.maxOfOrNull { it.minute } ?: 0)) }
-    var clock by remember(r) { mutableIntStateOf(0) }
+    var clock by remember(r) { mutableIntStateOf(startMinute) }
     var finished by remember(r) { mutableStateOf(false) }
     LaunchedEffect(r) {
         while (clock < lastMin && !finished) { delay(65); clock++ }
@@ -39,7 +39,8 @@ fun MatchCenter(r: MatchReport, g: Game?, onContinue: () -> Unit) {
     val hg = if (finished) res.homeGoals else shownEvents.count { it.type == EventType.GOAL && it.home }
     val ag = if (finished) res.awayGoals else shownEvents.count { it.type == EventType.GOAL && !it.home }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    var lastGoals by remember(r) { mutableIntStateOf(0) }
+    val early = remember(r) { res.events.filter { it.minute <= startMinute && it.type == EventType.GOAL } }
+    var lastGoals by remember(r) { mutableIntStateOf(early.size) }
     val goalsNow = shownEvents.count { it.type == EventType.GOAL }
     LaunchedEffect(goalsNow) {
         if (goalsNow > lastGoals && !finished) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -47,8 +48,8 @@ fun MatchCenter(r: MatchReport, g: Game?, onContinue: () -> Unit) {
     }
     val mineNow = shownEvents.count { it.type == EventType.GOAL && it.home == r.userIsHome }
     val rivalNow = shownEvents.count { it.type == EventType.GOAL && it.home != r.userIsHome }
-    var lastMine by remember(r) { mutableIntStateOf(0) }
-    var lastRival by remember(r) { mutableIntStateOf(0) }
+    var lastMine by remember(r) { mutableIntStateOf(early.count { it.home == r.userIsHome }) }
+    var lastRival by remember(r) { mutableIntStateOf(early.count { it.home != r.userIsHome }) }
     LaunchedEffect(mineNow, rivalNow) {
         if (!finished) {
             if (mineNow > lastMine) Sound.play(Sound.Fx.GOAL) else if (rivalNow > lastRival) Sound.play(Sound.Fx.GOAL_AGAINST)

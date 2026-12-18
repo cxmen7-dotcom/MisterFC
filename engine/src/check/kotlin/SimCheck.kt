@@ -745,6 +745,7 @@ fun matchCalibrationSafe() {
     tournCheck()
     nationsCheck()
     intlCheck()
+    liveCheck()
     saveLoad()
     actions()
     economy()
@@ -783,4 +784,45 @@ fun intlCheck() {
     println("  info: 8 temporadas con equipo máximo: títulos internacionales=${g.intlTitles}, copas jugadas=${g.intlCups().count { it.userIn }}")
     check(g.intlTitles >= 1, "equipo muy fuerte gana alguna copa internacional (${g.intlTitles})")
     check(g.trophies().filter { it.kind >= 6 }.all { it.prize > 0 }, "trofeos internacionales con premio")
+}
+
+
+fun liveCheck() {
+    println("== Cambios en vivo (descanso) ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(404); g.startOwnClub("Vivo", 5, "Directo FC", t0)
+    val uc = g.userClub
+    val slot0 = g.slotIndex
+    val w = g.advance(true)
+    check(w.liveStarted && w.userMatch == null && g.slotIndex == slot0, "el partido se detiene en el descanso sin consumir la jornada")
+    val info = g.liveInfo()
+    check(info != null && info.minute == 45 && info.xi.size == 11 && info.bench.isNotEmpty(), "info del descanso con 11 y banquillo")
+    check(info!!.events.all { it.minute <= 46 }, "solo hay eventos de la primera parte")
+    // la partida se puede guardar con un partido en pausa
+    val bos = java.io.ByteArrayOutputStream()
+    java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    check(bos.size() > 1000, "se guarda con el partido en pausa")
+    // cambio válido y cambio inválido
+    val outIdx = info.xi.indices.first { info.slots[it] != Pos.GK }
+    val inP = info.bench.first { it.pos != Pos.GK }
+    check(g.liveSub(outIdx, inP.id) == null, "cambio manual aceptado")
+    check(g.liveSub(outIdx, inP.id) != null, "el mismo jugador no puede entrar dos veces")
+    for (k in 0 until 5) { val b = g.liveInfo()!!.bench.firstOrNull { it.pos != Pos.GK } ?: break; g.liveSub(k + 1, b.id) }
+    check(g.liveInfo()!!.subsLeft >= 0, "no más de 5 cambios (${g.liveInfo()!!.subsLeft})")
+    check(g.liveSub(1, g.liveInfo()!!.bench.firstOrNull()?.id ?: -5) != null || g.liveInfo()!!.subsLeft > 0, "límite de cambios respetado")
+    g.liveFormation(Formation.F343); g.liveStyle(Style.ATTACKING)
+    check(g.liveInfo()!!.formation == Formation.F343 && g.liveInfo()!!.xi.size == 11, "cambio de esquema mantiene 11")
+    val w2 = g.advance()
+    check(w2.userMatch != null && g.slotIndex == slot0 + 1 && !g.liveActive(), "se completa el partido y la jornada")
+    val r = w2.userMatch!!.result
+    check(r.events.count { it.type == EventType.SUB && it.text.contains("decisión del técnico") } >= 1, "los cambios del técnico salen en el partido")
+    // si nadie lo continúa, la jornada siguiente lo cierra sola
+    val w3 = g.advance(true)
+    check(w3.liveStarted && g.liveActive(), "segunda jornada en vivo")
+    val w4 = g.advance()
+    check(w4.userMatch != null && g.slotIndex == slot0 + 2, "avance automático termina el partido pendiente")
+    // sin partido propio no hay pausa: copa con el equipo eliminado
+    var n = 0
+    while (g.slotIndex < 30 && n++ < 60) { g.advance(true).let { if (it.liveStarted) g.advance() } }
+    check(g.slotIndex >= 30 || g.season > 1, "se puede jugar toda la temporada con pausas")
 }

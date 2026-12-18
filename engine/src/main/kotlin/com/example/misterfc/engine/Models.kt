@@ -268,7 +268,8 @@ class WeekReport(
     val slotLabel: String,
     val userMatch: MatchReport?,
     val seasonSummary: SeasonSummary?,
-    val adDue: Boolean
+    val adDue: Boolean,
+    val liveStarted: Boolean = false
 )
 
 

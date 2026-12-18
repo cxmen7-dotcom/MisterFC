@@ -35,6 +35,16 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var tick by mutableIntStateOf(0)
         private set
     var report by mutableStateOf<MatchReport?>(null)
+    /** Minuto desde el que arranca la animación del partido (45 si ya viste la primera parte en vivo). */
+    var reportStart by mutableIntStateOf(0)
+    var liveHalftime by mutableStateOf(
+        try { app.getSharedPreferences("live", android.content.Context.MODE_PRIVATE).getBoolean("halftime", true) } catch (e: Throwable) { true }
+    )
+        private set
+    fun setLiveHalftime(on: Boolean) {
+        liveHalftime = on
+        try { getApplication<Application>().getSharedPreferences("live", android.content.Context.MODE_PRIVATE).edit().putBoolean("halftime", on).apply() } catch (e: Throwable) { }
+    }
         private set
     var summary by mutableStateOf<SeasonSummary?>(null)
         private set
@@ -203,7 +213,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun play() {
         val g = game ?: return
         if (g.fired) return
-        val w = g.advanceNow()
+        val w = g.advanceNow(startLive = liveHalftime)
+        if (w.liveStarted) { tick++; return }
+        reportStart = 0
         report = w.userMatch
         summary = w.seasonSummary
         // El anuncio solo se considera cuando hubo un partido del usuario
@@ -241,7 +253,23 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         return r
     }
 
-    fun closeReport() { report = null }
+    fun closeReport() { report = null; reportStart = 0 }
+
+    /** Segunda parte: se juega el resto del partido con los cambios hechos en el descanso. */
+    fun finishLive() {
+        val g = game ?: return
+        if (!g.liveActive()) return
+        val w = g.advanceNow()
+        reportStart = 45
+        report = w.userMatch
+        summary = w.seasonSummary
+        pendingAd = w.userMatch != null && w.adDue
+        tick++
+        save()
+    }
+    fun liveSub(xiIndex: Int, playerId: Int): String? { val r = game?.liveSub(xiIndex, playerId); tick++; return r }
+    fun liveFormation(f: com.example.misterfc.engine.Formation) { game?.liveFormation(f); tick++ }
+    fun liveStyle(s: com.example.misterfc.engine.Style) { game?.liveStyle(s); tick++ }
     fun closeCatchUp() { catchUp = null }
 
     /**
@@ -281,8 +309,9 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             g.checkAchievements()
             if (g.achUnlockedCount() != before) { tick++; save(); Sound.play(Sound.Fx.LEVEL) }
         }
-        if (report != null || summary != null || catchUp != null) return
-        val r = g.runDue() ?: return
+        if (report != null || summary != null || catchUp != null || g.liveActive()) return
+        val r = g.runDue(startLive = liveHalftime) ?: return
+        if (g.liveActive()) { tick++; return }
         if (r.slotsPlayed == 1 && r.reports.size == 1) report = r.reports[0]
         else if (r.slotsPlayed > 1) catchUp = r
         if (r.summary != null) summary = r.summary

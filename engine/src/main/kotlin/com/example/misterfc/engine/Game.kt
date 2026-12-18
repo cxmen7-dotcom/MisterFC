@@ -84,14 +84,16 @@ class Game(seed: Long) : Serializable {
     }
 
     /** Juega los partidos que ya tocaron. Máximo una temporada (23 jornadas); si faltó más, se reajusta el reloj. */
-    fun runDue(now: Long = System.currentTimeMillis(), maxSlots: Int = 23): CatchUp? {
+    fun runDue(now: Long = System.currentTimeMillis(), maxSlots: Int = 23, startLive: Boolean = false): CatchUp? {
         if (!careerStarted || fired || !autoMode || intervalMs <= 0 || nextSlotAt <= 0L || now < nextSlotAt) return null
         val reports = ArrayList<MatchReport>()
         var summary: SeasonSummary? = null
         var n = 0
         while (!fired && now >= nextSlotAt && n < maxSlots) {
             applyBoosts(nextSlotAt)
-            val w = advance()
+            // con una sola jornada pendiente se puede jugar en vivo (pausa en el descanso)
+            val w = advance(startLive && n == 0 && now < nextSlotAt + intervalMs)
+            if (w.liveStarted) return CatchUp(emptyList(), null, 0, false)
             w.userMatch?.let { reports.add(it) }
             if (w.seasonSummary != null) summary = w.seasonSummary
             nextSlotAt += intervalMs
@@ -103,10 +105,10 @@ class Game(seed: Long) : Serializable {
     }
 
     /** Jugar ahora (adelantar). En modo automático el reloj del siguiente partido se reinicia. */
-    fun advanceNow(now: Long = System.currentTimeMillis()): WeekReport {
+    fun advanceNow(now: Long = System.currentTimeMillis(), startLive: Boolean = false): WeekReport {
         applyBoosts(now)
-        val w = advance()
-        if (autoMode) nextSlotAt = now + intervalMs
+        val w = advance(startLive)
+        if (autoMode && !w.liveStarted) nextSlotAt = now + intervalMs
         return w
     }
 
@@ -562,13 +564,13 @@ class Game(seed: Long) : Serializable {
         return max((c.capacity * fill).toInt(), passesActive(c).coerceAtMost(c.capacity))
     }
 
-    private fun playFixture(fx: Fixture, cup: Boolean, comp: String, roundName: String): MatchReport? {
+    private fun playFixture(fx: Fixture, cup: Boolean, comp: String, roundName: String, lm: Sim.LiveMatch? = null): MatchReport? {
         val home = clubs[fx.home]
         val away = clubs[fx.away]
-        val hs = sheet(home)
-        val aw = sheet(away)
+        val hs = lm?.h ?: sheet(home)
+        val aw = lm?.a ?: sheet(away)
         for (c in listOf(home, away)) for (p in c.players) if (p.suspended > 0) p.suspended--
-        val res = Sim.play(hs, aw, rnd, cup)
+        val res = lm?.finish() ?: Sim.play(hs, aw, rnd, cup)
         fx.homeGoals = res.homeGoals
         fx.awayGoals = res.awayGoals
         fx.penHome = res.penHome
@@ -641,26 +643,95 @@ class Game(seed: Long) : Serializable {
         return rep
     }
 
-    fun advance(): WeekReport {
+    // ------------------------------------------------------------------ partido en vivo (pausa en el descanso)
+
+    class LiveSession(
+        val slot: Int, val fx: Fixture, val cup: Boolean, val comp: String, val round: String,
+        val match: Sim.LiveMatch, val userHome: Boolean, val drawn: List<Fixture>?
+    )
+
+    class LiveInfo(
+        val minute: Int, val comp: String, val round: String, val homeName: String, val awayName: String,
+        val homeGoals: Int, val awayGoals: Int, val userHome: Boolean, val events: List<MatchEvent>,
+        val xi: List<Player>, val slots: List<Pos>, val bench: List<Player>, val subsLeft: Int,
+        val formation: Formation, val style: Style
+    )
+
+    /** Se guarda solo en memoria: si la app se cierra en el descanso, el partido se juega entero la próxima vez. */
+    @Transient var live: LiveSession? = null
+
+    fun liveActive(): Boolean = live != null && live!!.slot == slotIndex
+
+    fun liveInfo(): LiveInfo? {
+        val s = live ?: return null
+        if (s.slot != slotIndex) return null
+        val sh = s.match.sheetOf(s.userHome)
+        return LiveInfo(
+            45, s.comp, s.round, clubs[s.fx.home].name, clubs[s.fx.away].name,
+            s.match.homeGoals, s.match.awayGoals, s.userHome, ArrayList(s.match.events),
+            ArrayList(sh.xi), ArrayList(sh.slots), ArrayList(sh.bench), 5 - s.match.subsUsed(s.userHome),
+            sh.formation, sh.style
+        )
+    }
+
+    /** Cambio manual en el descanso. Devuelve un mensaje de error o null. */
+    fun liveSub(xiIndex: Int, inPlayerId: Int): String? {
+        val s = live ?: return "No hay partido en curso."
+        val sh = s.match.sheetOf(s.userHome)
+        val p = sh.bench.firstOrNull { it.id == inPlayerId } ?: return "Ese jugador no está en el banquillo."
+        return s.match.manualSub(s.userHome, xiIndex, p)
+    }
+    fun liveFormation(f: Formation) { live?.let { it.match.changeFormation(it.userHome, f) } }
+    fun liveStyle(st: Style) { live?.let { it.match.changeStyle(it.userHome, st) } }
+
+    private fun beginLive(slotNo: Int, fx: Fixture, cup: Boolean, comp: String, label: String, drawn: List<Fixture>?) {
+        val m = Sim.LiveMatch(sheet(clubs[fx.home]), sheet(clubs[fx.away]), rnd, cup)
+        m.runTo(45)
+        live = LiveSession(slotNo, fx, cup, comp, label, m, clubs[fx.home].isUser, drawn)
+    }
+
+    /** Si startLive y tu equipo juega esta jornada, el partido se detiene en el descanso (devuelve liveStarted). */
+    fun advance(startLive: Boolean = false): WeekReport {
         check(careerStarted) { "Carrera no iniciada" }
         check(!fired) { "Has sido despedido" }
         val slot = calendar[slotIndex]
         val label = slotLabel(slot)
         var userReport: MatchReport? = null
+        val ls = live?.takeIf { it.slot == slotIndex }
+        live = null
         if (!slot.isCup) {
-            for (t in 1..4) for (fx in fixtures[t]!![slot.round]) {
-                val rep = playFixture(fx, false, "Liga", label)
+            val list = ArrayList<Fixture>()
+            for (t in 1..4) list.addAll(fixtures[t]!![slot.round])
+            if (startLive && ls == null) {
+                val ufx = list.firstOrNull { clubs[it.home].isUser || clubs[it.away].isUser }
+                if (ufx != null) {
+                    beginLive(slotIndex, ufx, false, "Liga", label, null)
+                    return WeekReport(label, null, null, adDue, true)
+                }
+            }
+            for (fx in list) {
+                val rep = playFixture(fx, false, "Liga", label, if (ls != null && ls.fx === fx) ls.match else null)
                 if (rep != null) userReport = rep
             }
         } else {
-            val alive = ArrayList(cup.alive)
-            alive.shuffle(rnd)
             val fxs = ArrayList<Fixture>()
-            var i = 0
-            while (i + 1 < alive.size) { fxs.add(Fixture(alive[i], alive[i + 1])); i += 2 }
+            if (ls?.drawn != null) fxs.addAll(ls.drawn)
+            else {
+                val alive = ArrayList(cup.alive)
+                alive.shuffle(rnd)
+                var i = 0
+                while (i + 1 < alive.size) { fxs.add(Fixture(alive[i], alive[i + 1])); i += 2 }
+            }
+            if (startLive && ls == null) {
+                val ufx = fxs.firstOrNull { clubs[it.home].isUser || clubs[it.away].isUser }
+                if (ufx != null) {
+                    beginLive(slotIndex, ufx, true, "Copa", label, fxs)
+                    return WeekReport(label, null, null, adDue, true)
+                }
+            }
             val winners = ArrayList<Int>()
             for (fx in fxs) {
-                val rep = playFixture(fx, true, "Copa", label)
+                val rep = playFixture(fx, true, "Copa", label, if (ls != null && ls.fx === fx) ls.match else null)
                 if (rep != null) userReport = rep
                 winners.add(fx.winner)
                 val w = clubs[fx.winner]
