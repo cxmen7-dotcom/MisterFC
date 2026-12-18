@@ -299,6 +299,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeSummary() { summary = null }
+    fun closeTrophy() { game?.popTrophy(); tick++; save() }
 
     /** true una sola vez cuando toca intentar mostrar el anuncio. */
     fun takePendingAd(): Boolean {
