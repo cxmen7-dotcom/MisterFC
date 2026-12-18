@@ -1,5 +1,22 @@
 {
   "version": 1,
-  "updated": 1797605833941,
-  "events": []
+  "updated": 1797614742843,
+  "events": [
+    {
+      "id": "ev1797614742122",
+      "type": "gift_player",
+      "title": "Regalo papi",
+      "message": "",
+      "multiplier": 1,
+      "start": 1797614640000,
+      "end": 1798219440000,
+      "target": "VER9E7",
+      "pname": "Stevens Cortes",
+      "nat": 1,
+      "pos": "MID",
+      "age": 16,
+      "ovr": 82,
+      "pot": 99
+    }
+  ]
 }
