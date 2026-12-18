@@ -109,6 +109,8 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
             Column {
                 val where = if (next != null && next.opponentId >= 0) (if (next.home) " · Local" else " · Visitante") else ""
                 Text("Próximo · ${g.currentSlotLabel()}$where", color = C.Dim, fontSize = 14.sp)
+                if (next != null && next.opponentId >= 0 && g.isClassic(next.opponentId))
+                    Text("🔥 ¡CLÁSICO! Más público, más premio y más presión", color = C.Gold, fontWeight = FontWeight.Black, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                 Spacer(Modifier.height(14.dp))
                 if (next != null && next.playing && next.opponentId >= 0) {
                     val o = g.clubs[next.opponentId]
@@ -553,12 +555,21 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                                     RatingBadge(p.ovr)
                                 }
                                 Spacer(Modifier.height(10.dp))
+                                var yrs by remember(p.id) { mutableIntStateOf(2) }
+                                val wf = when (yrs) { 1 -> 1.10; 3 -> 0.92; else -> 1.0 }
+                                if (g.isPromising(p)) Text("🌱 Promesa libre · potencial ${p.pot}", color = C.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column {
-                                        Text("Pide ${g.money(Economy.wageFor(p))}/sem", color = C.Gold, fontWeight = FontWeight.Bold)
+                                        Text("Pide ${g.money((Economy.wageFor(p) * wf).toInt())}/sem", color = C.Gold, fontWeight = FontWeight.Bold)
                                         Text("Valor ${g.money(Economy.value(p))}", color = C.Dim, fontSize = 12.sp)
                                     }
-                                    Button(onClick = { vm.doAction { it.signFreeAgent(p.id) } }) { Text("Fichar") }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        for (y in 1..3) OutlinedButton(
+                                            onClick = { yrs = y }, contentPadding = PaddingValues(horizontal = 8.dp),
+                                            colors = if (yrs == y) ButtonDefaults.outlinedButtonColors(containerColor = C.Accent, contentColor = C.Bg) else ButtonDefaults.outlinedButtonColors()
+                                        ) { Text("${y}a", fontSize = 12.sp) }
+                                        Button(onClick = { vm.doAction { it.signFreeAgent(p.id, yrs) } }) { Text("Fichar") }
+                                    }
                                 }
                             }
                         }

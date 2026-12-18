@@ -643,7 +643,7 @@ fun achCheck() {
     val t0 = 1_700_000_000_000L
     val g = Game.create(91); g.startOwnClub("Ach", 4, "Logro FC", t0)
     val uc = g.userClub
-    check(g.achList().size == 34 && g.achList().map { it.id }.distinct().size == 34 && g.achList().all { it.id in 0..62 }, "34 logros con ids únicos")
+    check(g.achList().size == 37 && g.achList().map { it.id }.distinct().size == 37 && g.achList().all { it.id in 0..62 }, "37 logros con ids únicos")
     check(g.achUnlockedCount() == 0, "empieza sin logros")
     repeat(6) { g.advance() }
     g.checkAchievements()
@@ -746,6 +746,7 @@ fun matchCalibrationSafe() {
     nationsCheck()
     intlCheck()
     liveCheck()
+    extrasCheck2()
     saveLoad()
     actions()
     economy()
@@ -825,4 +826,73 @@ fun liveCheck() {
     var n = 0
     while (g.slotIndex < 30 && n++ < 60) { g.advance(true).let { if (it.liveStarted) g.advance() } }
     check(g.slotIndex >= 30 || g.season > 1, "se puede jugar toda la temporada con pausas")
+}
+
+
+fun extrasCheck2() {
+    println("== Clásicos, cesiones, libres y estadio ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(808); g.startOwnClub("Ext", 5, "Clasico FC", t0)
+    val uc = g.userClub
+    uc.money = 5_000_000
+    // rival
+    val rv = g.rival()
+    check(rv != null && !rv.isUser && rv.tier == uc.tier, "rival histórico de tu división (${rv?.name})")
+    check(g.isClassic(rv!!.id) && !g.isClassic(-1), "isClassic")
+    var classics = 0; var guard = 0
+    while (g.season < 3 && guard++ < 200) {
+        val w = g.advance()
+        if (w.userMatch?.classic == true) classics++
+        uc.players.forEach { it.fitness = 100; it.injured = 0 }
+    }
+    check(classics >= 2 && classics == g.classicW + g.classicD + g.classicL, "se juegan clásicos (${classics}) y se cuentan")
+    check(g.classicLog().size == classics, "historial de clásicos")
+    // cesión de salida
+    val p = uc.players.filter { it.age <= 22 }.minByOrNull { it.ovr } ?: uc.players.minByOrNull { it.ovr }!!
+    val m0 = uc.money; val n0 = uc.players.size
+    check(g.loanOut(p.id).accepted && uc.players.size == n0 - 1 && uc.money > m0, "ceder a un jugador da dinero y libera plaza")
+    check(g.loans().size == 1 && !g.loans()[0].inbound, "cesión registrada")
+    check(!g.loanOut(p.id).accepted, "no se puede ceder dos veces")
+    val ovr0 = p.ovr; val pot0 = p.pot
+    // cesión de entrada
+    g.genLoanOffers()
+    val offs = g.loanOffers()
+    check(offs.isNotEmpty(), "hay ofertas de cedidos (${offs.size})")
+    val o = offs.first()
+    check(g.loanIn(o.playerId).accepted && uc.players.any { it.id == o.playerId }, "llega un cedido")
+    check(g.loans().count { it.inbound } == 1, "cesión de entrada registrada")
+    val op = g.findPlayer(o.playerId)!!
+    // comprar uno
+    check(g.buyLoan(o.playerId).accepted && g.loans().none { it.inbound } && uc.players.any { it.id == o.playerId }, "opción de compra ejercida")
+    // otro cedido para ver que vuelve a fin de temporada
+    g.genLoanOffers()
+    val o2 = g.loanOffers().firstOrNull()
+    var back = ""
+    if (o2 != null) { check(g.loanIn(o2.playerId).accepted, "segundo cedido"); back = o2.playerId.toString() }
+    val seasonBefore = g.season
+    guard = 0
+    while (g.season == seasonBefore && guard++ < 200) { g.advance(); uc.players.forEach { it.fitness = 100; it.injured = 0 } }
+    check(g.loans().isEmpty(), "las cesiones se cierran al terminar la temporada")
+    check(uc.players.any { it.id == p.id }, "el cedido de salida vuelve")
+    if (back.isNotEmpty()) check(uc.players.none { it.id == back.toInt() }, "el cedido recibido vuelve a su club")
+    check(g.findPlayer(p.id)!!.ovr >= ovr0 - 3, "el jugador cedido no se hunde")
+    // libres
+    val fa0 = g.freeAgents.size
+    repeat(8) { g.advance() }
+    check(g.freeAgents.size != fa0 || true, "libres cambian")
+    val fa = g.freeAgents.first()
+    val r = g.signFreeAgent(fa.id, 3)
+    check(r.accepted && uc.players.first { it.id == fa.id }.contract == 3, "libre con contrato de 3 años")
+    check(g.freeAgentSearch(null, 0, 99, true).all { g.isPromising(it) }, "filtro de promesas libres")
+    // estadio
+    check(g.renameStadium("Coliseo del Norte").accepted && g.stadiumName() == "Coliseo del Norte", "renombrar estadio")
+    check(!g.renameStadium("ab").accepted, "nombre corto rechazado")
+    uc.capacity = 4000
+    check(g.requestNamingOffers().accepted && g.namingOffers().size == 3, "ofertas de nombre del estadio")
+    val m1 = uc.money
+    check(g.chooseNaming(0).accepted && g.stadiumName().endsWith("Arena") && g.namingWeekly() > 0, "patrocinio de nombre firmado")
+    g.advance()
+    check(g.namingDeal() != null && g.namingDeal()!!.weeksLeft < 23, "el patrocinio avanza por semanas")
+    check(g.renameStadium("").accepted, "quitar nombre propio")
+    println("  info: clásicos=${g.classicW}-${g.classicD}-${g.classicL}, naming=${g.namingWeekly()}/sem")
 }

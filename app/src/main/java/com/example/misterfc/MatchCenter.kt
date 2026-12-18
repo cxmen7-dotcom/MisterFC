@@ -65,7 +65,7 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
     Dialog(onDismissRequest = { if (finished) onContinue() else finished = true }, properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = C.Bg) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp)) {
-                Text(r.round, color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                Text(r.round + (if (r.classic) "  ·  🔥 CLÁSICO" else ""), color = if (r.classic) C.Gold else C.Dim, fontSize = 13.sp, fontWeight = if (r.classic) FontWeight.Black else FontWeight.Normal, modifier = Modifier.padding(top = 12.dp))
                 // Marcador
                 Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(26.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF3B1E26), Color(0xFF123B2B)))).padding(16.dp)) {

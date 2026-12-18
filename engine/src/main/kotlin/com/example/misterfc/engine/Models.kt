@@ -240,6 +240,8 @@ class MatchReport(
     /** Victoria del usuario (incluye tanda de penales). */
     val userWon: Boolean get() = if (userIsHome) result.homeWon else result.awayWon
     val userLost: Boolean get() = if (userIsHome) result.awayWon else result.homeWon
+    /** Clásico contra tu rival histórico. */
+    var classic: Boolean = false
 }
 
 /** Resultado de jugar los partidos que ya tocaron según el reloj (calendario automático). */
@@ -323,5 +325,20 @@ class IntlCup(val kind: Int, val season: Int) : Serializable {
     var userMatches = 0
     var prize = 0L
     val title: String get() = if (kind == 1) "Copa Desafío Legend" else "Copa Élite Legend"
+    companion object { private const val serialVersionUID = 1L }
+}
+
+
+/** Cesión: inbound=false → un jugador tuyo está cedido a otro club; inbound=true → un jugador de otro club está cedido a ti. */
+class Loan(val playerId: Int, val otherClubId: Int, val inbound: Boolean, val fee: Long, val buyPrice: Long, val season: Int) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+class LoanOffer(val playerId: Int, val clubId: Int, val fee: Long, val buyPrice: Long) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+/** Patrocinio del nombre del estadio. */
+class NamingDeal(val brand: String, val weekly: Int, var weeksLeft: Int) : Serializable {
     companion object { private const val serialVersionUID = 1L }
 }

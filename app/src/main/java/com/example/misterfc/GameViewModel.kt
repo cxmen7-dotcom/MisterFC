@@ -35,6 +35,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var tick by mutableIntStateOf(0)
         private set
     var report by mutableStateOf<MatchReport?>(null)
+        private set
     /** Minuto desde el que arranca la animación del partido (45 si ya viste la primera parte en vivo). */
     var reportStart by mutableIntStateOf(0)
     var liveHalftime by mutableStateOf(
@@ -45,7 +46,6 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         liveHalftime = on
         try { getApplication<Application>().getSharedPreferences("live", android.content.Context.MODE_PRIVATE).edit().putBoolean("halftime", on).apply() } catch (e: Throwable) { }
     }
-        private set
     var summary by mutableStateOf<SeasonSummary?>(null)
         private set
     var toast by mutableStateOf<String?>(null)

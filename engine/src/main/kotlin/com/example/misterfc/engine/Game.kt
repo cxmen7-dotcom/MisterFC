@@ -165,6 +165,9 @@ class Game(seed: Long) : Serializable {
             Ach(31, "🎖", "Rey de torneos", "Gana 5 torneos especiales", 5, 15) { it.tournTitles },
             Ach(32, "🌐", "Campeón internacional", "Gana una copa internacional de clubes", 1, 12) { it.intlTitles },
             Ach(33, "🌍", "Leyenda mundial", "Gana 3 copas internacionales", 3, 30) { it.intlTitles },
+            Ach(34, "🔥", "Rey del clásico", "Gana 3 clásicos", 3, 6) { it.classicW },
+            Ach(35, "🏙", "Dueño de la ciudad", "Gana 10 clásicos", 10, 20) { it.classicW },
+            Ach(36, "🔁", "Buen ojo", "Haz 3 cesiones (enviadas o recibidas)", 3, 4) { it.loanTotal },
         )
         private val COMM_NAMES = listOf("Palcos VIP", "Tienda del club", "Gastronomía")
         private val COMM_INFO = listOf("Asientos VIP: ingresan 5 veces el precio de la entrada en cada partido en casa", "Ingreso fijo cada semana según el prestigio del club", "Venta de comida y bebida a cada asistente en casa")
@@ -605,8 +608,10 @@ class Game(seed: Long) : Serializable {
         if (res.homeWon) for (s in listOf(home.sponsor, home.sponsor2, home.sponsor3)) s?.let { home.money += it.winBonus; home.seasonBonus += it.winBonus }
         if (res.awayWon) for (s in listOf(away.sponsor, away.sponsor2, away.sponsor3)) s?.let { away.money += it.winBonus; away.seasonBonus += it.winBonus }
 
-        val att = attendance(home)
-        val gate = (gateIncome(home, att) * (if (home.isUser) boosts.gate else 1.0)).toInt()
+        val classic = (home.isUser || away.isUser) && isClassic(if (home.isUser) away.id else home.id)
+        var att = attendance(home)
+        if (classic) att = min(home.capacity, (att * 1.18).toInt())
+        val gate = (gateIncome(home, att) * (if (home.isUser) boosts.gate else 1.0) * (if (classic) 1.2 else 1.0)).toInt()
         home.money += gate
         home.seasonGate += gate
 
@@ -638,6 +643,8 @@ class Game(seed: Long) : Serializable {
         val names = HashMap<Int, String>()
         for (p in byId.values) names[p.id] = p.name
         val rep = MatchReport(comp, roundName, home.name, away.name, home.isUser, res, att, gate, names, home.id, away.id)
+        rep.classic = classic
+        if (classic) classicStats(home, away, res, att)
         val score = "${res.homeGoals}-${res.awayGoals}" + (if (res.penHome >= 0) " (pen. ${res.penHome}-${res.penAway})" else "")
         log("$roundName: ${home.name} $score ${away.name}")
         return rep
@@ -764,8 +771,11 @@ class Game(seed: Long) : Serializable {
     // ------------------------------------------------------------------ semana: finanzas, entrenamiento, mercado
 
     private fun weeklyUpdate() {
+        namingF?.let { d -> d.weeksLeft--; if (d.weeksLeft <= 0) { log("🏟 Terminó el patrocinio del nombre del estadio con ${d.brand}."); namingF = null } }
+        refreshFreeAgents()
+        if (careerStarted && slotIndex % 3 == 0) genLoanOffers()
         for (c in clubs) {
-            val income = (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0) + Economy.tv[c.tier - 1] + shopWeekly(c)
+            val income = (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0) + Economy.tv[c.tier - 1] + shopWeekly(c) + (if (c.isUser) namingWeekly() else 0)
             val wages = c.players.sumOf { it.wage }
             val upkeep = Economy.upkeep(c) + staffWages(c) + commercialUpkeep(c)
             c.money += (income - wages - upkeep).toLong()
@@ -935,6 +945,9 @@ class Game(seed: Long) : Serializable {
 
     fun freeAgentSearch(pos: Pos?): List<Player> =
         freeAgents.filter { pos == null || it.pos == pos }.sortedByDescending { it.ovr }.take(60)
+    fun freeAgentSearch(pos: Pos?, minOvr: Int, maxAge: Int, promisesOnly: Boolean): List<Player> =
+        freeAgents.filter { (pos == null || it.pos == pos) && it.ovr >= minOvr && it.age <= maxAge && (!promisesOnly || isPromising(it)) }
+            .sortedByDescending { it.ovr + (if (promisesOnly) it.pot / 2 else 0) }.take(60)
 
     private fun transfer(p: Player, to: Club, fee: Int, contract: Int) {
         val from = if (p.clubId >= 0) clubs[p.clubId] else null
@@ -985,16 +998,18 @@ class Game(seed: Long) : Serializable {
         }
     }
 
-    fun signFreeAgent(playerId: Int): OfferResult {
+    fun signFreeAgent(playerId: Int, years: Int = 2): OfferResult {
         val p = freeAgents.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Ya no está disponible")
         val uc = userClub
         if (uc.players.size >= 30) return OfferResult(false, "Plantilla llena (máx. 30).")
         freeAgents.remove(p)
-        p.clubId = uc.id; p.contract = 2; p.wage = Economy.wageFor(p)
+        val yrs = years.coerceIn(1, 3)
+        p.clubId = uc.id; p.contract = yrs
+        p.wage = (Economy.wageFor(p) * (when (yrs) { 1 -> 1.10; 3 -> 0.92; else -> 1.0 })).toInt()
         uc.players.add(p)
         wSign++; dBid = 1
         log("Fichaste al agente libre ${p.name}")
-        return OfferResult(true, "${p.name} firma por 2 temporadas (sueldo ${money(p.wage)}/sem).")
+        return OfferResult(true, "${p.name} firma por $yrs temporada(s) (sueldo ${money(p.wage)}/sem).")
     }
 
     fun listPlayer(playerId: Int, price: Int) { findPlayer(playerId)?.let { if (it.clubId == userClubId) it.listedPrice = max(0, price) } }
@@ -1165,6 +1180,7 @@ class Game(seed: Long) : Serializable {
         }
 
         intlNoteF?.let { notes.add("🌐 Copas internacionales: $it"); intlNoteF = null }
+        settleLoans(notes)
 
         // envejecimiento, progresión, contratos y retiros
         val allPlayers = ArrayList<Player>()
@@ -1273,6 +1289,7 @@ class Game(seed: Long) : Serializable {
 
         // ascensos y descensos
         for (c in clubs) c.tier = newTier[c.id] ?: c.tier
+        rival()
         if (promoted) notes.add("¡Ascenso a la división ${uc.tier}!")
         if (relegated) notes.add("Descenso a la división ${uc.tier}.")
 
@@ -2203,7 +2220,9 @@ class Game(seed: Long) : Serializable {
         return OfferResult(true, "🎟 Vendiste $n abonos: +${money(income)}")
     }
     /** Nombre del estadio: si vendes los derechos al patrocinador del hueco Estadio, lleva su marca. */
-    fun stadiumName(c: Club = userClub): String = c.sponsor3?.let { "${it.name} Arena" } ?: "Estadio ${c.name}"
+    fun stadiumName(c: Club = userClub): String =
+        if (c.isUser) (namingF?.let { "${it.brand} Arena" } ?: stadiumNameF ?: c.sponsor3?.let { "${it.name} Arena" } ?: "Estadio ${c.name}")
+        else (c.sponsor3?.let { "${it.name} Arena" } ?: "Estadio ${c.name}")
     fun expectedGate(c: Club = userClub): Int = gateIncome(c, attendance(c))
     fun shopWeekly(c: Club): Int = if (c.shopLevel == 0) 0 else (c.shopLevel * Economy.tv[c.tier - 1] * 0.3 * (0.6 + c.reputation / 100.0)).toInt()
     fun commercialUpkeep(c: Club): Int = ((c.vipLevel + c.shopLevel + c.foodLevel) * 25 * Economy.scale[c.tier - 1]).toInt()
@@ -2287,6 +2306,7 @@ class Game(seed: Long) : Serializable {
     private var tournF: Tournament? = null
     var tourDay = 0L; private set
     var tournTitles = 0; private set
+    var loanTotal = 0; private set
     var tournPlayed = 0; private set
     fun tournament(): Tournament? = tournF
     fun tournCanStart(day: Long) = (tournF == null || tournF!!.round >= 3) && tourDay != day
@@ -2388,6 +2408,258 @@ class Game(seed: Long) : Serializable {
             } else log("Torneo ${t.name} terminado. Campeón: ${clubs[t.champion].name}.")
         }
         return report
+    }
+
+    // ------------------------------------------------------------------ clásicos y rivalidad
+
+    private var rivalIdF = 0                 // id del rival + 1 (0 = sin asignar; así las partidas viejas funcionan)
+    var classicW = 0; private set
+    var classicD = 0; private set
+    var classicL = 0; private set
+    private var classicLogF: ArrayList<String>? = null
+    fun classicLog(): List<String> = classicLogF ?: emptyList()
+
+    /** Rival histórico: un club de tu división con fuerza parecida. Se reasigna si deja de ser de tu nivel. */
+    fun rival(): Club? {
+        if (!careerStarted) return null
+        val cur = clubs.getOrNull(rivalIdF - 1)
+        if (cur != null && !cur.isUser && kotlin.math.abs(cur.tier - userClub.tier) <= 1) return cur
+        val me = userClub
+        val r = java.util.Random(userClubId * 7919L + season * 31L + clubs.size)
+        val cands = clubs.filter { !it.isUser && it.tier == me.tier }
+        if (cands.isEmpty()) return null
+        val mine = teamStrength(me)
+        val pick = cands.minByOrNull { kotlin.math.abs(teamStrength(it) - mine) + r.nextDouble() * 3.0 } ?: return null
+        rivalIdF = pick.id + 1
+        return pick
+    }
+    fun isClassic(opponentId: Int): Boolean = opponentId >= 0 && rival()?.id == opponentId
+
+    private fun classicStats(home: Club, away: Club, res: MatchResult, att: Int) {
+        val uc = if (home.isUser) home else away
+        val won = if (home.isUser) res.homeWon else res.awayWon
+        val lost = if (home.isUser) res.awayWon else res.homeWon
+        val gf = if (home.isUser) res.homeGoals else res.awayGoals
+        val ga = if (home.isUser) res.awayGoals else res.homeGoals
+        val opp = if (home.isUser) away else home
+        var line = "T$season · ${if (home.isUser) "Local" else "Visitante"} $gf-$ga vs ${opp.name}"
+        if (won) {
+            classicW++
+            val prize = (rewardBase(false) * 1.5 * boosts.prize).toLong()
+            uc.money += prize; uc.seasonBonus += prize.toInt()
+            for (p in uc.players) p.mood = (p.mood + 2).coerceIn(-50, 30)
+            line += " ✅ +${money(prize)}"
+            log("🔥 ¡Ganaste el clásico contra ${opp.name}! Premio extra de la afición: ${money(prize)}.")
+        } else if (lost) {
+            classicL++
+            for (p in uc.players) p.mood = (p.mood - 2).coerceIn(-50, 30)
+            line += " ❌"
+            log("🔥 Perdiste el clásico contra ${opp.name}. La afición está dolida.")
+        } else {
+            classicD++
+            line += " 🤝"
+            log("🔥 Clásico contra ${opp.name}: empate.")
+        }
+        val l = classicLogF ?: ArrayList<String>().also { classicLogF = it }
+        l.add(0, line); while (l.size > 30) l.removeAt(l.size - 1)
+    }
+
+    // ------------------------------------------------------------------ cesiones y mercado de libres
+
+    private var loansF: ArrayList<Loan>? = null
+    private var loanOffersF: ArrayList<LoanOffer>? = null
+    fun loans(): List<Loan> = loansF ?: emptyList()
+    fun loanOffers(): List<LoanOffer> = (loanOffersF ?: ArrayList<LoanOffer>()).filter { o ->
+        val p = findPlayer(o.playerId); p != null && p.clubId == o.clubId && clubs.getOrNull(o.clubId)?.isUser == false
+    }
+    fun loanFeeOut(p: Player): Long = max(1000L, (Economy.value(p) * 0.06 / 500.0).roundToInt() * 500L)
+    private fun loanList(): ArrayList<Loan> { var l = loansF; if (l == null) { l = ArrayList(); loansF = l }; return l }
+
+    fun loanCount(inbound: Boolean) = loans().count { it.inbound == inbound }
+
+    fun canLoanOut(p: Player): String? {
+        val uc = userClub
+        if (p.clubId != uc.id) return "No es de tu plantilla."
+        if (loanCount(false) >= 3) return "Máximo 3 jugadores cedidos a la vez."
+        if (uc.players.size <= 16) return "No puedes quedarte con menos de 16 jugadores."
+        if (p.injured > 0) return "Está lesionado."
+        return null
+    }
+
+    fun loanOut(playerId: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
+        canLoanOut(p)?.let { return OfferResult(false, it) }
+        val uc = userClub
+        val cands = clubs.filter { !it.isUser && it.players.size < 28 }
+        val pool = cands.filter { it.tier >= uc.tier }.ifEmpty { cands }
+        if (pool.isEmpty()) return OfferResult(false, "Ningún club puede recibirlo ahora.")
+        val dest = pool[rnd.nextInt(pool.size)]
+        val fee = loanFeeOut(p)
+        uc.players.remove(p)
+        for (i in 0 until 11) if (uc.lineup[i] == p.id) uc.lineup[i] = -1
+        dest.players.add(p)
+        p.clubId = dest.id; p.listedPrice = 0
+        offers.removeAll { it.playerId == p.id }
+        uc.money += fee
+        loanList().add(Loan(p.id, dest.id, false, fee, 0L, season)); loanTotal++
+        log("🔁 ${p.name} se va cedido a ${dest.name} hasta fin de temporada (+${money(fee)}).")
+        return OfferResult(true, "${p.name} jugará en ${dest.name} hasta final de temporada. Cobras ${money(fee)}.")
+    }
+
+    /** Termina una cesión (vuelta anticipada o fin de temporada). */
+    private fun endLoan(l: Loan, notes: MutableList<String>?) {
+        val p = findPlayer(l.playerId)
+        val uc = userClub
+        val other = clubs.getOrNull(l.otherClubId)
+        if (p != null && other != null) {
+            if (!l.inbound) {
+                other.players.remove(p)
+                for (i in 0 until 11) if (other.lineup[i] == p.id) other.lineup[i] = -1
+                uc.players.add(p); p.clubId = uc.id
+                var bonus = 0
+                if (p.age <= 24 && p.pot > p.ovr) {
+                    bonus = if (p.apps >= 8) 2 else 1
+                    bonus = min(bonus, p.pot - p.ovr)
+                    p.ovr += bonus
+                }
+                notes?.add("${p.name} vuelve de su cesión en ${other.name}" + (if (bonus > 0) " y mejora +$bonus de media tras jugar (${p.apps} partidos)." else "."))
+            } else {
+                uc.players.remove(p)
+                for (i in 0 until 11) if (uc.lineup[i] == p.id) uc.lineup[i] = -1
+                other.players.add(p); p.clubId = other.id
+                notes?.add("${p.name} termina su cesión y vuelve a ${other.name}.")
+            }
+        }
+        loanList().remove(l)
+    }
+
+    fun recallLoan(playerId: Int): OfferResult {
+        val l = loans().firstOrNull { it.playerId == playerId } ?: return OfferResult(false, "No hay cesión de ese jugador.")
+        val uc = userClub
+        if (!l.inbound) {
+            if (uc.money < l.fee) return OfferResult(false, "Para recuperarlo debes devolver ${money(l.fee)}.")
+            uc.money -= l.fee
+        }
+        val nm = findPlayer(l.playerId)?.name ?: "El jugador"
+        endLoan(l, null)
+        return OfferResult(true, if (l.inbound) "$nm vuelve a su club." else "$nm vuelve a tu plantilla (devolviste ${money(l.fee)}).")
+    }
+
+    private fun settleLoans(notes: MutableList<String>) {
+        for (l in ArrayList(loans())) endLoan(l, notes)
+    }
+
+    fun genLoanOffers() {
+        if (!careerStarted) return
+        val uc = userClub
+        val ref = avgXI(uc)
+        val taken = loans().map { it.playerId }.toSet()
+        val pool = ArrayList<Pair<Player, Club>>()
+        for (c in clubs) if (!c.isUser && c.tier in max(1, uc.tier - 1)..min(4, uc.tier + 1) && c.players.size >= 20)
+            for (p in c.players) if (p.ovr in (ref - 4)..(ref + 7) && p.age <= 31 && p.id !in taken && p.injured == 0) pool.add(p to c)
+        pool.shuffle(rnd)
+        val out = ArrayList<LoanOffer>()
+        val clubsUsed = HashSet<Int>()
+        for ((p, c) in pool) {
+            if (out.size >= 6) break
+            if (!clubsUsed.add(c.id)) continue
+            val v = Economy.value(p).toDouble()
+            out.add(LoanOffer(p.id, c.id, max(1500L, (v * 0.08 / 500.0).roundToInt() * 500L), (v * 1.10 / 500.0).roundToInt() * 500L))
+        }
+        loanOffersF = out
+    }
+
+    fun loanIn(playerId: Int): OfferResult {
+        val o = loanOffers().firstOrNull { it.playerId == playerId } ?: return OfferResult(false, "La oferta ya no está disponible.")
+        val uc = userClub
+        if (loanCount(true) >= 3) return OfferResult(false, "Máximo 3 cedidos recibidos a la vez.")
+        if (uc.players.size >= 30) return OfferResult(false, "Plantilla llena (máx. 30).")
+        if (uc.money < o.fee) return OfferResult(false, "No tienes ${money(o.fee)} para la cesión.")
+        val p = findPlayer(o.playerId) ?: return OfferResult(false, "Jugador no encontrado")
+        val from = clubs[o.clubId]
+        from.players.remove(p)
+        for (i in 0 until 11) if (from.lineup[i] == p.id) from.lineup[i] = -1
+        uc.money -= o.fee; from.money += o.fee
+        p.clubId = uc.id; p.listedPrice = 0
+        uc.players.add(p)
+        loanList().add(Loan(p.id, from.id, true, o.fee, o.buyPrice, season)); loanTotal++
+        loanOffersF = ArrayList(loanOffers().filter { it.playerId != p.id })
+        log("🔁 Llega cedido ${p.name} (${p.ovr}) desde ${from.name} hasta fin de temporada.")
+        return OfferResult(true, "${p.name} llega cedido. Puedes ficharlo por ${money(o.buyPrice)} antes de que acabe la temporada.")
+    }
+
+    fun buyLoan(playerId: Int): OfferResult {
+        val l = loans().firstOrNull { it.playerId == playerId && it.inbound } ?: return OfferResult(false, "No es un cedido tuyo.")
+        val uc = userClub
+        if (uc.money < l.buyPrice) return OfferResult(false, "Necesitas ${money(l.buyPrice)}.")
+        val p = findPlayer(playerId) ?: return OfferResult(false, "Jugador no encontrado")
+        uc.money -= l.buyPrice; clubs[l.otherClubId].money += l.buyPrice
+        p.contract = 3; p.wage = Economy.wageFor(p)
+        loanList().remove(l)
+        signCount++
+        val tl = transferLogList()
+        tl.add(0, "T$season · ➡ Fichaje (opción de compra): ${p.name} (${p.ovr}) por ${money(l.buyPrice)} · desde ${clubs[l.otherClubId].name}")
+        log("Ejerciste la opción de compra de ${p.name}.")
+        return OfferResult(true, "${p.name} es tuyo: contrato de 3 temporadas.")
+    }
+
+    private fun genFreeProspect(): Player {
+        val pos = Pos.values()[weighted(doubleArrayOf(0.8, 2.5, 3.0, 2.5))]
+        val p = genPlayer(pos, 38.0 + rnd.nextDouble() * 12.0, -1, rnd.nextInt(17, 21))
+        p.pot = max(p.pot, 68 + rnd.nextInt(0, 18)).coerceAtMost(92)
+        p.contract = 0
+        return p
+    }
+
+    /** Cada semana llegan libres nuevos (a veces una joven promesa) y salen los peores. */
+    private fun refreshFreeAgents() {
+        if (rnd.nextDouble() < 0.75) freeAgents.add(genFreeAgent())
+        if (rnd.nextDouble() < 0.20) freeAgents.add(genFreeProspect())
+        if (freeAgents.size > 70) { freeAgents.sortByDescending { it.ovr + (if (it.age <= 21) 6 else 0) }; while (freeAgents.size > 60) freeAgents.removeAt(freeAgents.size - 1) }
+    }
+
+    // ------------------------------------------------------------------ nombre del estadio y patrocinio
+
+    private var stadiumNameF: String? = null
+    private var namingF: NamingDeal? = null
+    private var namingOffersF: ArrayList<NamingDeal>? = null
+    fun namingDeal(): NamingDeal? = namingF
+    fun namingOffers(): List<NamingDeal> = namingOffersF ?: emptyList()
+    fun namingUnlocked() = userClub.capacity >= 2500
+    fun namingWeekly(): Int = namingF?.weekly ?: 0
+    fun customStadiumName(): String = stadiumNameF ?: ""
+
+    fun renameStadium(name: String): OfferResult {
+        val n = name.trim().take(26)
+        if (n.isNotEmpty() && n.length < 3) return OfferResult(false, "El nombre es muy corto.")
+        stadiumNameF = n.ifEmpty { null }
+        return OfferResult(true, if (n.isEmpty()) "Vuelve el nombre original." else "Tu estadio ahora se llama $n.")
+    }
+
+    fun requestNamingOffers(): OfferResult {
+        if (!namingUnlocked()) return OfferResult(false, "Necesitas un estadio de al menos 2.500 de aforo.")
+        if (namingF != null) return OfferResult(false, "Ya tienes un patrocinador del estadio.")
+        val c = userClub
+        val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0) * USER_SPONSOR_MULT * kotlin.math.sqrt(c.capacity / Economy.baseCap[c.tier - 1].toDouble()) * 0.7
+        val taken = listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).map { it.name }.toSet()
+        val names = Names.sponsors.filter { it !in taken }.shuffled(rnd)
+        namingOffersF = arrayListOf(
+            NamingDeal(names[0], (base * 1.2).toInt(), 23),
+            NamingDeal(names[1], base.toInt(), 46),
+            NamingDeal(names[2], (base * 0.9).toInt(), 69)
+        )
+        return OfferResult(true, "Tienes 3 ofertas por el nombre del estadio.")
+    }
+
+    fun chooseNaming(index: Int): OfferResult {
+        val o = namingOffers()
+        if (o.isEmpty()) return OfferResult(false, "No hay ofertas.")
+        if (namingF != null) return OfferResult(false, "Ya tienes un patrocinador del estadio.")
+        val d = o[index.coerceIn(0, o.size - 1)]
+        namingF = NamingDeal(d.brand, d.weekly, d.weeksLeft)
+        namingOffersF = ArrayList()
+        log("🏟 Tu estadio pasa a llamarse ${stadiumName()} (${money(d.weekly)}/sem).")
+        return OfferResult(true, "Tu estadio se llamará ${stadiumName()}.")
     }
 
     // ------------------------------------------------------------------ trofeos
