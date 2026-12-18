@@ -42,7 +42,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         try { app.getSharedPreferences("live", android.content.Context.MODE_PRIVATE).getBoolean("halftime", true) } catch (e: Throwable) { true }
     )
         private set
-    fun setLiveHalftime(on: Boolean) {
+    fun toggleLiveHalftime(on: Boolean) {
         liveHalftime = on
         try { getApplication<Application>().getSharedPreferences("live", android.content.Context.MODE_PRIVATE).edit().putBoolean("halftime", on).apply() } catch (e: Throwable) { }
     }

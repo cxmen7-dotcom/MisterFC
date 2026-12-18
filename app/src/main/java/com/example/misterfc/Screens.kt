@@ -161,7 +161,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                         Text("⏸ Pausa en el descanso", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text("Al jugar con la app abierta, para en el minuto 45 y puedes hacer cambios y cambiar la táctica.", color = C.Dim, fontSize = 11.sp)
                     }
-                    Switch(checked = vm.liveHalftime, onCheckedChange = { vm.setLiveHalftime(it) })
+                    Switch(checked = vm.liveHalftime, onCheckedChange = { vm.toggleLiveHalftime(it) })
                 }
                 val left = (g.adEvery - g.matchesSinceAd).coerceAtLeast(0)
                 Text(
