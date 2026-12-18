@@ -1,21 +1,21 @@
 {
   "version": 1,
-  "updated": 1797570819777,
+  "updated": 1797604480274,
   "events": [
     {
-      "id": "ev1797570817762",
+      "id": "ev1797604479250",
       "type": "gift_player",
       "title": "Jugador especial",
       "message": "¡Un jugador especial se une a tu club!",
       "multiplier": 1,
-      "start": 1797570780000,
-      "end": 1798175580000,
+      "start": 1797604440000,
+      "end": 1798209240000,
       "target": "VWDPJK",
       "pname": "Stevens Cortes",
       "nat": 1,
       "pos": "MID",
       "age": 16,
-      "ovr": 80,
+      "ovr": 82,
       "pot": 99
     }
   ]
