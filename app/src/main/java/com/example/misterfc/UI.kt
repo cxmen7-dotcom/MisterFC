@@ -292,7 +292,9 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
 
         vm.report?.let { MatchDialog(it, g, onContinueAfterMatch) }
         if (vm.report == null) vm.catchUp?.let { CatchUpDialog(it, onContinueAfterMatch) }
-        if (vm.report == null && vm.catchUp == null) vm.summary?.let { SeasonDialog(it, g) { vm.closeSummary() } }
+        val trophy = if (vm.report == null && vm.catchUp == null) g.pendingTrophy() else null
+        if (trophy != null) key(System.identityHashCode(trophy)) { TrophyDialog(trophy, g) { g.popTrophy(); vm.tick++; vm.save() } }
+        if (vm.report == null && vm.catchUp == null && trophy == null) vm.summary?.let { SeasonDialog(it, g) { vm.closeSummary() } }
     }
 }
 

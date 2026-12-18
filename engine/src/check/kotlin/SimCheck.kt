@@ -620,6 +620,22 @@ fun tournCheck() {
     println("  info: fuerza usuario=${g.teamStrength(uc)} t4=${g.clubs.filter { it.tier == 4 && !it.isUser }.sortedBy { g.teamStrength(it) }.map { "%.1f".format(g.teamStrength(it)) }}")
     println("  info: Bronce, 60 torneos, títulos=$titles, neto medio=${net / 60}")
     check(titles in 1..30, "tasa de título razonable ($titles/60)")
+    val tw = g.trophies().filter { it.kind in 3..5 }
+    check(tw.size == g.tournTitles && tw.all { it.prize > 0 && it.kind == 3 }, "cada título de torneo da un trofeo con premio (${tw.size}/${g.tournTitles})")
+    check(g.pendingTrophy() != null, "hay trofeo pendiente de mostrar")
+    var shown = 0; while (g.pendingTrophy() != null && shown < 100) { g.popTrophy(); shown++ }
+    check(shown == g.tournTitles && g.pendingTrophy() == null, "la cola de trofeos se vacía ($shown)")
+    // liga y copa: jugar varias temporadas y comprobar coherencia
+    val g2 = Game.create(77); g2.startOwnClub("Tro", 3, "Trofeos FC", 1_700_000_000_000L)
+    g2.userClub.players.forEach { it.ovr = 90; it.pot = 95 }
+    var guard = 0
+    while (g2.season < 3 && guard++ < 200) { g2.advance(); g2.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 } }
+    val leagues = g2.trophies().count { it.kind == 0 || it.kind == 1 }
+    val cups = g2.trophies().count { it.kind == 2 }
+    check(leagues == g2.history.count { it.champion == g2.userClub.name }, "trofeos de liga = campeonatos del historial ($leagues)")
+    check(cups == g2.history.count { it.cupResult.startsWith("¡Campe") }, "trofeos de copa = copas del historial ($cups)")
+    check(g2.trophies().all { it.prize > 0 }, "todos los trofeos traen premio en dinero")
+    println("  info: ligas=$leagues copas=$cups")
 }
 
 fun achCheck() {

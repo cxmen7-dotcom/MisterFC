@@ -301,3 +301,9 @@ class NationsCup(val kind: Int, val season: Int) : Serializable {
     val title: String get() = if (kind == 1) "Mundial Legend" else "Copa de Naciones"
     companion object { private const val serialVersionUID = 1L }
 }
+
+
+/** Trofeo ganado por el club del usuario. kind: 0 liga 1ª, 1 liga inferior, 2 copa, 3 torneo Bronce, 4 Plata, 5 Oro. */
+class TrophyWin(val kind: Int, val title: String, val detail: String, val season: Int, val prize: Long) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}

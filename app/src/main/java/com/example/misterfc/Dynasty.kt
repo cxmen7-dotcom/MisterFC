@@ -290,11 +290,18 @@ private fun MuseumPage(g: Game) {
         }
     }
     SectionTitle("Vitrina")
-    val wins = g.history.filter { it.champion == c.name || it.cupResult.contains("Campe", true) }
+    val wins = g.trophies().reversed()
     if (wins.isEmpty()) Text("Aún no hay trofeos. ¡A por el primero!", color = C.Dim)
-    for (s in wins) Panel {
-        if (s.champion == c.name) Text("🏆 Campeón de liga · Temporada ${s.season}", fontWeight = FontWeight.Bold)
-        if (s.cupResult.contains("Campe", true)) Text("🥇 Campeón de copa · Temporada ${s.season}", fontWeight = FontWeight.Bold)
+    for (w in wins) Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TrophyArt(w.kind, 64.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(w.title, fontWeight = FontWeight.Bold)
+                Text("${trophyName(w.kind)} · Temporada ${w.season}", color = C.Dim, fontSize = 12.sp)
+            }
+            if (w.prize > 0) Text("+" + g.money(w.prize), color = C.Accent, fontWeight = FontWeight.Black, fontSize = 14.sp)
+        }
     }
     SectionTitle("Récords")
     Panel {

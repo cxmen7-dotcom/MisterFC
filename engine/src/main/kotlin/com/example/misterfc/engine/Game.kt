@@ -672,6 +672,11 @@ class Game(seed: Long) : Serializable {
                 cup.winnerId = winners[0]
                 clubs[winners[0]].cups++
                 log("${clubs[winners[0]].name} gana la Copa")
+                if (winners[0] == userClubId) {
+                    userClub.money += 10_000; cupBonusSeason = season
+                    val fin = (Economy.cupPrize[4] * boosts.prize).toLong() + 10_000L
+                    awardTrophy(TrophyWin(2, "Campeón de Copa", "Premio de la final + bonus de la directiva", season, fin))
+                }
             }
         }
         if (!slot.isCup) resolveForecast(slot.round)
@@ -1067,6 +1072,7 @@ class Game(seed: Long) : Serializable {
             }
         }
         val champion = clubs[tables[oldTier]!!.first().clubId].name
+        if (userRank == 1) awardTrophy(trophyOfLeague(oldTier, season, userPrize.toLong()))
         val promoted = (newTier[uc.id] ?: oldTier) < oldTier
         val relegated = (newTier[uc.id] ?: oldTier) > oldTier
         val met = userRank <= objectiveRank
@@ -1080,7 +1086,10 @@ class Game(seed: Long) : Serializable {
         delta = delta.coerceIn(-35, 25)
         boardConfidence = (boardConfidence + delta).coerceIn(0, 100)
         val cupRes = cupResultOfUser()
-        if (cupRes.startsWith("¡Campeón")) { uc.money += 10_000; notes.add("Bonus de la directiva por ganar la copa: €10k") }
+        if (cupRes.startsWith("¡Campeón")) {
+            if (cupBonusSeason != season) { uc.money += 10_000; cupBonusSeason = season }
+            notes.add("Bonus de la directiva por ganar la copa: €10k")
+        }
 
         // envejecimiento, progresión, contratos y retiros
         val allPlayers = ArrayList<Player>()
@@ -2300,10 +2309,42 @@ class Game(seed: Long) : Serializable {
             t.champion = t.current[0]
             if (t.champion == me) {
                 tournTitles++
-                log("🏆 ¡Campeón de ${t.name}! Ganaste ${money(t.won)} en premios.")
+                awardTrophy(TrophyWin(3 + t.level, "Campeón de ${t.name}", "Torneo especial", season, t.won))
             } else log("Torneo ${t.name} terminado. Campeón: ${clubs[t.champion].name}.")
         }
         return report
+    }
+
+    // ------------------------------------------------------------------ trofeos
+
+    private var trophiesF: ArrayList<TrophyWin>? = null
+    private var trophyQueueF: ArrayList<TrophyWin>? = null
+    private var cupBonusSeason = 0
+
+    /** Vitrina: trofeos ganados. En partidas antiguas se reconstruye una vez desde el historial. */
+    fun trophies(): List<TrophyWin> {
+        if (trophiesF == null) {
+            val l = ArrayList<TrophyWin>()
+            for (s in history) {
+                if (s.champion == userClub.name) l.add(trophyOfLeague(s.tier, s.season, s.prize.toLong()))
+                if (s.cupResult.startsWith("¡Campe")) l.add(TrophyWin(2, "Campeón de Copa", "Copa del país", s.season, 0L))
+            }
+            trophiesF = l
+        }
+        return trophiesF!!
+    }
+    fun pendingTrophy(): TrophyWin? = trophyQueueF?.firstOrNull()
+    fun popTrophy() { trophyQueueF?.let { if (it.isNotEmpty()) it.removeAt(0) } }
+
+    private fun trophyOfLeague(tier: Int, season: Int, prize: Long) =
+        TrophyWin(if (tier == 1) 0 else 1, "Campeón de ${divName(tier)}", "Liga · división $tier", season, prize)
+
+    private fun awardTrophy(t: TrophyWin) {
+        trophies() // asegura la lista
+        (trophiesF!!).add(t)
+        val q = trophyQueueF ?: ArrayList<TrophyWin>().also { trophyQueueF = it }
+        q.add(t)
+        log("🏆 ¡${t.title}! Premio: ${money(t.prize)}.")
     }
 
     // ------------------------------------------------------------------ copas de selecciones
