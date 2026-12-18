@@ -265,7 +265,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     val playerCode: String by lazy { EventsRepo.playerCode(getApplication()) }
 
     private fun claimGifts(g: Game) {
-        if (!g.careerStarted || g.fired || events.none { it.type == Events.GIFT }) return
+        if (!g.careerStarted || g.fired || events.none { it.type == Events.GIFT || it.type == Events.GIFT_PLAYER }) return
         val msgs = g.claimGifts(events, playerCode, System.currentTimeMillis())
         if (msgs.isNotEmpty()) { toast = msgs.joinToString("\n"); tick++; save() }
     }
