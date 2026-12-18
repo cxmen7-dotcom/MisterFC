@@ -12,7 +12,15 @@ enum class Formation(
     F433("4-3-3", 4, 3, 3, 1.03, 0.98, 0.98),
     F352("3-5-2", 3, 5, 2, 1.00, 1.04, 0.96),
     F532("5-3-2", 5, 3, 2, 0.96, 0.99, 1.05),
-    F451("4-5-1", 4, 5, 1, 0.97, 1.04, 1.00);
+    F451("4-5-1", 4, 5, 1, 0.97, 1.04, 1.00),
+    F4231("4-2-3-1", 4, 5, 1, 0.99, 1.03, 1.01),
+    F343("3-4-3", 3, 4, 3, 1.05, 1.00, 0.94),
+    F541("5-4-1", 5, 4, 1, 0.94, 1.00, 1.06),
+    F4141("4-1-4-1", 4, 5, 1, 0.96, 1.02, 1.02),
+    F3412("3-4-1-2", 3, 5, 2, 1.01, 1.03, 0.97),
+    F4222("4-2-2-2", 4, 4, 2, 1.02, 1.00, 0.99),
+    F4321("4-3-2-1", 4, 5, 1, 1.01, 1.03, 0.98),
+    F3421("3-4-2-1", 3, 6, 1, 0.99, 1.05, 0.96);
 
     /** Posiciones de los 11 puestos, en orden: POR, DEF.., MED.., DEL.. */
     fun slots(): MutableList<Pos> {
@@ -260,3 +268,16 @@ class WeekReport(
     val seasonSummary: SeasonSummary?,
     val adDue: Boolean
 )
+
+
+/** Torneo especial de eliminación directa (8 equipos) que se juega aparte de la liga. */
+class Tournament(val name: String, val level: Int, val startDay: Long, ids: List<Int>) : Serializable {
+    var current: ArrayList<Int> = ArrayList(ids)
+    var round = 0               // 0 cuartos, 1 semifinal, 2 final, 3 terminado
+    var alive = true
+    var champion = -1
+    var won = 0L                // premios cobrados
+    var fee = 0
+    val results = ArrayList<String>()
+    companion object { private const val serialVersionUID = 1L }
+}

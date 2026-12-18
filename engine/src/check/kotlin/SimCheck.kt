@@ -540,12 +540,52 @@ fun economyCheck() {
     check(uc.lastIncome >= g.shopWeekly(uc), "ingreso semanal incluye tienda")
 }
 
+fun tournCheck() {
+    println("== Torneos especiales y formaciones ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(123); g.startOwnClub("Tor", 5, "Torneo FC", t0)
+    val uc = g.userClub
+    uc.money = 10_000_000
+    check(Formation.values().size >= 13, "más formaciones (${Formation.values().size})")
+    for (f in Formation.values()) {
+        val s = f.nDef + f.nMid + f.nFwd
+        check(s == 10, "formación ${f.label} suma 10 jugadores de campo")
+        check(Math.abs(f.attBonus + f.midBonus + f.defBonus - 3.0) <= 0.035, "formación ${f.label} equilibrada")
+    }
+    for (f in Formation.values()) { g.setFormation(f); check(g.resolveLineup(uc).size == 11, "alineación de 11 con ${f.label}") }
+    check(g.tournCanStart(100), "se puede iniciar un torneo")
+    val m0 = uc.money
+    check(g.startTournament(0, 100).accepted && uc.money < m0, "inscripción cobrada")
+    check(!g.startTournament(0, 100).accepted, "no se puede iniciar otro con uno activo")
+    var rounds = 0; var rep: MatchReport? = null
+    while (g.tournament()!!.round < 3 && rounds < 5) { rep = g.playTournamentRound(); rounds++ }
+    val t = g.tournament()!!
+    check(t.round == 3 && t.champion >= 0 && rounds <= 3, "el torneo termina en ≤3 rondas ($rounds)")
+    check(t.results.size == 7, "7 partidos en el cuadro (${t.results.size})")
+    check(g.tournPlayed >= 1, "cuenta tus partidos de torneo")
+    check(g.tournCanStart(101) && !g.tournCanStart(100), "un torneo por día")
+    // muchos torneos: la tasa de título no debe ser absurda ni cero para un club normal
+    var titles = 0; var net = 0L
+    for (i in 0 until 60) {
+        uc.money = 10_000_000
+        uc.players.forEach { it.fitness = 100; it.injured = 0 }
+        val before = uc.money
+        g.startTournament(0, 1000L + i)
+        while (g.tournament()!!.round < 3) g.playTournamentRound()
+        if (g.tournament()!!.champion == uc.id) titles++
+        net += uc.money - before
+    }
+    println("  info: fuerza usuario=${g.teamStrength(uc)} t4=${g.clubs.filter { it.tier == 4 && !it.isUser }.sortedBy { g.teamStrength(it) }.map { "%.1f".format(g.teamStrength(it)) }}")
+    println("  info: Bronce, 60 torneos, títulos=$titles, neto medio=${net / 60}")
+    check(titles in 1..30, "tasa de título razonable ($titles/60)")
+}
+
 fun achCheck() {
     println("== Logros, VIP editable y abonos ==")
     val t0 = 1_700_000_000_000L
     val g = Game.create(91); g.startOwnClub("Ach", 4, "Logro FC", t0)
     val uc = g.userClub
-    check(g.achList().size == 30 && g.achList().map { it.id }.distinct().size == 30 && g.achList().all { it.id in 0..62 }, "30 logros con ids únicos")
+    check(g.achList().size == 32 && g.achList().map { it.id }.distinct().size == 32 && g.achList().all { it.id in 0..62 }, "32 logros con ids únicos")
     check(g.achUnlockedCount() == 0, "empieza sin logros")
     repeat(6) { g.advance() }
     g.checkAchievements()
@@ -644,6 +684,7 @@ fun matchCalibrationSafe() {
     auctionsShortCheck()
     economyCheck()
     achCheck()
+    tournCheck()
     saveLoad()
     actions()
     economy()

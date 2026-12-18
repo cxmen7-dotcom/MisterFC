@@ -197,6 +197,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 }
                 "museum" -> MuseumPage(g)
                 "ach" -> AchievementsPage(vm, g)
+                "tournament" -> TournamentPanel(vm, g)
                 "history" -> HistoryPage(g)
                 "finance" -> FinancePanel(vm, g)
                 "facilities" -> FacilitiesPanel(vm, g)
@@ -256,6 +257,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
         ))
         MenuGroup("Competición", listOf(
             MenuItem("📅", "Calendario", "Partidos automáticos y avisos") { page = "calendar" },
+            MenuItem("⚡", "Torneos especiales", g.tournament()?.let { if (it.round < 3) "En curso: ${g.tournRoundName(it.round)}" else null } ?: "Bronce, Plata y Oro · 1 por día", if (g.tournCanStart(vm.today())) "Disponible" else "") { page = "tournament" },
             MenuItem("📊", "Clasificación y copa") { go(3, -1) },
             MenuItem("🛒", "Mercado") { go(2, -1) },
         ))
@@ -271,7 +273,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
 }
 
 private fun pageTitle(p: String) = when (p) {
-    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "ach" -> "Logros"; "history" -> "Historia del club"; "finance" -> "Finanzas"
+    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"
     "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinadores"; "staff" -> "Cuerpo técnico"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
     "calendar" -> "Calendario"; "academy" -> "Academia"; "training" -> "Entrenamiento"; "guide" -> "Guía del mánager"
     "account" -> "Código, copia y carrera"; else -> "Más"
@@ -385,6 +387,7 @@ private fun GuidePage() {
 @Composable
 private fun AccountPage(vm: GameViewModel, g: Game) {
     var confirmNew by remember { mutableStateOf(false) }
+    SoundPanel()
     CodePanel(vm, g)
     BackupPanel(vm)
     Spacer(Modifier.height(16.dp))
@@ -456,6 +459,7 @@ private fun StatCol(icon: String, value: String, label: String, color: Color) {
 @Composable
 fun FunPanels(vm: GameViewModel, g: Game) {
     val today = vm.today()
+    TournamentPanel(vm, g)
     RoulettePanel(vm, g, today)
     ForecastPanel(vm, g)
     BetPanel(vm, g, today)
@@ -882,5 +886,92 @@ fun BackupPanel(vm: GameViewModel) {
             confirmButton = { TextButton(onClick = { val err = vm.importBackup(uri); vm.toast = err ?: "✅ Partida restaurada"; pending = null }) { Text("Restaurar") } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancelar") } }
         )
+    }
+}
+
+// ================================================================ TORNEOS ESPECIALES
+
+@Composable
+fun TournamentPanel(vm: GameViewModel, g: Game) {
+    val today = vm.today()
+    val t = g.tournament()
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("⚡", fontSize = 32.sp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Torneos especiales", fontWeight = FontWeight.Bold)
+                Text("Eliminatoria de 8 equipos aparte de la liga: cuartos, semifinal y final", color = C.Dim, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        if (t != null && t.round < 3) {
+            Text(t.name, fontWeight = FontWeight.Black)
+            Text("Siguiente: ${g.tournRoundName(t.round)} · premio si ganas ${g.money(g.tournPrize(t.level, t.round))}", color = C.Dim, fontSize = 13.sp)
+            val me = g.userClub.id
+            val opp = t.current.chunked(2).firstOrNull { me in it }?.firstOrNull { it != me }
+            if (opp != null) Text("Rival: ${g.clubs[opp].name}", fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+            Spacer(Modifier.height(6.dp))
+            Bracket(g, t)
+            Button(onClick = { vm.playTournamentRound() }, modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp)) {
+                Text("Jugar ${g.tournRoundName(t.round).lowercase()}", fontWeight = FontWeight.Bold)
+            }
+        } else {
+            if (t != null) {
+                val champ = g.clubs[t.champion]
+                Text(if (t.champion == g.userClub.id) "🏆 ¡Campeón de ${t.name}! Premios: ${g.money(t.won)}" else "${t.name} terminó. Campeón: ${champ.name}. Ganaste ${g.money(t.won)} en premios.",
+                    fontSize = 13.sp, color = if (t.champion == g.userClub.id) C.Gold else C.Dim)
+                Spacer(Modifier.height(6.dp))
+            }
+            if (g.tournCanStart(today)) {
+                Text("Elige nivel (inscripción · premio al campeón):", color = C.Dim, fontSize = 12.sp)
+                for (lv in 0..2) {
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(listOf("🥉 Bronce", "🥈 Plata", "🥇 Oro")[lv], fontWeight = FontWeight.SemiBold)
+                            Text("${g.money(g.tournFee(lv))} · hasta ${g.money(g.tournPrize(lv, 0) + g.tournPrize(lv, 1) + g.tournPrize(lv, 2))}", color = C.Dim, fontSize = 12.sp)
+                        }
+                        Button(onClick = { vm.doAction { it.startTournament(lv, today) } }) { Text("Jugar") }
+                    }
+                }
+                Text("Bronce: rivales de tu nivel o más flojos. Plata: rivales algo mejores. Oro: los más duros.", color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            } else Text("Hoy ya jugaste un torneo. Vuelve mañana.", color = C.Dim, fontSize = 13.sp)
+        }
+        if (g.tournTitles > 0) Text("Torneos ganados: ${g.tournTitles}", color = C.Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+@Composable
+private fun Bracket(g: Game, t: com.example.misterfc.engine.Tournament) {
+    val me = g.userClub.id
+    Column {
+        for (pair in t.current.chunked(2)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
+                for ((i, id) in pair.withIndex()) {
+                    Text(g.clubs[id].name, Modifier.weight(1f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (id == me) C.Accent else C.Text, fontWeight = if (id == me) FontWeight.Bold else FontWeight.Normal)
+                    if (i == 0) Text("vs", color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+// ================================================================ SONIDO
+
+@Composable
+fun SoundPanel() {
+    var sfx by remember { mutableStateOf(Sound.sfxOn) }
+    var mus by remember { mutableStateOf(Sound.musicOn) }
+    SectionTitle("Sonido")
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🔊 Efectos (goles, premios, pitido)", Modifier.weight(1f))
+            Switch(checked = sfx, onCheckedChange = { sfx = it; Sound.setSfx(it); if (it) Sound.play(Sound.Fx.COIN) })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🎵 Música de fondo", Modifier.weight(1f))
+            Switch(checked = mus, onCheckedChange = { mus = it; Sound.setMusic(it) })
+        }
     }
 }

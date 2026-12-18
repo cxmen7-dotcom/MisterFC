@@ -126,6 +126,8 @@ class Game(seed: Long) : Serializable {
     fun acknowledgeAd() { matchesSinceAd = 0 }
 
     companion object {
+        private val TOUR_LEVELS = listOf("Bronce", "Plata", "Oro")
+        private val TOUR_NAMES = listOf("Copa Relámpago", "Torneo Estrella", "Supercopa Legend", "Copa del Barrio", "Trofeo Centenario")
         private val ACHS: List<Ach> = listOf(
             Ach(0, "⚽", "Debutante", "Juega tu primer partido", 1, 1) { it.totMatches },
             Ach(1, "✅", "Primera victoria", "Gana un partido", 1, 1) { it.totWins },
@@ -157,6 +159,8 @@ class Game(seed: Long) : Serializable {
             Ach(27, "🌟", "Plantilla estelar", "Media del once de 75", 75, 6) { g -> g.avgXI(g.userClub) },
             Ach(28, "💎", "Tengo una joya", "Ten un jugador de media 80", 80, 4) { g -> g.userClub.players.maxOfOrNull { it.ovr } ?: 0 },
             Ach(29, "📜", "Veterano", "Completa 5 temporadas", 5, 5) { it.history.size },
+            Ach(30, "⚡", "Campeón relámpago", "Gana un torneo especial", 1, 5) { it.tournTitles },
+            Ach(31, "🎖", "Rey de torneos", "Gana 5 torneos especiales", 5, 15) { it.tournTitles },
         )
         private val COMM_NAMES = listOf("Palcos VIP", "Tienda del club", "Gastronomía")
         private val COMM_INFO = listOf("Asientos VIP: ingresan 5 veces el precio de la entrada en cada partido en casa", "Ingreso fijo cada semana según el prestigio del club", "Venta de comida y bebida a cada asistente en casa")
@@ -2167,5 +2171,114 @@ class Game(seed: Long) : Serializable {
         if (n == 0) return OfferResult(false, "No hay premios por reclamar.")
         userClub.money += total
         return OfferResult(true, "🏅 $n premios reclamados: +${money(total)}")
+    }
+
+    // ------------------------------------------------------------------ torneos especiales
+
+    val tourLevels: List<String> get() = TOUR_LEVELS
+    private var tournF: Tournament? = null
+    var tourDay = 0L; private set
+    var tournTitles = 0; private set
+    var tournPlayed = 0; private set
+    fun tournament(): Tournament? = tournF
+    fun tournCanStart(day: Long) = (tournF == null || tournF!!.round >= 3) && tourDay != day
+
+    fun tournFee(level: Int) = (rewardBase(false) * doubleArrayOf(0.4, 1.0, 2.0)[level]).toInt()
+    fun tournPrize(level: Int, round: Int): Int {
+        val b = rewardBase(false)
+        val t = arrayOf(doubleArrayOf(1.2, 3.0, 9.0), doubleArrayOf(2.4, 6.0, 16.0), doubleArrayOf(5.0, 12.0, 35.0))
+        return (b * t[level][round]).toInt()
+    }
+    fun tournRoundName(round: Int) = when (round) { 0 -> "Cuartos de final"; 1 -> "Semifinal"; 2 -> "Final"; else -> "Terminado" }
+
+    fun startTournament(level: Int, day: Long): OfferResult {
+        if (!careerStarted || fired) return OfferResult(false, "No hay carrera activa")
+        if (level !in 0..2) return OfferResult(false, "Nivel inválido")
+        if (!tournCanStart(day)) return OfferResult(false, if (tourDay == day) "Hoy ya jugaste un torneo. Vuelve mañana." else "Termina el torneo actual.")
+        val c = userClub
+        val fee = tournFee(level)
+        if (c.money < fee) return OfferResult(false, "No tienes fondos para la inscripción (${money(fee)}).")
+        val lo: Int; val hi: Int
+        when (level) {
+            0 -> { lo = c.tier; hi = 4 }
+            1 -> { lo = max(1, c.tier - 1); hi = c.tier }
+            else -> { lo = max(1, c.tier - 2); hi = max(1, c.tier - 1) }
+        }
+        var pool = clubs.filter { !it.isUser && it.tier in min(lo, hi)..max(lo, hi) }.shuffled(rnd)
+        // Bronce: rivales de los más flojos de su zona, para que sea un torneo accesible
+        if (level == 0) {
+            val mine = teamStrength(c)
+            val easy = pool.filter { teamStrength(it) <= mine + 3.0 }
+            pool = (if (easy.size >= 7) easy else pool.sortedBy { teamStrength(it) }.take(7)).shuffled(rnd)
+        }
+        if (pool.size < 7) pool = clubs.filter { !it.isUser }.shuffled(rnd)
+        val ids = ArrayList<Int>(); ids.add(userClubId); pool.take(7).forEach { ids.add(it.id) }
+        ids.shuffle(rnd)
+        c.money -= fee
+        val t = Tournament(TOUR_NAMES[rnd.nextInt(TOUR_NAMES.size)] + " " + TOUR_LEVELS[level], level, day, ids)
+        t.fee = fee
+        tournF = t; tourDay = day
+        return OfferResult(true, "Te inscribiste en ${t.name}. ¡Suerte!")
+    }
+
+    private fun simAi(a: Int, b: Int): Int {
+        val r = Sim.play(sheet(clubs[a]), sheet(clubs[b]), rnd, true)
+        return if (r.homeWon) a else b
+    }
+
+    /** Juega la siguiente ronda: tu partido con informe completo y el resto del cuadro. */
+    fun playTournamentRound(): MatchReport? {
+        val t = tournF ?: return null
+        if (t.round >= 3 || !t.alive) return null
+        val me = userClubId
+        val next = ArrayList<Int>()
+        var report: MatchReport? = null
+        val cur = t.current
+        for (i in 0 until cur.size step 2) {
+            val a = cur[i]; val b = cur[i + 1]
+            if (a == me || b == me) {
+                val opp = if (a == me) b else a
+                val home = userClub; val away = clubs[opp]
+                val hs = sheet(home); val aw = sheet(away)
+                val res = Sim.play(hs, aw, rnd, true)
+                val byId = HashMap<Int, Player>()
+                for (c in listOf(home, away)) for (p in c.players) byId[p.id] = p
+                for ((pid, mins) in res.minutes) byId[pid]?.let { p -> if (home.players.contains(p)) p.fitness = max(0, (p.fitness - mins * 0.13).roundToInt()) }
+                val names = HashMap<Int, String>(); for (p in byId.values) names[p.id] = p.name
+                report = MatchReport(t.name, tournRoundName(t.round), home.name, away.name, true, res, attendance(home), 0, names, home.id, away.id)
+                val won = res.homeWon
+                t.results.add("${tournRoundName(t.round)}: ${home.name} ${res.homeGoals}-${res.awayGoals} ${away.name}" + (if (res.penHome >= 0) " (pen. ${res.penHome}-${res.penAway})" else ""))
+                if (won) {
+                    val prize = tournPrize(t.level, t.round)
+                    home.money += prize; t.won += prize
+                    next.add(me)
+                } else { t.alive = false; next.add(opp) }
+                tournPlayed++
+            } else {
+                val w = simAi(a, b)
+                t.results.add("${tournRoundName(t.round)}: ${clubs[a].name} vs ${clubs[b].name} → ${clubs[w].name}")
+                next.add(w)
+            }
+        }
+        t.current = next
+        t.round++
+        // si te eliminaron, el resto del torneo se resuelve solo
+        while (t.round < 3 && !t.alive) {
+            val n2 = ArrayList<Int>()
+            for (i in 0 until t.current.size step 2) {
+                val a = t.current[i]; val b = t.current[i + 1]; val w = simAi(a, b)
+                t.results.add("${tournRoundName(t.round)}: ${clubs[a].name} vs ${clubs[b].name} → ${clubs[w].name}")
+                n2.add(w)
+            }
+            t.current = n2; t.round++
+        }
+        if (t.round >= 3) {
+            t.champion = t.current[0]
+            if (t.champion == me) {
+                tournTitles++
+                log("🏆 ¡Campeón de ${t.name}! Ganaste ${money(t.won)} en premios.")
+            } else log("Torneo ${t.name} terminado. Campeón: ${clubs[t.champion].name}.")
+        }
+        return report
     }
 }

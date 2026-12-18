@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
             prev?.uncaughtException(th, e)
         }
         val lastCrash: String? = try { if (crashFile.exists()) crashFile.readText().also { crashFile.delete() } else null } catch (_: Throwable) { null }
+        Sound.init(applicationContext)
         ads = AdManager(applicationContext)
         // Android 13+: pide permiso para avisarte cuando toque un partido (solo la primera vez).
         if (Build.VERSION.SDK_INT >= 33 && !Notifier.askedPermission(this) &&
@@ -65,6 +66,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() { super.onResume(); Sound.onResume() }
+    override fun onPause() { Sound.onPause(); super.onPause() }
 
     /** El jugador cierra el resumen del partido; si toca anuncio (cada 6 partidos) se intenta mostrar. */
     private fun continueAfterMatch() {

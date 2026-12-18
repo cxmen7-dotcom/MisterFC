@@ -105,7 +105,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Igual que act, pero muestra el mensaje del resultado. */
     fun doAction(block: (Game) -> OfferResult): OfferResult? {
         val r = act(block)
-        if (r != null) toast = r.message
+        if (r != null) {
+            toast = r.message
+            Sound.play(if (!r.accepted) Sound.Fx.ERROR else if (r.message.contains('+')) Sound.Fx.COIN else Sound.Fx.CLICK)
+        }
         return r
     }
 
@@ -174,6 +177,15 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Throwable) {
             return "No se pudo leer la copia (${e.javaClass.simpleName})."
         }
+    }
+
+    /** Juega la siguiente ronda del torneo especial y muestra el partido. */
+    fun playTournamentRound() {
+        val g = game ?: return
+        val rep = g.playTournamentRound()
+        if (rep != null) report = rep
+        tick++
+        save()
     }
 
     fun newCareer() {
@@ -267,7 +279,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             g.touchDay(today())
             val before = g.achUnlockedCount()
             g.checkAchievements()
-            if (g.achUnlockedCount() != before) { tick++; save() }
+            if (g.achUnlockedCount() != before) { tick++; save(); Sound.play(Sound.Fx.LEVEL) }
         }
         if (report != null || summary != null || catchUp != null) return
         val r = g.runDue() ?: return

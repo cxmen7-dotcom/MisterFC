@@ -45,6 +45,19 @@ fun MatchCenter(r: MatchReport, g: Game?, onContinue: () -> Unit) {
         if (goalsNow > lastGoals && !finished) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         lastGoals = goalsNow
     }
+    val mineNow = shownEvents.count { it.type == EventType.GOAL && it.home == r.userIsHome }
+    val rivalNow = shownEvents.count { it.type == EventType.GOAL && it.home != r.userIsHome }
+    var lastMine by remember(r) { mutableIntStateOf(0) }
+    var lastRival by remember(r) { mutableIntStateOf(0) }
+    LaunchedEffect(mineNow, rivalNow) {
+        if (!finished) {
+            if (mineNow > lastMine) Sound.play(Sound.Fx.GOAL) else if (rivalNow > lastRival) Sound.play(Sound.Fx.GOAL_AGAINST)
+        }
+        lastMine = mineNow; lastRival = rivalNow
+    }
+    LaunchedEffect(finished) {
+        if (finished) { Sound.play(Sound.Fx.WHISTLE); delay(700); Sound.play(if (r.userWon) Sound.Fx.WIN else if (r.userLost) Sound.Fx.LOSE else Sound.Fx.CLICK) }
+    }
     val home = g?.clubs?.getOrNull(r.homeId)
     val away = g?.clubs?.getOrNull(r.awayId)
 
