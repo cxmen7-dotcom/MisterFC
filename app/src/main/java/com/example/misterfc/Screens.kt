@@ -728,7 +728,7 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Mundo")
         Text("${g.countryInfo()?.flag ?: "🌍"} ${g.leagueName()}", color = C.Dim, fontSize = 13.sp)
-        SegTabs(listOf("Tabla", "Copa", "Goles", "Historial", "Ranking", "Explorar", "Selecciones"), view) { view = it }
+        SegTabs(listOf("Tabla", "Copa", "Goles", "Historial", "Ranking", "Explorar", "Selecciones", "Internacional"), view) { view = it }
         if (view == 0 || view == 2) {
             ChipRow(listOf(1, 2, 3, 4), tier, { g.divName(it) }) { tier = it }
             Spacer(Modifier.height(6.dp))
@@ -805,6 +805,7 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
                 4 -> item { RankingPanel(g) }
                 5 -> item { ExplorePanel(g) }
                 6 -> item { NationsPanel(g) }
+                7 -> item { IntlPanel(g) }
                 else -> {
                     items(g.history.reversed()) { s ->
                         Panel {

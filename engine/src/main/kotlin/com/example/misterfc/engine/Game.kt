@@ -161,6 +161,8 @@ class Game(seed: Long) : Serializable {
             Ach(29, "📜", "Veterano", "Completa 5 temporadas", 5, 5) { it.history.size },
             Ach(30, "⚡", "Campeón relámpago", "Gana un torneo especial", 1, 5) { it.tournTitles },
             Ach(31, "🎖", "Rey de torneos", "Gana 5 torneos especiales", 5, 15) { it.tournTitles },
+            Ach(32, "🌐", "Campeón internacional", "Gana una copa internacional de clubes", 1, 12) { it.intlTitles },
+            Ach(33, "🌍", "Leyenda mundial", "Gana 3 copas internacionales", 3, 30) { it.intlTitles },
         )
         private val COMM_NAMES = listOf("Palcos VIP", "Tienda del club", "Gastronomía")
         private val COMM_INFO = listOf("Asientos VIP: ingresan 5 veces el precio de la entrada en cada partido en casa", "Ingreso fijo cada semana según el prestigio del club", "Venta de comida y bebida a cada asistente en casa")
@@ -684,7 +686,7 @@ class Game(seed: Long) : Serializable {
         weeklyUpdate()
         slotIndex++
         var summary: SeasonSummary? = null
-        if (slotIndex >= calendar.size) { playNations(); summary = endSeason() }
+        if (slotIndex >= calendar.size) { playNations(); playIntl(); summary = endSeason() }
         return WeekReport(label, userReport, summary, adDue)
     }
 
@@ -1090,6 +1092,8 @@ class Game(seed: Long) : Serializable {
             if (cupBonusSeason != season) { uc.money += 10_000; cupBonusSeason = season }
             notes.add("Bonus de la directiva por ganar la copa: €10k")
         }
+
+        intlNoteF?.let { notes.add("🌐 Copas internacionales: $it"); intlNoteF = null }
 
         // envejecimiento, progresión, contratos y retiros
         val allPlayers = ArrayList<Player>()
@@ -2345,6 +2349,163 @@ class Game(seed: Long) : Serializable {
         val q = trophyQueueF ?: ArrayList<TrophyWin>().also { trophyQueueF = it }
         q.add(t)
         log("🏆 ¡${t.title}! Premio: ${money(t.prize)}.")
+    }
+
+    // ------------------------------------------------------------------ copas internacionales de clubes
+
+    private var intlF: ArrayList<IntlCup>? = null
+    private var intlNoteF: String? = null
+    var intlTitles = 0; private set
+    fun intlCups(): List<IntlCup> = intlF ?: emptyList()
+
+    /** Estimación con la tabla actual: 0 = Copa Élite (top 4 de la 1ª división), 1 = Copa Desafío (invitado). */
+    fun intlProjected(): Int {
+        if (!careerStarted || fired) return 1
+        if (userClub.tier != 1) return 1
+        val rank = standings(1).indexOfFirst { it.clubId == userClubId }
+        return if (rank in 0..3) 0 else 1
+    }
+
+    private class IT(val club: Club, val flag: String) {
+        var pts = 0; var gf = 0; var ga = 0
+        val gd get() = gf - ga
+    }
+
+    private fun intlClub(nat: Int, idx: Int, level: Double, r: java.util.Random, used: HashSet<String>): Club {
+        val c = Countries.get(nat)
+        var name: String
+        var tries = 0
+        do {
+            name = if (c != null) Countries.clubName(c, c.places[r.nextInt(c.places.size)], c.prefixes[r.nextInt(c.prefixes.size)]) else "Club ${r.nextInt(900)}"
+            tries++
+        } while (name in used && tries < 30)
+        used.add(name)
+        val club = Club(-10_000 - idx, name, 1)
+        val plan = listOf(Pos.GK to 3, Pos.DEF to 7, Pos.MID to 7, Pos.FWD to 5)
+        var vid = -100_000 - idx * 100
+        for ((pos, n) in plan) repeat(n) {
+            val ovr = (level + r.nextGaussian() * 3.2).roundToInt().coerceIn(30, 92)
+            val nm = c?.let { cc -> cc.first[r.nextInt(cc.first.size)] + " " + cc.last[r.nextInt(cc.last.size)] } ?: "Jugador"
+            val p = Player(vid--, nm, 21 + r.nextInt(13), pos, ovr, ovr, 0, 1, club.id)
+            p.nat = nat
+            club.players.add(p)
+        }
+        club.formation = Formation.values()[r.nextInt(Formation.values().size)]
+        return club
+    }
+
+    fun playIntl() {
+        if (!careerStarted) return
+        for (k in 0..1) playIntlCup(k)
+    }
+
+    private fun playIntlCup(kind: Int) {
+        val cup = IntlCup(kind, season)
+        val r = java.util.Random(season * 104729L + kind * 977L + clubs.size)
+        val flagHome = Countries.flag(country)
+        val me = userClub
+        // clasificados del país (clubes reales)
+        val t1 = standings(1).map { clubs[it.clubId] }
+        val elite = t1.take(4)
+        val userInElite = elite.any { it.isUser }
+        val dom = ArrayList<Club>()
+        if (kind == 0) dom.addAll(elite)
+        else {
+            val lower = ArrayList<Club>()
+            val tabs = (2..4).map { t -> standings(t).map { clubs[it.clubId] } }
+            for (i in 0 until 3) for (tb in tabs) tb.getOrNull(i)?.let { if (!it.isUser) lower.add(it) }
+            if (!userInElite) dom.add(me)
+            // mezcla de 2º a 4º nivel: 2 por división primero, luego el resto del orden
+            val first = ArrayList<Club>(); val second = ArrayList<Club>()
+            for (tb in tabs) { tb.filter { !it.isUser }.take(2).forEach { first.add(it) }; tb.filter { !it.isUser }.drop(2).take(1).forEach { second.add(it) } }
+            for (x in first + second) if (dom.size < 6 && x !in dom) dom.add(x)
+            if (dom.size < 6) for (x in lower) if (dom.size < 6 && x !in dom) dom.add(x)
+        }
+        cup.userIn = dom.any { it.isUser }
+        val domRef = dom.filter { !it.isUser }.ifEmpty { dom }
+        val base = domRef.map { teamStrength(it) }.average().let { if (it.isNaN()) Economy.tierMean[if (kind == 0) 0 else 2] else it }
+        // clubes extranjeros (virtuales) de los otros países
+        val others = Countries.all.filter { it.id != country }.shuffled(r)
+        val nForeign = 16 - dom.size
+        val used = HashSet<String>(clubs.map { it.name })
+        val teams = ArrayList<IT>()
+        for (c in dom) teams.add(IT(c, flagHome))
+        for (i in 0 until nForeign) {
+            val nat = others[i % others.size].id
+            val offset = java.util.Random(nat * 7919L + kind).nextGaussian() * 2.0
+            val club = intlClub(nat, kind * 20 + i, base - 1.5 + offset + r.nextGaussian() * 1.5, r, used)
+            teams.add(IT(club, Countries.flag(nat)))
+        }
+        // sorteo por bombos de fuerza
+        val pots = teams.sortedByDescending { teamStrength(it.club) }.chunked(4).map { it.shuffled(rnd) }
+        val groups = List(4) { gi -> pots.map { it[gi] } }
+        for ((gi, g) in groups.withIndex()) g.forEach { cup.teams.add("Grupo ${'A' + gi}: ${it.flag} ${it.club.name}") }
+
+        val scorers = HashMap<String, Int>()
+        val myIds = me.players.map { it.id }.toSet()
+        val b = rewardBase(false)
+        val m = if (kind == 0) doubleArrayOf(1.0, 0.4, 2.0, 4.0, 8.0, 20.0) else doubleArrayOf(0.5, 0.2, 1.0, 2.0, 4.0, 10.0)
+        var stage = 0
+        var prize = 0.0
+        fun nm(t: IT) = t.club.name
+
+        fun match(a: IT, c: IT, ko: Boolean, tag: String): IT? {
+            val res = Sim.play(sheet(a.club), sheet(c.club), rnd, ko)
+            val all = HashMap<Int, Player>(); for (p in a.club.players + c.club.players) all[p.id] = p
+            for ((pid, mins) in res.minutes) if (mins > 0 && pid in myIds) all[pid]?.let { p ->
+                p.xp += 5
+                if (p.xp >= 100 && p.ovr < p.pot) { p.xp -= 100; p.ovr += 1 }
+                if (p.ovr >= p.pot) p.xp = min(p.xp, 99)
+            }
+            for (gl in res.goals) all[gl.scorerId]?.let { p -> val key = "${p.name} (${if (p.clubId == a.club.id) nm(a) else nm(c)})"; scorers[key] = (scorers[key] ?: 0) + 1 }
+            a.gf += res.homeGoals; a.ga += res.awayGoals; c.gf += res.awayGoals; c.ga += res.homeGoals
+            val pen = if (res.penHome >= 0) " (pen. ${res.penHome}-${res.penAway})" else ""
+            cup.lines.add("$tag: ${a.flag} ${nm(a)} ${res.homeGoals}-${res.awayGoals} ${nm(c)} ${c.flag}$pen")
+            if (a.club.isUser || c.club.isUser) cup.userMatches++
+            return when { res.homeWon -> a; res.awayWon -> c; else -> null }
+        }
+
+        val sorted = ArrayList<List<IT>>()
+        for ((gi, g) in groups.withIndex()) {
+            val name = "${'A' + gi}"
+            for (i in 0 until 4) for (j in i + 1 until 4) {
+                val a = g[i]; val c = g[j]
+                val w = match(a, c, false, "Grupo $name")
+                if (w == null) { a.pts++; c.pts++; if (a.club.isUser || c.club.isUser) prize += b * m[1] }
+                else { w.pts += 3; if (w.club.isUser) prize += b * m[0] }
+            }
+            val s = g.sortedWith(compareByDescending<IT> { it.pts }.thenByDescending { it.gd }.thenByDescending { it.gf }.thenBy { rnd.nextInt() })
+            cup.tables.add("Grupo $name: " + s.joinToString(" · ") { "${it.flag} ${nm(it)} ${it.pts} pts" })
+            sorted.add(s)
+        }
+        val qf = listOf(sorted[0][0] to sorted[1][1], sorted[2][0] to sorted[3][1], sorted[1][0] to sorted[0][1], sorted[3][0] to sorted[2][1])
+        if (qf.any { it.first.club.isUser || it.second.club.isUser }) { stage = 1; prize += b * m[2] }
+        val qw = qf.map { match(it.first, it.second, true, "Cuartos")!! }
+        if (qw.any { it.club.isUser }) { stage = 2; prize += b * m[3] }
+        val s1 = match(qw[0], qw[1], true, "Semifinal")!!
+        val s2 = match(qw[2], qw[3], true, "Semifinal")!!
+        if (s1.club.isUser || s2.club.isUser) { stage = 3; prize += b * m[4] }
+        val fin = match(s1, s2, true, "Final")!!
+        val runner = if (fin === s1) s2 else s1
+        if (fin.club.isUser) { stage = 4; prize += b * m[5] }
+        cup.champion = "${fin.flag} ${nm(fin)}"; cup.runnerUp = "${runner.flag} ${nm(runner)}"
+        cup.scorers.addAll(scorers.entries.sortedByDescending { it.value }.take(6).map { "${it.key}: ${it.value}" })
+        cup.userFinish = if (!cup.userIn) "No participó" else when (stage) {
+            4 -> "Campeón"; 3 -> "Finalista"; 2 -> "Semifinales"; 1 -> "Cuartos de final"; else -> "Fase de grupos"
+        }
+        if (cup.userIn) {
+            val total = (prize * boosts.prize).toLong()
+            cup.prize = total
+            me.money += total; me.seasonPrize += total.toInt()
+            if (stage == 4) {
+                intlTitles++
+                awardTrophy(TrophyWin(6 + kind, "Campeón de la ${cup.title}", "Copa internacional de clubes", season, total))
+            }
+        }
+        val lst = ArrayList(intlCups()); lst.add(cup); while (lst.size > 8) lst.removeAt(0)
+        intlF = lst
+        log("🌐 ${cup.title}: campeón ${cup.champion}." + (if (cup.userIn) " Tu club: ${cup.userFinish} (+${money(cup.prize)})." else ""))
+        if (cup.userIn) intlNoteF = (intlNoteF?.let { "$it · " } ?: "") + "${cup.title}: ${cup.userFinish} (+${money(cup.prize)})"
     }
 
     // ------------------------------------------------------------------ copas de selecciones

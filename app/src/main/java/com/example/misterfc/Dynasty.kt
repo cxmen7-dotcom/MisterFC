@@ -1033,3 +1033,49 @@ fun NationsPanel(g: Game) {
         }
     }
 }
+
+
+@Composable
+fun IntlPanel(g: Game) {
+    val cups = g.intlCups().reversed()
+    val proj = g.intlProjected()
+    Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TrophyArt(if (proj == 0) 6 else 7, 64.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Copas internacionales de clubes", fontWeight = FontWeight.Black, fontSize = 17.sp)
+                Text("Cada fin de temporada se juegan dos copas con clubes de otros países: la Élite (los 4 mejores de la 1ª división) y el Desafío (equipos de 2ª a 4ª y tú si no entras en la Élite). Son 16 equipos: grupos, cuartos, semifinal y final.", color = C.Dim, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (g.userClub.tier == 1 && proj == 0) "Con la tabla de hoy jugarías la 🔷 Copa Élite Legend."
+            else "Con la tabla de hoy jugarías la 🟢 Copa Desafío Legend" + (if (g.userClub.tier == 1) " (termina entre los 4 primeros para la Élite)." else "."),
+            fontSize = 13.sp, color = C.Accent
+        )
+        Text("Premios: ${if (proj == 0) "hasta 20 veces" else "hasta 10 veces"} la base de tu división para el campeón, más dinero por cada victoria y ronda alcanzada.", color = C.Dim, fontSize = 12.sp)
+        Text("Los partidos se simulan solos al terminar la temporada; aquí ves todos los resultados.", color = C.Dim, fontSize = 12.sp)
+    }
+    if (cups.isEmpty()) { Text("Aún no se ha jugado ninguna copa internacional. ¡Termina la temporada!", color = C.Dim, modifier = Modifier.padding(8.dp)); return }
+    for (cup in cups) Panel {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("${if (cup.kind == 0) "🔷" else "🟢"} ${cup.title} · T${cup.season}", fontWeight = FontWeight.Black)
+            Tag(cup.userFinish, if (cup.userFinish == "Campeón") C.Gold else C.CardHi, if (cup.userFinish == "Campeón") C.Bg else C.Dim)
+        }
+        Text("Campeón: ${cup.champion}", fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("Subcampeón: ${cup.runnerUp}", fontSize = 13.sp)
+        if (cup.userIn) Text("Tu club: ${cup.userFinish} · ${cup.userMatches} partidos · premio +${g.money(cup.prize)}", color = C.Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        var open by rememberSaveable(cup.season, cup.kind, "i") { mutableStateOf(false) }
+        TextButton(onClick = { open = !open }) { Text(if (open) "Ocultar detalle" else "Ver grupos y resultados") }
+        if (open) {
+            for (t in cup.tables) Text(t, fontSize = 12.sp, color = C.Dim, modifier = Modifier.padding(vertical = 2.dp))
+            Spacer(Modifier.height(4.dp))
+            for (l in cup.lines) Text(l, fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp))
+            if (cup.scorers.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp)); Text("Goleadores", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                for (s in cup.scorers) Text("⚽ $s", fontSize = 12.sp)
+            }
+        }
+    }
+}

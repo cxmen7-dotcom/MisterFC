@@ -43,7 +43,12 @@ private val GOLD = Metal(Color(0xFFFFE680), Color(0xFFF5B83D), Color(0xFFA8640A)
 private val SILVER = Metal(Color(0xFFF7F9FC), Color(0xFFB9C1CE), Color(0xFF626C7D))
 private val BRONZE = Metal(Color(0xFFF2B98A), Color(0xFFCD7F32), Color(0xFF6E3F14))
 
+private val PLATINUM = Metal(Color(0xFFEAF2FF), Color(0xFF8FB4F5), Color(0xFF2B4F9E))
+private val EMERALD = Metal(Color(0xFFC4F7DE), Color(0xFF2FBF86), Color(0xFF0C5E40))
+
 private fun metalOf(kind: Int) = when (kind) {
+    6 -> PLATINUM
+    7 -> EMERALD
     0, 2, 5 -> GOLD
     1, 4 -> SILVER
     else -> BRONZE
@@ -51,7 +56,8 @@ private fun metalOf(kind: Int) = when (kind) {
 
 fun trophyName(kind: Int) = when (kind) {
     0 -> "Copa de la Liga"; 1 -> "Trofeo de división"; 2 -> "Copa del país"
-    3 -> "Balón de Bronce"; 4 -> "Balón de Plata"; else -> "Balón de Oro"
+    3 -> "Balón de Bronce"; 4 -> "Balón de Plata"; 5 -> "Balón de Oro"
+    6 -> "Copa Élite Legend"; else -> "Copa Desafío Legend"
 }
 
 private fun DrawScope.u(v: Float) = v * size.minDimension / 100f
@@ -100,9 +106,11 @@ private fun DrawScope.cup(kind: Int) {
     plinth(m)
     stem(m, 64f)
     // asas
-    val handle = Stroke(width = u(5.5f), cap = StrokeCap.Round)
-    val hl = Path().apply { moveTo(pt(25f, top + 8f).x, pt(25f, top + 8f).y); cubicTo(u(4f), u(top + 6f), u(4f), u(top + 38f), u(31f), u(top + 38f)) }
-    val hr = Path().apply { moveTo(u(75f), u(top + 8f)); cubicTo(u(96f), u(top + 6f), u(96f), u(top + 38f), u(69f), u(top + 38f)) }
+    val big = kind == 6
+    val ex = if (big) 14f else 21f      // orejas grandes en la Copa Élite
+    val handle = Stroke(width = u(if (big) 7f else 5.5f), cap = StrokeCap.Round)
+    val hl = Path().apply { moveTo(u(25f), u(top + 6f)); cubicTo(u(ex - 14f), u(top - 4f), u(ex - 14f), u(top + 42f), u(31f), u(top + 38f)) }
+    val hr = Path().apply { moveTo(u(75f), u(top + 6f)); cubicTo(u(100f - ex + 14f), u(top - 4f), u(100f - ex + 14f), u(top + 42f), u(69f), u(top + 38f)) }
     val hb = Brush.verticalGradient(listOf(m.light, m.dark), u(top), u(top + 40f))
     drawPath(hl, hb, style = handle); drawPath(hr, hb, style = handle)
     // copa
@@ -134,6 +142,11 @@ private fun DrawScope.cup(kind: Int) {
         drawRoundRect(Color(0xFFB02A2F), pt(81f, top + 34f), Size(u(7f), u(16f)), CornerRadius(u(2f)))
         drawPath(star(50f, top + 24f, 10f), Color(0xFFE5484D))
         drawPath(star(50f, top + 24f, 5.5f), Color(0xFFFFE680))
+    } else if (kind == 6) {
+        drawPath(star(50f, top + 22f, 11f), m.dark)
+        drawPath(star(50f, top + 22f, 7.5f), Color.White)
+        drawPath(star(36f, top + 33f, 4.5f), m.light); drawPath(star(64f, top + 33f, 4.5f), m.light)
+        drawPath(star(40f, top + 12f, 3.5f), m.light); drawPath(star(60f, top + 12f, 3.5f), m.light)
     } else if (kind == 0) {
         drawPath(star(50f, top + 24f, 12f), m.dark)
         drawPath(star(50f, top + 24f, 8.5f), Color(0xFFFFF3B8))
@@ -167,9 +180,41 @@ private fun DrawScope.ballTrophy(kind: Int) {
     drawPath(star(50f, 6f, 5f), m.light)
 }
 
+private fun DrawScope.shieldTrophy(kind: Int) {
+    val m = metalOf(kind)
+    plinth(m)
+    stem(m, 58f)
+    // laureles
+    val lw = Stroke(width = u(3.4f), cap = StrokeCap.Round)
+    val ll = Path().apply { moveTo(u(22f), u(22f)); cubicTo(u(8f), u(38f), u(14f), u(58f), u(36f), u(62f)) }
+    val lr = Path().apply { moveTo(u(78f), u(22f)); cubicTo(u(92f), u(38f), u(86f), u(58f), u(64f), u(62f)) }
+    drawPath(ll, m.mid, style = lw); drawPath(lr, m.mid, style = lw)
+    for (i in 0 until 4) {
+        val y = 28f + i * 9f
+        drawCircle(m.light, u(2.6f), pt(14.5f + i * 1.2f, y + 4f)); drawCircle(m.light, u(2.6f), pt(85.5f - i * 1.2f, y + 4f))
+    }
+    // escudo
+    val shield = Path().apply {
+        moveTo(u(28f), u(8f)); lineTo(u(72f), u(8f)); lineTo(u(72f), u(36f))
+        cubicTo(u(72f), u(50f), u(60f), u(58f), u(50f), u(64f))
+        cubicTo(u(40f), u(58f), u(28f), u(50f), u(28f), u(36f)); close()
+    }
+    drawPath(shield, Brush.horizontalGradient(listOf(m.dark, m.mid, m.light, m.mid, m.dark), u(28f), u(72f)))
+    drawPath(shield, m.dark, style = Stroke(u(1.8f)))
+    val inner = Path().apply {
+        moveTo(u(34f), u(14f)); lineTo(u(66f), u(14f)); lineTo(u(66f), u(35f))
+        cubicTo(u(66f), u(45f), u(58f), u(51f), u(50f), u(56f))
+        cubicTo(u(42f), u(51f), u(34f), u(45f), u(34f), u(35f)); close()
+    }
+    drawPath(inner, Brush.verticalGradient(listOf(m.dark, Color(0xFF083F2B)), u(14f), u(56f)))
+    drawPath(star(50f, 32f, 13f), m.light)
+    drawPath(star(50f, 32f, 7f), m.dark)
+    drawPath(shield, Color.White.copy(alpha = 0.0f))
+}
+
 @Composable
 fun TrophyArt(kind: Int, boxSize: Dp, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(boxSize)) { if (kind >= 3) ballTrophy(kind) else cup(kind) }
+    Canvas(modifier.size(boxSize)) { when (kind) { 3, 4, 5 -> ballTrophy(kind); 7 -> shieldTrophy(kind); else -> cup(kind) } }
 }
 
 // ---------------------------------------------------------------- ventana de celebración

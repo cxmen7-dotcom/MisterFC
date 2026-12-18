@@ -132,18 +132,20 @@ fun <T> ChipRow(items: List<T>, selected: T?, label: (T) -> String, onPick: (T) 
 
 @Composable
 fun SegTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val scroll = labels.size > 5   // con muchas pestañas se desliza en horizontal para que quepan en el celular
     Surface(shape = RoundedCornerShape(18.dp), color = C.Card, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Row(Modifier.padding(5.dp)) {
+        Row(Modifier.then(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier).padding(5.dp)) {
             labels.forEachIndexed { i, l ->
                 Surface(
                     onClick = { onSelect(i) }, shape = RoundedCornerShape(14.dp),
-                    color = if (i == selected) C.CardHi else Color.Transparent, modifier = Modifier.weight(1f)
+                    color = if (i == selected) C.CardHi else Color.Transparent,
+                    modifier = if (scroll) Modifier else Modifier.weight(1f)
                 ) {
                     Text(
-                        l, textAlign = TextAlign.Center, fontSize = 14.sp,
+                        l, textAlign = TextAlign.Center, fontSize = 14.sp, maxLines = 1,
                         fontWeight = if (i == selected) FontWeight.Bold else FontWeight.Normal,
                         color = if (i == selected) C.Text else C.Dim,
-                        modifier = Modifier.padding(vertical = 11.dp).fillMaxWidth()
+                        modifier = (if (scroll) Modifier.padding(vertical = 11.dp, horizontal = 14.dp) else Modifier.padding(vertical = 11.dp).fillMaxWidth())
                     )
                 }
             }

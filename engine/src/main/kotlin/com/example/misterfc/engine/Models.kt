@@ -307,3 +307,20 @@ class NationsCup(val kind: Int, val season: Int) : Serializable {
 class TrophyWin(val kind: Int, val title: String, val detail: String, val season: Int, val prize: Long) : Serializable {
     companion object { private const val serialVersionUID = 1L }
 }
+
+
+/** Copa internacional de clubes. kind 0 = Copa Élite Legend, kind 1 = Copa Desafío Legend. */
+class IntlCup(val kind: Int, val season: Int) : Serializable {
+    val teams = ArrayList<String>()
+    val tables = ArrayList<String>()
+    val lines = ArrayList<String>()
+    val scorers = ArrayList<String>()
+    var champion = ""
+    var runnerUp = ""
+    var userIn = false
+    var userFinish = ""
+    var userMatches = 0
+    var prize = 0L
+    val title: String get() = if (kind == 1) "Copa Desafío Legend" else "Copa Élite Legend"
+    companion object { private const val serialVersionUID = 1L }
+}
