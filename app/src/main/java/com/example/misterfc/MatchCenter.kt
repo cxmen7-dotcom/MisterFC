@@ -1,6 +1,7 @@
 package com.example.misterfc
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,8 +32,18 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
     val lastMin = remember(r) { maxOf(if (res.extraTime) 120 else 90, (res.events.filter { it.type != EventType.SHOOTOUT }.maxOfOrNull { it.minute } ?: 0)) }
     var clock by remember(r) { mutableIntStateOf(startMinute) }
     var finished by remember(r) { mutableStateOf(false) }
+    var goalAnim by remember(r) { mutableStateOf<PitchGoal?>(null) }
+    var animKey by remember(r) { mutableIntStateOf(0) }
     LaunchedEffect(r) {
-        while (clock < lastMin && !finished) { delay(65); clock++ }
+        while (clock < lastMin && !finished) {
+            delay(65); clock++
+            if (clock > startMinute && !finished) {
+                // cada gol se detiene un momento para ver la jugada en el campo
+                for (e in res.events) if (e.minute == clock && e.type == EventType.GOAL && !finished) {
+                    animKey++; goalAnim = PitchGoal(e.home, animKey); delay(1750)
+                }
+            }
+        }
         finished = true
     }
     val shownEvents = if (finished) res.events else res.events.filter { it.minute <= clock && it.type != EventType.SHOOTOUT }
@@ -86,6 +97,13 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
                     }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    PitchView(
+                        home?.formation ?: com.example.misterfc.engine.Formation.F442, away?.formation ?: com.example.misterfc.engine.Formation.F442,
+                        if (home != null) com.example.misterfc.engine.Kits.of(home) else com.example.misterfc.engine.Kits.Kit(0, 0xFFD32F2F.toInt(), 0xFFF5F5F5.toInt()),
+                        if (away != null) com.example.misterfc.engine.Kits.of(away) else com.example.misterfc.engine.Kits.Kit(0, 0xFF1E5FD8.toInt(), 0xFFF5F5F5.toInt()),
+                        res.homePossession, goalAnim
+                    )
+                    if (finished && res.goals.isNotEmpty()) Text("Toca un gol de la cronología para ver la repetición.", color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                     if (finished) {
                         val headline = when { r.userWon -> "¡Victoria!"; r.userLost -> "Derrota"; else -> "Empate" }
                         Text(headline, fontWeight = FontWeight.Black, fontSize = 22.sp, color = if (r.userLost) C.Red else C.Accent,
@@ -105,7 +123,9 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
                         }
                         val big = e.type == EventType.GOAL
                         Surface(shape = RoundedCornerShape(14.dp), color = if (big) Color(0xFF173B2D) else C.Card,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).then(
+                                if (big && finished) Modifier.clickable { animKey++; goalAnim = PitchGoal(e.home, animKey) } else Modifier
+                            )) {
                             Row(Modifier.padding(horizontal = 12.dp, vertical = if (big) 10.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${e.minute}'", color = C.Dim, modifier = Modifier.width(36.dp), fontSize = 13.sp)
                                 Text(icon, fontSize = if (big) 20.sp else 16.sp)

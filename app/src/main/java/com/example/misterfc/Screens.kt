@@ -181,6 +181,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
             !g.trainedToday(vm.today()) -> Triple("🏋️", "Entrena hoy: tus jugadores ganan XP y mantienes la racha", 1)
             g.missions().any { it.done && !it.claimed } -> Triple("🎁", "Tienes misiones cumplidas: reclama tus premios", 0)
             g.lockerEvent() != null -> Triple("🗣", "Hay un suceso en el vestuario esperando tu decisión (Más → Vestuario y capitán)", 4)
+            g.pressQuestion() != null -> Triple("🎤", "Los periodistas esperan tu respuesta en la rueda de prensa (Más → Prensa e hinchada)", 4)
             g.achClaimableCount() > 0 -> Triple("🏅", "Tienes ${g.achClaimableCount()} premio(s) de logros por reclamar (Más → Logros)", 4)
             c.sponsor == null -> Triple("🤝", "Elige un patrocinador para tu club", 4)
             g.tournCanStart(vm.today()) && g.tournament()?.let { it.round < 3 } != true -> Triple("⚡", "Hay un torneo especial disponible hoy: juega Bronce, Plata u Oro", 0)
@@ -1010,7 +1011,7 @@ fun AcademyPanel(vm: GameViewModel, g: Game) {
         SectionTitle("Cantera")
         val typ = g.youthTypical()
         Panel {
-            Text("Academia nivel ${c.youthLevel} · 2 juveniles nuevos cada temporada + los que crees tú", fontWeight = FontWeight.Bold)
+            Text("Academia nivel ${c.youthLevel} · llegan promesas nuevas cada temporada a tu equipo Sub-20 + las que crees tú", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

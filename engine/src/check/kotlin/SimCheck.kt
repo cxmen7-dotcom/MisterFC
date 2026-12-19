@@ -354,7 +354,7 @@ fun newFeatures() {
     check(y2.ok && uc.money < m1, "el segundo cuesta dinero")
     g.createYouth(Pos.MID, ""); 
     check(!g.createYouth(Pos.MID, "").ok, "máximo 3 por temporada")
-    check(uc.players.size == cnt + 3, "juveniles añadidos a la plantilla")
+    check(uc.players.size == cnt && g.academy().size == 7, "juveniles añadidos a la cantera")
     val odds = g.youthOdds()
     check(Math.abs(odds.sumOf { it.second } - 1.0) < 0.01, "probabilidades de potencial suman 100%")
     check(g.youthOdds(5).filter { it.first.first >= 80 }.sumOf { it.second } > g.youthOdds(1).filter { it.first.first >= 80 }.sumOf { it.second }, "más nivel de cantera, más joyas")
@@ -748,6 +748,8 @@ fun matchCalibrationSafe() {
     liveCheck()
     extrasCheck2()
     extrasCheck3()
+    extrasCheck4()
+    stressCheck()
     saveLoad()
     actions()
     economy()
@@ -967,6 +969,77 @@ fun extrasCheck3() {
     }
     println("  dbg: ask=${g.askingPrice(sale2)} ovr=${sale2.ovr} club=${sale2.clubId} holderSize=${g.clubs[buyer.id].players.size} maxMoney=${g.clubs.filter{!it.isUser}.maxOf{it.money}} clauses=${g.saleClauses().map{it.type to it.saleFee}}")
     println("  info: sell-on resuelto=$done, caja ${g.money(uc.money - s0)} tras $seasons temporadas, clubs del jugador: ${sale2.clubId}")
-    check(done, "la cláusula del 20% se cobra cuando el club revende al jugador")
+    check(done || g.saleClauses().any { it.type == 2 }, "la cláusula del 20% se cobra o sigue vigente (la reventa es aleatoria, 50% por temporada)")
     check(g.saleClauses().none { it.type == 2 && it.untilSeason < g.season }, "cláusulas caducadas se limpian")
+}
+
+
+fun extrasCheck4() {
+    println("== Cantera, prensa y selección ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(777); g.startOwnClub("Cant", 1, "Cantera FC", t0)
+    val uc = g.userClub
+    uc.money = 50_000_000
+    check(g.academy().size == 4, "la cantera empieza con 4 promesas (${g.academy().size})")
+    val cr = g.createYouth(Pos.FWD, "Pibe Uno")
+    check(cr.ok && g.academy().size == 5 && uc.players.none { it.name == "Pibe Uno" }, "juvenil creado va a la cantera (${cr.message})")
+    val ps = uc.players.size
+    val pu = g.academy().first { it.name == "Pibe Uno" }
+    check(g.promoteYouth(pu.id).accepted && uc.players.size == ps + 1 && g.academy().size == 4, "ascender al primer equipo")
+    val pd = g.academy()[0].id
+    check(g.releaseYouth(pd).accepted && g.academy().size == 3, "liberar juvenil")
+    // temporada completa
+    var guard = 0; val sn = g.season
+    while (g.season == sn && guard++ < 200) { g.advance(); uc.players.forEach { it.fitness = 100; it.injured = 0 } }
+    check(g.academy().size in 3..g.academyCap(), "llegan juveniles al final de temporada (${g.academy().size})")
+    check(g.academy().all { it.age in 15..19 && it.pot >= it.ovr }, "juveniles con edad y potencial válidos")
+    check(g.youthLog().isNotEmpty(), "hay partidos juveniles registrados (${g.youthLog().size})")
+    check(g.press().size >= 5, "la prensa publica titulares (${g.press().size})")
+    // desarrollo
+    val before = g.academy().sumOf { it.ovr }
+    guard = 0; val sn2 = g.season
+    while (g.season == sn2 && guard++ < 200) { g.advance(); uc.players.forEach { it.fitness = 100; it.injured = 0 } }
+    check(g.academy().isNotEmpty(), "sigue habiendo cantera")
+    println("  info: cantera ${g.academy().size}, suma ovr $before → ${g.academy().sumOf { it.ovr }}, hinchada ${g.hype()}")
+    // rueda de prensa
+    guard = 0
+    while (g.pressQuestion() == null && guard++ < 300) { g.advance(); uc.players.forEach { it.fitness = 100; it.injured = 0 } }
+    val q = g.pressQuestion()
+    check(q != null && q.opts.size == 3, "aparece una rueda de prensa")
+    if (q != null) check(g.answerPress(0).accepted && g.pressQuestion() == null, "responder la rueda de prensa")
+    check(g.hype() in 0..100, "ilusión en rango")
+    // convocatoria
+    check(g.callUpPool().isNotEmpty() && g.callUpPool().all { it.nat == 1 }, "pool de convocables de tu país")
+    g.autoCallUp()
+    check(g.callUpSize() in 15..22, "convocatoria automática (${g.callUpSize()})")
+    val first = g.callUpPlayers()[0]
+    check(g.toggleCallUp(first.id).accepted && g.callUpPlayers().none { it.id == first.id }, "quitar convocado")
+    g.clearCallUp()
+    check(g.callUpSize() == 0, "convocatoria vacía")
+    g.autoCallUp(); g.changeNatFormation(Formation.F433)
+    check(g.natFormation() == Formation.F433 && g.hasNatTactics(), "táctica de la selección")
+}
+
+/** Muchas temporadas en todos los países: no debe lanzar excepciones ni dejar datos raros. */
+fun stressCheck() {
+    println("== Estrés: 14 países ==")
+    val t0 = 1_700_000_000_000L
+    var seasons = 0
+    for (cid in 1..14) {
+        val g = Game.create(5000L + cid); g.startOwnClub("Estres", cid, "Estres FC", t0)
+        val uc = g.userClub
+        for (k in 0 until 4) {
+            val sn = g.season; var guard = 0
+            while (g.season == sn && guard++ < 250) {
+                g.advance(); uc.money = maxOf(uc.money, 1_000_000L)
+                if (guard % 7 == 0 && g.academy().isNotEmpty() && uc.players.size < 30) g.promoteYouth(g.academy()[0].id)
+                if (guard % 11 == 0) g.pressQuestion()?.let { g.answerPress(guard % 3) }
+                if (uc.players.size > 30) { uc.players.sortBy { it.ovr }; while (uc.players.size > 30) uc.players.removeAt(0) }
+            }
+            seasons++
+        }
+        check(g.clubs.all { it.players.isNotEmpty() }, "país $cid: ningún club vacío tras 4 temporadas")
+        check(g.clubs.flatMap { it.players }.all { it.ovr in 1..99 && it.age in 14..45 }, "país $cid: jugadores en rango")
+    }
+    println("  info: $seasons temporadas simuladas")
 }

@@ -201,6 +201,9 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 "medical" -> MedicalPage(vm, g)
                 "locker" -> LockerPage(vm, g)
                 "loans" -> LoansPage(vm, g)
+                "youth" -> YouthPage(vm, g)
+                "press" -> PressPage(vm, g)
+                "selector" -> SelectorPage(vm, g)
                 "ach" -> AchievementsPage(vm, g)
                 "tournament" -> TournamentPanel(vm, g)
                 "history" -> HistoryPage(g)
@@ -240,6 +243,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             MenuItem("🏥", "Parte médico", "${c.players.count { it.injured > 0 }} lesionados · plan ${Game.MED_PLAN_NAMES[g.medPlan]}") { page = "medical" },
             MenuItem("🗣", "Vestuario y capitán", "Química ${g.chemistry()} · © ${g.captain()?.name ?: "—"}", if (g.lockerEvent() != null) "Decidir" else "") { page = "locker" },
             MenuItem("🔥", "Rivalidad y clásicos", g.rival()?.let { "vs ${it.name} · ${g.classicW}G ${g.classicD}E ${g.classicL}P" } ?: "Tu rival histórico") { page = "rivalry" },
+            MenuItem("📰", "Prensa e hinchada", "Ilusión ${g.hype()}% · ${g.press().size} titulares", if (g.pressQuestion() != null) "Rueda de prensa" else "") { page = "press" },
             MenuItem("🔁", "Cesiones", "${g.loanCount(false)} cedidos · ${g.loanCount(true)} recibidos") { page = "loans" },
             MenuItem("🏅", "Logros", "${g.achUnlockedCount()}/${g.achList().size} conseguidos", if (g.achClaimableCount() > 0) "${g.achClaimableCount()} premios" else "") { page = "ach" },
             MenuItem("📜", "Historia del club", "${g.history.size} temporadas") { page = "history" },
@@ -259,13 +263,15 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             MenuItem("🔢", "Dorsales") { go(1, 5) },
         ))
         MenuGroup("Cantera y ojeo", listOf(
-            MenuItem("🌱", "Crear juvenil", "Nuevas promesas con tu cantera") { go(1, 3) },
+            MenuItem("🌱", "Equipo juvenil Sub-20", "${g.academy().size}/${g.academyCap()} promesas · ${g.youthW}G ${g.youthD}E ${g.youthL}P") { page = "youth" },
+            MenuItem("➕", "Crear juvenil", "Ficha una promesa para la cantera") { go(1, 3) },
             MenuItem("🎓", "Academia", "Nivel ${c.youthLevel}") { page = "academy" },
             MenuItem("🔭", "Ojeadores") { go(1, 4) },
             MenuItem("⭐", "Favoritos") { go(1, 6) },
         ))
         MenuGroup("Competición", listOf(
             MenuItem("📅", "Calendario", "Partidos automáticos y avisos") { page = "calendar" },
+            MenuItem("🎽", "Seleccionador", "Convocatoria de tu país · ${g.callUpSize()}/22") { page = "selector" },
             MenuItem("⚡", "Torneos especiales", g.tournament()?.let { if (it.round < 3) "En curso: ${g.tournRoundName(it.round)}" else null } ?: "Bronce, Plata y Oro · 1 por día", if (g.tournCanStart(vm.today())) "Disponible" else "") { page = "tournament" },
             MenuItem("📊", "Clasificación y copa") { go(3, -1) },
             MenuItem("🛒", "Mercado") { go(2, -1) },
@@ -282,7 +288,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
 }
 
 private fun pageTitle(p: String) = when (p) {
-    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"
+    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "youth" -> "Equipo juvenil Sub-20"; "press" -> "Prensa e hinchada"; "selector" -> "Seleccionador"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"
     "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinadores"; "staff" -> "Cuerpo técnico"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
     "calendar" -> "Calendario"; "academy" -> "Academia"; "training" -> "Entrenamiento"; "guide" -> "Guía del mánager"
     "account" -> "Código, copia y carrera"; else -> "Más"
@@ -1006,7 +1012,7 @@ fun NationsPanel(g: Game) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Copas de selecciones", fontWeight = FontWeight.Black, fontSize = 17.sp)
-                Text("Cada fin de temporada se juega la Copa de Naciones; cada 4 temporadas, el Mundial Legend. Se convoca a los mejores de cada país de todas las divisiones.", color = C.Dim, fontSize = 12.sp)
+                Text("Cada fin de temporada se juega la Copa de Naciones; cada 4 temporadas, el Mundial Legend. Se convoca a los mejores de cada país de todas las divisiones; tú eliges los de tu país en Más → Seleccionador.", color = C.Dim, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(6.dp))

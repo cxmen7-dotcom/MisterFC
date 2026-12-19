@@ -359,3 +359,14 @@ class SaleClause(val playerId: Int, val holderId: Int, val saleFee: Int, val typ
 class LockerEvent(val kind: Int, val aId: Int, val bId: Int, val text: String, val opts: ArrayList<String>, val cost: Int, val weekCreated: Int) : Serializable {
     companion object { private const val serialVersionUID = 1L }
 }
+
+
+/** Titular de prensa. */
+class PressItem(val season: Int, val week: Int, val icon: String, val title: String, val body: String) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+/** Pregunta de rueda de prensa con varias respuestas. */
+class PressQ(val kind: Int, val week: Int, val q: String, val opts: List<String>) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}

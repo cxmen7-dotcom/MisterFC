@@ -440,7 +440,7 @@ fun YouthScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
                     modifier = Modifier.padding(top = 4.dp))
                 Spacer(Modifier.height(8.dp))
                 KeyValue("Juveniles creados esta temporada", "$n/${g.youthMaxPerSeason()}")
-                KeyValue("Plazas de plantilla", "${c.players.size}/30")
+                KeyValue("Plazas de cantera", "${g.academy().size}/${g.academyCap()}")
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { val r = vm.createYouth(pos, name); if (r != null && r.ok) { created = r.player; name = "" } },

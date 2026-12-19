@@ -3,6 +3,7 @@ package com.example.misterfc.engine
 import java.io.Serializable
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -382,6 +383,7 @@ class Game(seed: Long) : Serializable {
         mine.players.clear()
         genSquad(mine)
         startCareer(manager, mine.id, now)
+        seedAcademy()
     }
 
     fun startCareer(manager: String, clubId: Int, now: Long = System.currentTimeMillis()) {
@@ -566,7 +568,7 @@ class Game(seed: Long) : Serializable {
             when (it) { 'W' -> 1.0; 'D' -> 0.4; else -> 0.0 }
         }.average()
         val priceEff = ((c.ticketPrice / ref) - 1.0).coerceIn(-0.5, 1.5) * 0.45
-        val fill = (base + (fs - 0.5) * 0.2 - priceEff).coerceIn(0.12, 1.0)
+        val fill = (base + (fs - 0.5) * 0.2 - priceEff + (if (c.isUser) hypeDev.coerceIn(-50, 50) / 1000.0 else 0.0)).coerceIn(0.12, 1.0)
         return max((c.capacity * fill).toInt(), passesActive(c).coerceAtMost(c.capacity))
     }
 
@@ -765,6 +767,12 @@ class Game(seed: Long) : Serializable {
         if (!slot.isCup) resolveForecast(slot.round)
         checkAchievements()
         weeklyUpdate()
+        if (userReport != null) {
+            pressAfterMatch(userReport)
+            val oid = if (userReport.userIsHome) userReport.awayId else userReport.homeId
+            clubs.getOrNull(oid)?.let { youthMatch(it) }
+        }
+        pressWeek(userReport)
         slotIndex++
         var summary: SeasonSummary? = null
         if (slotIndex >= calendar.size) { playNations(); playIntl(); summary = endSeason() }
@@ -1270,23 +1278,9 @@ class Game(seed: Long) : Serializable {
             }
         }
 
-        // cantera
-        val ycount = 2
-        val newYouth = ArrayList<String>()
-        repeat(ycount) {
-            val pos = Pos.values()[weighted(doubleArrayOf(0.6, 2.0, 2.0, 1.6))]
-            val ovr = 28 + uc.youthLevel * 3 + rnd.nextInt(-4, 7)
-            val age = rnd.nextInt(16, 19)
-            val nat = newNat()
-            val p = Player(nextPlayerId++, genName(nat), age, pos,
-                ovr, min(95, ovr + 18 + uc.youthLevel * 4 + rnd.nextInt(0, 15)), 0, 3, uc.id)
-            p.nat = nat
-            p.wage = Economy.wageFor(p)
-            p.youth = true
-            uc.players.add(p)
-            newYouth.add("${p.name} (${p.pos.label}, ${p.ovr})")
-        }
-        notes.add("Cantera: " + newYouth.joinToString())
+        // cantera: equipo juvenil propio
+        academyEndSeason(notes)
+        pushPress("🏁", "Fin de la temporada $season", "Se cierra el curso. Revisa el resumen y planifica la próxima campaña.")
         for (c in clubs) if (!c.isUser) {
             repeat(2) {
                 val pos = Pos.values()[weighted(doubleArrayOf(0.6, 2.0, 2.0, 1.6))]
@@ -1754,25 +1748,284 @@ class Game(seed: Long) : Serializable {
         val uc = userClub
         if (uc.youthSeason != season) { uc.youthSeason = season; uc.youthCreated = 0 }
         if (uc.youthCreated >= youthMaxPerSeason()) return YouthResult(false, "Ya creaste ${youthMaxPerSeason()} juveniles esta temporada.")
-        if (uc.players.size >= 30) return YouthResult(false, "Plantilla llena (máx. 30).")
+        if (acad().size >= academyCap()) return YouthResult(false, "Cantera llena (${acad().size}/${academyCap()}). Asciende o libera a alguien.")
         val cost = youthCost()
         if (uc.money - blockedMoney() < cost) return YouthResult(false, "No tienes fondos (${money(cost)}).")
-        val mu = youthMean(uc.youthLevel)
-        val pot = (mu + gauss() * 11.0).roundToInt().coerceIn(35, 95)
-        val age = 16 + rnd.nextInt(2)
-        val ovr = (pot * 0.55 + 8 + rnd.nextInt(-3, 4)).roundToInt().coerceIn(25, pot)
-        val nat = if (country == 0) 0 else country
-        val nm = name.trim().take(24).ifBlank { genName(nat) }
-        val p = Player(nextPlayerId++, nm, age, pos, ovr, pot, 0, 3, uc.id)
-        p.nat = nat
-        p.wage = Economy.wageFor(p)
-        p.youth = true
+        val nm = name.trim().take(24).ifBlank { null }
+        val p = newProspect(16 + rnd.nextInt(2), nm, pos)
+        p.nat = if (country == 0) 0 else country
         uc.money -= cost
-        uc.players.add(p)
+        acad().add(p)
         uc.youthCreated++
         log("Cantera: nuevo juvenil ${p.name} (${pos.label}, ${p.ovr})")
-        return YouthResult(true, "¡${p.name} se une a tu club!", p)
+        return YouthResult(true, "¡${p.name} llega a la cantera! Ascéndelo al primer equipo cuando esté listo (Más → Cantera).", p)
     }
+
+    // ------------------------------------------------------------------ cantera: equipo juvenil y su liga
+
+    private var academyF: ArrayList<Player>? = null
+    private var youthLogF: ArrayList<String>? = null
+    var youthW = 0; private set
+    var youthD = 0; private set
+    var youthL = 0; private set
+    var youthGF = 0; private set
+    var youthGA = 0; private set
+    var youthPromoted = 0; private set
+
+    private fun acad(): ArrayList<Player> { var a = academyF; if (a == null) { a = ArrayList(); academyF = a }; return a }
+    fun academy(): List<Player> = (academyF ?: ArrayList<Player>()).sortedWith(compareByDescending<Player> { it.ovr }.thenByDescending { it.pot })
+    fun academyCap(): Int = 8 + userClub.youthLevel * 2
+    fun youthLog(): List<String> = youthLogF ?: emptyList()
+    fun academyStrength(): Double {
+        val xi = acad().sortedByDescending { it.ovr }.take(11)
+        if (xi.isEmpty()) return 0.0
+        return (xi.sumOf { it.ovr } + (11 - xi.size) * 25) / 11.0
+    }
+
+    private fun newProspect(age: Int, forcedName: String? = null, forcedPos: Pos? = null): Player {
+        val pos = forcedPos ?: Pos.values()[weighted(doubleArrayOf(0.6, 2.0, 2.0, 1.6))]
+        val mu = youthMean(userClub.youthLevel)
+        val pot = (mu + gauss() * 11.0).roundToInt().coerceIn(35, 95)
+        val ovr = (pot * 0.5 + 6 + (age - 15) * 2 + rnd.nextInt(-3, 4)).roundToInt().coerceIn(24, pot)
+        val nat = newNat()
+        val p = Player(nextPlayerId++, forcedName ?: genName(nat), age, pos, ovr, pot, 0, 3, -2)
+        p.nat = nat
+        p.youth = true
+        p.wage = Economy.wageFor(p)
+        return p
+    }
+
+    /** Ascender un juvenil al primer equipo (máx. 30 jugadores). */
+    fun promoteYouth(id: Int): OfferResult {
+        val a = acad(); val p = a.firstOrNull { it.id == id } ?: return OfferResult(false, "Juvenil no encontrado.")
+        val uc = userClub
+        if (uc.players.size >= 30) return OfferResult(false, "Plantilla llena (máx. 30).")
+        a.remove(p)
+        p.clubId = uc.id; p.contract = 3; p.youth = true; p.mood = 6; p.fitness = 100
+        p.wage = Economy.wageFor(p)
+        uc.players.add(p)
+        youthPromoted++
+        pushPress("🌱", "${p.name} debuta en el primer equipo", "La joya de la cantera (${p.age} años, ${p.pos.label}) firma por 3 temporadas. La afición lo recibe con ilusión.")
+        hypeDev = (hypeDev + 2).coerceIn(-50, 50)
+        log("Cantera: ${p.name} asciende al primer equipo")
+        return OfferResult(true, "¡${p.name} asciende al primer equipo!")
+    }
+
+    fun releaseYouth(id: Int): OfferResult {
+        val a = acad(); val p = a.firstOrNull { it.id == id } ?: return OfferResult(false, "Juvenil no encontrado.")
+        a.remove(p)
+        return OfferResult(true, "${p.name} deja la cantera.")
+    }
+
+    /** Un partido juvenil por cada partido del primer equipo. */
+    private fun youthMatch(opp: Club) {
+        if (academyF == null) seedAcademy()
+        val ac = acad(); if (ac.isEmpty()) return
+        val xi = ac.sortedByDescending { it.ovr }.take(11)
+        val mine = academyStrength()
+        val theirs = teamStrength(opp) - 13.0 + gauss() * 2.0
+        fun pois(l: Double): Int { val e = exp(-l); var k = 0; var pr = 1.0; do { k++; pr *= rnd.nextDouble() } while (pr > e && k < 9); return k - 1 }
+        val gf = pois((1.25 * exp((mine - theirs) / 26.0)).coerceIn(0.2, 4.2))
+        val ga = pois((1.25 * exp((theirs - mine) / 26.0)).coerceIn(0.2, 4.2))
+        for (p in xi) p.apps++
+        val wts = xi.map { when (it.pos) { Pos.FWD -> 3.0; Pos.MID -> 1.5; Pos.DEF -> 0.4; else -> 0.0 } }
+        val sc = ArrayList<String>()
+        repeat(gf) {
+            val tot = wts.sum(); if (tot <= 0) return@repeat
+            var x = rnd.nextDouble() * tot; var i = 0
+            while (i < wts.size - 1 && x > wts[i]) { x -= wts[i]; i++ }
+            xi[i].goals++; sc.add(xi[i].name.substringAfterLast(' '))
+        }
+        when { gf > ga -> youthW++; gf == ga -> youthD++; else -> youthL++ }
+        youthGF += gf; youthGA += ga
+        val lg = youthLogF ?: ArrayList<String>().also { youthLogF = it }
+        lg.add(0, "Sub-20 $gf-$ga ${opp.name}" + (if (sc.isNotEmpty()) " · " + sc.joinToString() else ""))
+        while (lg.size > 20) lg.removeAt(lg.size - 1)
+        val lvl = userClub.youthLevel; val staff = userClub.staffYouth
+        for (p in ac) {
+            val gap = p.pot - p.ovr
+            if (gap <= 0) continue
+            val g = (0.20 + lvl * 0.03 + staff * 0.03 + (if (p in xi) 0.06 else 0.0)) * (if (p.age >= 18) 0.75 else 1.0) * min(1.0, gap / 6.0 + 0.2)
+            p.progress += g
+            if (p.progress >= 1.0) { p.progress -= 1.0; p.ovr = min(p.pot, p.ovr + 1) }
+        }
+    }
+
+    /** Primera hornada de la cantera (carreras nuevas y partidas viejas sin cantera). */
+    private fun seedAcademy() {
+        if (academyF != null) return
+        val a = acad()
+        repeat(4) { a.add(newProspect(rnd.nextInt(15, 18))) }
+    }
+
+    private fun academyEndSeason(notes: MutableList<String>) {
+        val ac = acad()
+        val line = "Temporada $season: ${youthW}G ${youthD}E ${youthL}P · goles $youthGF-$youthGA"
+        if (youthW + youthD + youthL > 0) {
+            val lg = youthLogF ?: ArrayList<String>().also { youthLogF = it }
+            lg.add(0, "🏁 $line")
+            val tops = ac.sortedByDescending { it.goals }.firstOrNull { it.goals > 0 }
+            notes.add("Sub-20: $line" + (tops?.let { " · goleador ${it.name} (${it.goals})" } ?: ""))
+        }
+        youthW = 0; youthD = 0; youthL = 0; youthGF = 0; youthGA = 0
+        for (p in ArrayList(ac)) {
+            p.age++; p.goals = 0; p.apps = 0
+            if (p.age >= 20) { ac.remove(p); notes.add("${p.name} (${p.ovr}/${p.pot}) dejó la cantera por edad; asciéndelos antes de los 20.") }
+            else if (p.age >= 19 && p.pot - p.ovr > 0) p.ovr = min(p.pot, p.ovr + 1 + rnd.nextInt(0, 3))
+        }
+        // plantilla corta: la cantera sube a los mejores para que el club pueda competir
+        while (userClub.players.size < 18 && ac.isNotEmpty()) {
+            val best = ac.maxByOrNull { it.ovr } ?: break
+            if (promoteYouth(best.id).accepted) notes.add("Plantilla corta: ${best.name} asciende desde la cantera.") else break
+        }
+        val n = 3 + (if (userClub.youthLevel >= 3) 1 else 0) + (if (userClub.youthLevel >= 5) 1 else 0)
+        val newOnes = ArrayList<String>()
+        repeat(n) {
+            if (ac.size >= academyCap()) return@repeat
+            val p = newProspect(rnd.nextInt(15, 18)); ac.add(p)
+            newOnes.add("${p.name} (${p.pos.label}, ${p.ovr})")
+        }
+        notes.add(if (newOnes.isEmpty()) "Cantera llena: sube de nivel las instalaciones para más cupos." else "Cantera: " + newOnes.joinToString())
+    }
+
+    // ------------------------------------------------------------------ prensa, hinchada y ruedas de prensa
+
+    private var pressF: ArrayList<PressItem>? = null
+    private var pressQF: PressQ? = null
+    /** Ilusión de la hinchada respecto a 50 (se guarda como desviación para que las partidas viejas queden en 50). */
+    var hypeDev = 0; private set
+    fun press(): List<PressItem> = pressF ?: emptyList()
+    fun pressQuestion(): PressQ? = pressQF
+    fun hype(): Int = (50 + hypeDev).coerceIn(0, 100)
+
+    private fun pushPress(icon: String, title: String, body: String) {
+        val l = pressF ?: ArrayList<PressItem>().also { pressF = it }
+        l.add(0, PressItem(season, slotIndex + 1, icon, title, body))
+        while (l.size > 60) l.removeAt(l.size - 1)
+    }
+
+    private fun <T> pick(vararg v: T): T = v[rnd.nextInt(v.size)]
+
+    private fun pressAfterMatch(r: MatchReport) {
+        val me = userClub.name
+        val uG = if (r.userIsHome) r.result.homeGoals else r.result.awayGoals
+        val oG = if (r.userIsHome) r.result.awayGoals else r.result.homeGoals
+        val opp = if (r.userIsHome) r.awayName else r.homeName
+        val won = if (r.userIsHome) r.result.homeWon else r.result.awayWon
+        val lost = if (r.userIsHome) r.result.awayWon else r.result.homeWon
+        val star = r.result.goals.filter { it.home == r.userIsHome }.groupBy { it.scorerId }.maxByOrNull { it.value.size }
+        val starName = star?.let { r.playerNames[it.key] }
+        val hat = if (star != null && star.value.size >= 3) starName else null
+        hypeDev = (hypeDev + when { won -> if (r.classic) 4 else 2; lost -> if (r.classic) -4 else -2; else -> 0 }).coerceIn(-50, 50)
+        val sc = "$uG-$oG"
+        val e = when {
+            hat != null -> Triple("🎩", "¡Triplete de $hat!", "$me se impone a $opp ($sc) con tres goles de $hat. La prensa ya habla de su futuro.")
+            r.classic && won -> Triple("🔥", "Clásico para $me ($sc)", pick("La hinchada celebra hasta la madrugada la victoria ante $opp.", "El vestuario no esconde la alegría: ganar a $opp vale doble."))
+            r.classic && lost -> Triple("💢", "Derrota en el clásico ($sc)", "$opp se lleva el duelo y la afición exige reacción. Se espera una semana caliente.")
+            r.classic -> Triple("⚔", "Clásico sin vencedor ($sc)", "$me y $opp se reparten los puntos en un partido muy disputado.")
+            won && uG - oG >= 3 -> Triple("💥", pick("Goleada de $me ($sc)", "¡Paliza a $opp!"), (starName?.let { "$it fue el más destacado. " } ?: "") + "$opp no encontró respuestas.")
+            won && uG - oG == 1 && oG > 0 -> Triple("😅", "$me gana sufriendo ($sc)", "Triunfo ajustado ante $opp que mantiene la racha. Se vio un equipo con carácter.")
+            won -> Triple("✅", "Victoria ante $opp ($sc)", (starName?.let { "$it marcó diferencias. " } ?: "") + "Los tres puntos dejan buen sabor en la hinchada.")
+            lost && oG - uG >= 3 -> Triple("🚨", "Sonrojante derrota ($sc)", "$opp golea a $me y empiezan las críticas al entrenador.")
+            lost -> Triple("❌", "Cae $me ante $opp ($sc)", pick("La hinchada espera una reacción inmediata.", "El equipo no estuvo fino y paga caro sus errores."))
+            else -> Triple("🤝", "Reparto de puntos con $opp ($sc)", "Empate sin que ninguno haga mucho más para ganar.")
+        }
+        pushPress(e.first, e.second, e.third)
+    }
+
+    private fun pressWeek(userReport: MatchReport?) {
+        if (!careerStarted) return
+        val uc = userClub
+        // rumores
+        if (slotIndex % 3 == 1 && rnd.nextDouble() < 0.6) {
+            val top = uc.players.sortedByDescending { it.ovr }.take(6)
+            val buyers = clubs.filter { !it.isUser && it.tier <= uc.tier }
+            if (top.isNotEmpty() && buyers.isNotEmpty()) {
+                val p = top[rnd.nextInt(top.size)]; val b = buyers[rnd.nextInt(buyers.size)]
+                pushPress("🕵", "Rumor: ${b.name} sigue a ${p.name}", pick("Fuentes cercanas aseguran que preparan una oferta por el ${p.pos.label} de ${p.age} años.", "Se le vio a un enviado de ${b.name} en tu estadio. ¿Habrá oferta?"))
+            }
+        }
+        // tabla
+        if (slotIndex % 5 == 4) {
+            val tb = standings(uc.tier); val rank = tb.indexOfFirst { it.clubId == uc.id } + 1
+            if (rank > 0) {
+                val e = when {
+                    rank == 1 -> Triple("👑", "${uc.name}, líder de la liga", "La afición sueña con el título: ${hype()}% de ilusión.")
+                    rank <= 3 -> Triple("📈", "${uc.name} pelea arriba (puesto $rank)", "El equipo está en zona alta. ¿Se atreverá a soñar?")
+                    rank >= tb.size - 2 -> Triple("📉", "${uc.name} en zona de descenso", "La presión sube y la hinchada pide soluciones.")
+                    else -> Triple("📰", "${uc.name} en el puesto $rank", "Mitad de tabla: toca decidir si se mira arriba o abajo.")
+                }
+                pushPress(e.first, e.second, e.third)
+            }
+        }
+        // rueda de prensa
+        if (pressQF == null && slotIndex % 5 == 2 && rnd.nextDouble() < 0.7) {
+            val last = uc.form.lastOrNull()
+            val q = when {
+                userReport != null && userReport.classic -> PressQ(3, slotIndex, "Periodistas: ¿qué significa el clásico para usted?", listOf("Les ganaremos siempre", "Respeto a un gran rival", "Es un partido más"))
+                last == 'W' -> PressQ(0, slotIndex, "Periodistas: ¿cuál es el secreto de este gran momento?", listOf("Humildad: aún falta mucho", "Vamos a por el título", "El mérito es de los jugadores"))
+                last == 'L' -> PressQ(1, slotIndex, "Periodistas: ¿qué pasó en el último partido?", listOf("Es culpa mía", "El árbitro nos perjudicó", "A trabajar y levantar la cabeza"))
+                else -> PressQ(2, slotIndex, "Periodistas: ¿habrá refuerzos en el mercado?", listOf("Sí, vendrán refuerzos", "Confío en mi plantilla", "No hablo de mercado"))
+            }
+            pressQF = q
+        } else if (pressQF != null && slotIndex - pressQF!!.week > 6) pressQF = null
+    }
+
+    fun answerPress(opt: Int): OfferResult {
+        val q = pressQF ?: return OfferResult(false, "No hay rueda de prensa pendiente.")
+        if (opt !in q.opts.indices) return OfferResult(false, "Respuesta no válida.")
+        // efecto: (ánimo de la plantilla, ilusión de la hinchada)
+        val fx = when (q.kind) {
+            0 -> arrayOf(1 to 1, 0 to 4, 3 to 1)
+            1 -> arrayOf(2 to -1, 0 to 2, 1 to 1)
+            2 -> arrayOf(-1 to 3, 2 to 0, 0 to 0)
+            else -> arrayOf(0 to 4, 1 to 1, 0 to 0)
+        }[opt]
+        val risky = (q.kind == 0 && opt == 1) || (q.kind == 1 && opt == 1) || (q.kind == 3 && opt == 0)
+        var mood = fx.first; var hype = fx.second
+        if (risky && rnd.nextDouble() < 0.3) { mood = -2; hype = -2 }
+        for (p in userClub.players) p.mood = (p.mood + mood).coerceIn(-30, 30)
+        hypeDev = (hypeDev + hype).coerceIn(-50, 50)
+        pressQF = null
+        pushPress("🎤", "\"${q.opts[opt]}\"", if (risky && (mood < 0)) "Las palabras del entrenador no cayeron bien en el vestuario ni en la grada." else "Declaraciones del entrenador tras la rueda de prensa. La afición toma nota.")
+        val msg = (if (mood != 0) "Ánimo del vestuario ${if (mood > 0) "+" else ""}$mood. " else "") + (if (hype != 0) "Ilusión de la hinchada ${if (hype > 0) "+" else ""}$hype." else "Sin cambios en la hinchada.")
+        return OfferResult(true, msg.trim())
+    }
+
+    // ------------------------------------------------------------------ seleccionador: convocatoria de tu país
+
+    private var callUpF: ArrayList<Int>? = null
+    private var natFormF = 0
+    private var natStyleF = 0
+    fun callUpLimit(pos: Pos) = when (pos) { Pos.GK -> 3; Pos.DEF -> 7; Pos.MID -> 7; Pos.FWD -> 5 }
+    fun callUpIds(): List<Int> = callUpF ?: emptyList()
+    fun callUpPool(): List<Player> = clubs.flatMap { it.players }.filter { it.nat == country && country != 0 }.sortedByDescending { it.ovr }
+    fun callUpPlayers(): List<Player> { val ids = callUpIds().toHashSet(); return callUpPool().filter { it.id in ids } }
+    fun natFormation(): Formation = if (natFormF > 0) Formation.values()[(natFormF - 1).coerceIn(0, Formation.values().size - 1)] else Formation.F442
+    fun natStyle(): Style = if (natStyleF > 0) Style.values()[(natStyleF - 1).coerceIn(0, Style.values().size - 1)] else Style.BALANCED
+    fun changeNatFormation(f: Formation) { natFormF = f.ordinal + 1 }
+    fun changeNatStyle(s: Style) { natStyleF = s.ordinal + 1 }
+    fun hasNatTactics() = natFormF > 0
+
+    fun toggleCallUp(id: Int): OfferResult {
+        val p = callUpPool().firstOrNull { it.id == id } ?: return OfferResult(false, "Jugador no disponible para tu selección.")
+        val l = callUpF ?: ArrayList<Int>().also { callUpF = it }
+        if (l.remove(id)) return OfferResult(true, "${p.name} sale de la convocatoria.")
+        val have = callUpPlayers().count { it.pos == p.pos }
+        if (have >= callUpLimit(p.pos)) return OfferResult(false, "Ya tienes ${callUpLimit(p.pos)} ${p.pos.label} convocados.")
+        l.add(id)
+        return OfferResult(true, "${p.name} convocado.")
+    }
+
+    fun autoCallUp() {
+        val l = ArrayList<Int>()
+        val pool = callUpPool()
+        for (pos in Pos.values()) l.addAll(pool.filter { it.pos == pos }.take(callUpLimit(pos)).map { it.id })
+        callUpF = l
+    }
+
+    fun clearCallUp() { callUpF = ArrayList() }
+    fun callUpSize() = callUpPlayers().size
 
     // ------------------------------------------------------------------ favoritos, ojeadores, dorsales
 
@@ -2972,6 +3225,7 @@ class Game(seed: Long) : Serializable {
             club.players.add(p)
         }
         club.formation = Formation.values()[r.nextInt(Formation.values().size)]
+        if (nat == country && natFormF > 0) { club.formation = natFormation(); club.style = natStyle() }
         return club
     }
 
@@ -3108,7 +3362,9 @@ class Game(seed: Long) : Serializable {
         var vid = -1000 * (nat + 1)
         val squad = ArrayList<Player>()
         for ((pos, n) in plan) {
-            val real = pool.filter { it.pos == pos && (nat == country || it.ovr >= level - 6) }.sortedByDescending { it.ovr }.take(n)
+            val called = if (nat == country) callUpPlayers().filter { it.pos == pos }.take(n) else emptyList()
+            val rest = pool.filter { it.pos == pos && it !in called && (nat == country || it.ovr >= level - 6) }.sortedByDescending { it.ovr }
+            val real = called + rest.take(n - called.size)
             squad.addAll(real)
             repeat(n - real.size) {
                 val ovr = (level + r.nextGaussian() * 3.5).roundToInt().coerceIn(35, 92)
