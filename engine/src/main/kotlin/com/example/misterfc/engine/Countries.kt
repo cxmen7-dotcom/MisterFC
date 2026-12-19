@@ -64,7 +64,7 @@ object Countries {
             l("García,Fernández,González,Rodríguez,López,Martínez,Sánchez,Pérez,Gómez,Martín,Jiménez,Ruiz,Hernández,Díaz,Moreno,Muñoz,Álvarez,Romero,Alonso,Gutiérrez,Navarro,Torres,Domínguez,Vázquez,Ramos,Gil,Serrano,Blanco,Molina,Morales,Suárez,Ortega,Delgado,Castro,Ortiz,Rubio,Marín,Sanz,Iglesias,Núñez")
         ),
         Country(
-            6, "Inglaterra", "🏴", "Liga Inglesa", listOf("División 1", "División 2", "División 3", "División 4"),
+            6, "Inglaterra", "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F", "Liga Inglesa", listOf("División 1", "División 2", "División 3", "División 4"),
             "Intensidad, balón largo y estadios", true,
             l("Town,United,Rovers,Athletic,Albion,Wanderers,Rangers,City,County,Borough,Vale,Orient"),
             l("Ashbourne,Bideford,Cheshunt,Dunstable,Eastleigh,Fareham,Gosport,Kendal,Lymington,Marlow,Newbury,Oakham,Penrith,Ramsgate,Stroud,Uckfield,Wetherby,Alnwick,Bakewell,Buxton,Corby,Crewe,Dorking,Evesham,Frome,Grantham,Hexham,Ilkley,Keswick,Louth,Malvern,Nantwich,Ormskirk,Pickering,Ripon,Skipton,Thirsk,Tiverton,Wantage,Whitby,Wincanton,Witney,Yarm,Banbury,Bicester,Cirencester"),
