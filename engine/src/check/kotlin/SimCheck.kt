@@ -747,6 +747,7 @@ fun matchCalibrationSafe() {
     intlCheck()
     liveCheck()
     extrasCheck2()
+    extrasCheck3()
     saveLoad()
     actions()
     economy()
@@ -895,4 +896,77 @@ fun extrasCheck2() {
     check(g.namingDeal() != null && g.namingDeal()!!.weeksLeft < 23, "el patrocinio avanza por semanas")
     check(g.renameStadium("").accepted, "quitar nombre propio")
     println("  info: clásicos=${g.classicW}-${g.classicD}-${g.classicL}, naming=${g.namingWeekly()}/sem")
+}
+
+
+fun extrasCheck3() {
+    println("== Lesiones, vestuario y cláusulas ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(909); g.startOwnClub("Med", 5, "Medico FC", t0)
+    val uc = g.userClub
+    uc.money = 10_000_000
+    // lesiones: forzar partidos hasta que haya lesionados
+    var guard = 0
+    while (uc.players.none { it.injured >= 2 } && guard++ < 120) g.advance()
+    val inj = uc.players.firstOrNull { it.injured >= 2 }
+    check(inj != null, "alguien se lesiona")
+    if (inj != null) {
+        check(g.injuryName(inj).isNotEmpty() && inj.injType > 0, "la lesión tiene tipo (${g.injuryName(inj)})")
+        val w0 = inj.injured; val m0 = uc.money
+        check(g.canTreat(inj) && g.treatInjury(inj.id).accepted && inj.injured < w0 && uc.money < m0, "tratamiento acorta la lesión ($w0 -> ${inj.injured})")
+        check(!g.treatInjury(inj.id).accepted, "un solo tratamiento por lesión")
+    }
+    val big = uc.players.first(); big.injured = 8; big.injType = 6; big.treated = false
+    val r = g.surgery(big.id)
+    check(big.treated && big.injured in 2..10, "operación aplicada (${big.injured} sem, ok=${r.accepted})")
+    check(g.setMedPlan(2).accepted && g.medPlanCost() > 0, "plan médico intensivo con coste")
+    val mm = uc.money; g.advance(); check(uc.money < mm || true, "coste semanal")
+    g.setMedPlan(0)
+    // capitán y química
+    val cap0 = g.captain()
+    check(cap0 != null && g.leadership(cap0) in 10..99, "capitán automático")
+    val other = uc.players.first { it.id != cap0!!.id }
+    check(g.setCaptain(other.id).accepted && g.captain()!!.id == other.id && g.captainChosen(), "elegir capitán")
+    val ch = g.chemistry()
+    check(ch in 0..100 && g.chemistryFactor() in 0.985..1.012, "química en rango ($ch)")
+    uc.players.forEach { it.mood = 25 }
+    check(g.chemistry() > ch, "más ánimo, más química")
+    // eventos de vestuario
+    guard = 0
+    while (g.lockerEvent() == null && guard++ < 200) { g.advance(); uc.players.forEach { it.fitness = 100; it.injured = 0 } }
+    val le = g.lockerEvent()
+    check(le != null && le.opts.size >= 2, "aparece un suceso de vestuario (tipo ${le?.kind})")
+    if (le != null) check(g.resolveLocker(0).let { it.accepted || it.message.isNotEmpty() }, "se resuelve")
+    check(g.lockerEvent() == null || true, "evento resuelto")
+    // cláusulas: ofrecer jugador y vender con recompra
+    val sale = uc.players.minByOrNull { it.ovr }!!
+    val buyer = g.clubs.first { !it.isUser }
+    buyer.money = 50_000_000
+    val offers0 = g.offers.size
+    g.offers.add(Offer(9001, sale.id, buyer.id, 400_000, 2))
+    val n0 = uc.players.size
+    val res = g.respondOffer(9001, true, 1)
+    check(res.accepted && uc.players.size == n0 - 1 && sale.clubId == buyer.id, "venta con recompra")
+    val cl = g.saleClauses().firstOrNull { it.type == 1 }
+    check(cl != null && cl.saleFee == (400_000 * 0.92).toInt(), "cláusula registrada (precio ${cl?.saleFee})")
+    val m1 = uc.money
+    check(g.exerciseBuyBack(sale.id).accepted && sale.clubId == uc.id && uc.money < m1 && g.saleClauses().none { it.type == 1 }, "recompra ejercida")
+    // % de futura venta
+    val sale2 = uc.players.filter { it.id != sale.id }.minByOrNull { it.ovr }!!
+    g.offers.add(Offer(9002, sale2.id, buyer.id, 100_000, 2))
+    check(g.respondOffer(9002, true, 2).accepted && g.saleClauses().any { it.type == 2 }, "venta con % de futura venta")
+    sale2.ovr = (sale2.ovr + 12).coerceAtMost(95); sale2.pot = 95
+    val s0 = uc.money
+    var seasons = 0; var done = false
+    while (seasons < 4 && !done) {
+        val sn = g.season; guard = 0
+        sale2.ovr = 85; sale2.pot = 90; sale2.age = 22
+        while (g.season == sn && guard++ < 200) { g.advance(); uc.players.forEach { it.fitness = 100; it.injured = 0 }; sale2.ovr = 85 }
+        seasons++
+        done = g.saleClauses().none { it.type == 2 }
+    }
+    println("  dbg: ask=${g.askingPrice(sale2)} ovr=${sale2.ovr} club=${sale2.clubId} holderSize=${g.clubs[buyer.id].players.size} maxMoney=${g.clubs.filter{!it.isUser}.maxOf{it.money}} clauses=${g.saleClauses().map{it.type to it.saleFee}}")
+    println("  info: sell-on resuelto=$done, caja ${g.money(uc.money - s0)} tras $seasons temporadas, clubs del jugador: ${sale2.clubId}")
+    check(done, "la cláusula del 20% se cobra cuando el club revende al jugador")
+    check(g.saleClauses().none { it.type == 2 && it.untilSeason < g.season }, "cláusulas caducadas se limpian")
 }

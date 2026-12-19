@@ -41,6 +41,7 @@ import com.example.misterfc.engine.Facility
 import com.example.misterfc.engine.Formation
 import com.example.misterfc.engine.Game
 import com.example.misterfc.engine.Intensity
+import com.example.misterfc.engine.Kits
 import com.example.misterfc.engine.Player
 import com.example.misterfc.engine.Pos
 import com.example.misterfc.engine.Sim
@@ -179,6 +180,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
             g.myAuctions().any { it.outbid } -> Triple("🔨", "Te superaron en una puja: ve a Mercado → Mis pujas", 2)
             !g.trainedToday(vm.today()) -> Triple("🏋️", "Entrena hoy: tus jugadores ganan XP y mantienes la racha", 1)
             g.missions().any { it.done && !it.claimed } -> Triple("🎁", "Tienes misiones cumplidas: reclama tus premios", 0)
+            g.lockerEvent() != null -> Triple("🗣", "Hay un suceso en el vestuario esperando tu decisión (Más → Vestuario y capitán)", 4)
             g.achClaimableCount() > 0 -> Triple("🏅", "Tienes ${g.achClaimableCount()} premio(s) de logros por reclamar (Más → Logros)", 4)
             c.sponsor == null -> Triple("🤝", "Elige un patrocinador para tu club", 4)
             g.tournCanStart(vm.today()) && g.tournament()?.let { it.round < 3 } != true -> Triple("⚡", "Hay un torneo especial disponible hoy: juega Bronce, Plata u Oro", 0)
@@ -379,9 +381,11 @@ fun SquadScreen(vm: GameViewModel, g: Game, subState: MutableState<Int>) {
 private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
     Panel(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            FaceAvatar(p, Kits.of(g.userClub), 52.dp)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${if (p.number > 0) "${p.number} · " else ""}${flagOf(p.nat)} ${p.name}${if (p.caps > 0) " 🎖" else ""}", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
+                    Text("${if (p.number > 0) "${p.number} · " else ""}${if (g.captain()?.id == p.id) "© " else ""}${flagOf(p.nat)} ${p.name}${if (p.caps > 0) " 🎖" else ""}", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (inXI) { Spacer(Modifier.width(6.dp)); Tag("XI", C.Text, C.Bg) }
                     if (p.listedPrice > 0) { Spacer(Modifier.width(6.dp)); Tag("EN VENTA", Color(0x33F5B83D), C.Gold) }
@@ -413,7 +417,7 @@ private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
         if (p.injured > 0 || p.suspended > 0 || p.contract <= 1) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (p.injured > 0) Tag("🩹 Lesión ${p.injured} sem.", Color(0x33E5484D), C.Red)
+                if (p.injured > 0) Tag("🩹 ${g.injuryName(p)} · ${p.injured} sem.", Color(0x33E5484D), C.Red)
                 if (p.suspended > 0) Tag("🟥 Sancionado ${p.suspended}", Color(0x33E5484D), C.Red)
                 if (p.contract <= 1) Tag("Contrato ${p.contract}t", Color(0x33F5B83D), C.Gold)
             }
@@ -621,8 +625,21 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                         Text("${g.clubs[o.fromClubId].name} ofrece 💰 ${g.money(o.fee)}", fontWeight = FontWeight.Bold, color = C.Gold)
                         Text("por ${pl?.name ?: "?"} (${pl?.ovr ?: 0}) · vence en ${o.weeksLeft} sem.", fontSize = 13.sp, color = C.Dim)
                         Spacer(Modifier.height(8.dp))
+                        var cl by remember(o.id) { mutableIntStateOf(0) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            for ((i, t) in listOf("Sin cláusula", "🔙 Recompra", "💶 20% futuro").withIndex())
+                                OutlinedButton(
+                                    onClick = { cl = i }, contentPadding = PaddingValues(horizontal = 8.dp),
+                                    colors = if (cl == i) ButtonDefaults.outlinedButtonColors(containerColor = C.Accent, contentColor = C.Bg) else ButtonDefaults.outlinedButtonColors()
+                                ) { Text(t, fontSize = 11.sp) }
+                        }
+                        Text(when (cl) {
+                            1 -> "Cobras ${g.money((o.fee * 0.92).toInt())} (−8%) y podrás recomprarlo por ${g.money((o.fee * 0.92 * 1.3).toInt())} durante 2 temporadas."
+                            2 -> "Cobras ${g.money((o.fee * 0.95).toInt())} (−5%) y el 20% de la ganancia si el club lo revende (4 temporadas)."
+                            else -> "Cobras ${g.money(o.fee)}."
+                        }, color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(vertical = 4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { vm.doAction { it.respondOffer(o.id, true) } }) { Text("Aceptar") }
+                            Button(onClick = { vm.doAction { it.respondOffer(o.id, true, cl) } }) { Text("Aceptar") }
                             OutlinedButton(onClick = { vm.doAction { it.respondOffer(o.id, false) } }) { Text("Rechazar") }
                         }
                     }

@@ -89,6 +89,12 @@ class Player(
     var nat = 0
     /** Partidos con la selección. */
     var caps = 0
+    /** Tipo de lesión actual (índice+1 en Game.INJ_NAMES, 0 = sin definir). */
+    var injType = 0
+    /** Ya recibió tratamiento u operación en esta lesión. */
+    var treated = false
+    /** Lesiones sufridas en su carrera en tu club. */
+    var injCount = 0
     val moral: Int get() = (70 + mood).coerceIn(0, 100)
     val available: Boolean get() = injured == 0 && suspended == 0
 
@@ -340,5 +346,16 @@ class LoanOffer(val playerId: Int, val clubId: Int, val fee: Long, val buyPrice:
 
 /** Patrocinio del nombre del estadio. */
 class NamingDeal(val brand: String, val weekly: Int, var weeksLeft: Int) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+
+/** Cláusula al vender: type 1 = recompra, type 2 = % de la futura venta. */
+class SaleClause(val playerId: Int, val holderId: Int, val saleFee: Int, val type: Int, val untilSeason: Int, val season: Int) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+/** Suceso del vestuario pendiente de decidir. kind 0 conflicto, 1 cena de equipo, 2 fiesta sin permiso. */
+class LockerEvent(val kind: Int, val aId: Int, val bId: Int, val text: String, val opts: ArrayList<String>, val cost: Int, val weekCreated: Int) : Serializable {
     companion object { private const val serialVersionUID = 1L }
 }

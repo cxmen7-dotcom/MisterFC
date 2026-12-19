@@ -15,6 +15,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -88,7 +90,10 @@ fun Panel(
     val shape = RoundedCornerShape(22.dp)
     val m = modifier.fillMaxWidth().padding(vertical = 5.dp)
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = m, shape = shape, color = color) {
+        val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val pressed by src.collectIsPressedAsState()
+        val sc by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.975f else 1f, androidx.compose.animation.core.tween(90), label = "press")
+        Surface(onClick = onClick, modifier = m.graphicsLayer { scaleX = sc; scaleY = sc }, shape = shape, color = color, interactionSource = src) {
             Column(Modifier.padding(14.dp), content = content)
         }
     } else {
@@ -281,12 +286,14 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
                 }
             ) { pad ->
                 Column(Modifier.padding(pad).fillMaxSize().padding(horizontal = 14.dp)) {
-                    when (MainTab.values()[tab]) {
-                        MainTab.HOME -> HomeScreen(vm, g) { tab = it }
-                        MainTab.SQUAD -> SquadScreen(vm, g, squadSub)
-                        MainTab.MARKET -> MarketScreen(vm, g)
-                        MainTab.WORLD -> WorldScreen(vm, g)
-                        MainTab.MORE -> MoreScreen(vm, g) { t, sb -> if (sb >= 0) squadSub.value = sb; tab = t }
+                    androidx.compose.animation.Crossfade(targetState = tab, animationSpec = androidx.compose.animation.core.tween(180), label = "tabs") { tt ->
+                        when (MainTab.values()[tt]) {
+                            MainTab.HOME -> HomeScreen(vm, g) { tab = it }
+                            MainTab.SQUAD -> SquadScreen(vm, g, squadSub)
+                            MainTab.MARKET -> MarketScreen(vm, g)
+                            MainTab.WORLD -> WorldScreen(vm, g)
+                            MainTab.MORE -> MoreScreen(vm, g) { t, sb -> if (sb >= 0) squadSub.value = sb; tab = t }
+                        }
                     }
                 }
             }

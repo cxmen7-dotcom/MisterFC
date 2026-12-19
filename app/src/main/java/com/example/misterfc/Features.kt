@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import com.example.misterfc.engine.Auction
 import com.example.misterfc.engine.Economy
 import com.example.misterfc.engine.Formation
+import com.example.misterfc.engine.Kits
 import com.example.misterfc.engine.Game
 import com.example.misterfc.engine.Intensity
 import com.example.misterfc.engine.Player
@@ -480,6 +481,8 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
         confirmButton = { TextButton(onClick = onClose) { Text("Cerrar") } },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                FaceAvatar(p, Kits.of(g.userClub), 60.dp)
+                Spacer(Modifier.width(10.dp))
                 RatingBadge(p.ovr, 46.dp)
                 Spacer(Modifier.width(12.dp))
                 Column {
@@ -519,7 +522,7 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
                 KeyValue("Contrato", "${p.contract} temporada(s) · ${g.money(p.wage)}/sem")
                 KeyValue("Valor", g.money(value))
                 KeyValue("Goles / asist. / partidos", "${p.goals} / ${p.assists} / ${p.apps}")
-                if (p.injured > 0) Tag("🩹 Lesión ${p.injured} sem.", Color(0x33E5484D), C.Red)
+                if (p.injured > 0) Tag("🩹 ${g.injuryName(p)} · ${p.injured} sem.", Color(0x33E5484D), C.Red)
                 if (p.listedPrice > 0) KeyValue("En venta por", g.money(p.listedPrice), true)
 
                 SectionTitle("Promesa de rol")

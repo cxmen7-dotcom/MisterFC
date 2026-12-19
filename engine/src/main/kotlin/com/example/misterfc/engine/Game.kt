@@ -128,6 +128,8 @@ class Game(seed: Long) : Serializable {
     fun acknowledgeAd() { matchesSinceAd = 0 }
 
     companion object {
+        val INJ_NAMES = listOf("Golpe", "Sobrecarga muscular", "Esguince de tobillo", "Desgarro muscular", "Lesión de rodilla", "Rotura de ligamentos", "Fractura")
+        val MED_PLAN_NAMES = listOf("Sin plan", "Preventivo", "Intensivo")
         private val TOUR_LEVELS = listOf("Bronce", "Plata", "Oro")
         private val TOUR_NAMES = listOf("Copa Relámpago", "Torneo Estrella", "Supercopa Legend", "Copa del Barrio", "Trofeo Centenario")
         private val ACHS: List<Ach> = listOf(
@@ -503,6 +505,7 @@ class Game(seed: Long) : Serializable {
         val avg = xi.map { it.moral }.average()
         f *= (1.0 + (avg - 70.0) * 0.0006).coerceIn(0.985, 1.012)
         f *= 1.0 + 0.003 * c.staffAnalyst
+        f *= chemistryFactor() * captainFactor(xi)
         when (c.talk) {
             1 -> for (p in xi) p.mood = (p.mood + 1).coerceIn(-50, 30)
             2 -> { f *= 1.006; for (p in xi) p.mood = (p.mood + 2).coerceIn(-50, 30) }
@@ -597,7 +600,7 @@ class Game(seed: Long) : Serializable {
         }
         for (id in res.yellowIds) byId[id]?.let { it.yellows++; if (it.yellows % 4 == 0) it.suspended += 1 }
         for (id in res.redIds) byId[id]?.let { it.suspended += 1 + rnd.nextInt(3) }
-        for ((id, weeks) in res.injuries) byId[id]?.let { if (weeks + 1 > it.injured) it.injured = weeks + 1 }
+        for ((id, weeks) in res.injuries) byId[id]?.let { hurt(it, weeks + 1) }
 
         fun mark(c: Club, ch: Char) { c.form.add(ch); if (c.form.size > 10) c.form.removeAt(0) }
         when {
@@ -771,6 +774,12 @@ class Game(seed: Long) : Serializable {
     // ------------------------------------------------------------------ semana: finanzas, entrenamiento, mercado
 
     private fun weeklyUpdate() {
+        if (careerStarted && medPlan > 0) { val mc = medPlanCost(); userClub.money -= mc }
+        if (careerStarted) {
+            val le = lockerF
+            if (le != null && slotIndex - le.weekCreated > 8) { lockerF = null }
+            else if (le == null && slotIndex % 4 == 1 && rnd.nextDouble() < (if (chemistry() < 65) 0.7 else 0.35)) genLocker()
+        }
         namingF?.let { d -> d.weeksLeft--; if (d.weeksLeft <= 0) { log("🏟 Terminó el patrocinio del nombre del estadio con ${d.brand}."); namingF = null } }
         refreshFreeAgents()
         if (careerStarted && slotIndex % 3 == 0) genLoanOffers()
@@ -797,6 +806,8 @@ class Game(seed: Long) : Serializable {
                 if (p.injured > 0) {
                     p.injured--
                     if (p.injured > 0 && c.staffPhysio > 0 && rnd.nextDouble() < 0.12 * c.staffPhysio) p.injured--
+                    if (p.injured > 0 && c.isUser && medPlan >= 2 && rnd.nextDouble() < 0.15) p.injured--
+                    if (p.injured == 0) { p.treated = false; p.injType = 0 }
                 }
             }
             for (sp2 in listOf(c.sponsor2, c.sponsor3)) {
@@ -958,6 +969,7 @@ class Game(seed: Long) : Serializable {
         }
         freeAgents.remove(p)
         to.money -= fee
+        if (from != null && !from.isUser) settleSellOn(p, from, fee)
         p.clubId = to.id
         p.listedPrice = 0
         p.contract = contract
@@ -1014,17 +1026,21 @@ class Game(seed: Long) : Serializable {
 
     fun listPlayer(playerId: Int, price: Int) { findPlayer(playerId)?.let { if (it.clubId == userClubId) it.listedPrice = max(0, price) } }
 
-    fun respondOffer(offerId: Int, accept: Boolean): OfferResult {
+    /** clause: 0 sin cláusula, 1 recompra (el club paga 8% menos), 2 20% de la futura venta (paga 5% menos). */
+    fun respondOffer(offerId: Int, accept: Boolean, clause: Int = 0): OfferResult {
         val o = offers.firstOrNull { it.id == offerId } ?: return OfferResult(false, "La oferta ya no está vigente")
         if (!accept) { offers.remove(o); return OfferResult(true, "Oferta rechazada") }
         val uc = userClub
         val p = uc.players.firstOrNull { it.id == o.playerId } ?: run { offers.remove(o); return OfferResult(false, "El jugador ya no está") }
         if (uc.players.size <= 16) return OfferResult(false, "No puedes quedarte con menos de 16 jugadores.")
         val buyer = clubs[o.fromClubId]
-        if (buyer.money < o.fee) { offers.remove(o); return OfferResult(false, "El comprador ya no tiene fondos") }
-        transfer(p, buyer, o.fee, 3)
-        log("Vendiste a ${p.name} a ${buyer.name} por ${money(o.fee)}")
-        return OfferResult(true, "Vendido por ${money(o.fee)}")
+        val cl = clause.coerceIn(0, 2)
+        val fee = (o.fee * clauseDiscount(cl)).toInt()
+        if (buyer.money < fee) { offers.remove(o); return OfferResult(false, "El comprador ya no tiene fondos") }
+        transfer(p, buyer, fee, 3)
+        if (cl > 0) clauseList().add(SaleClause(p.id, buyer.id, fee, cl, season + (if (cl == 1) 2 else 4), season))
+        log("Vendiste a ${p.name} a ${buyer.name} por ${money(fee)}" + (when (cl) { 1 -> " con cláusula de recompra"; 2 -> " con 20% de la futura venta"; else -> "" }))
+        return OfferResult(true, "Vendido por ${money(fee)}" + (when (cl) { 1 -> ". Puedes recomprarlo por ${money((fee * 1.3).toInt())} durante 2 temporadas."; 2 -> ". Cobrarás el 20% de la ganancia si lo vuelven a vender."; else -> "" }))
     }
 
     fun sellNowValue(p: Player): Int = (Economy.value(p) * 0.6).toInt()
@@ -1181,6 +1197,7 @@ class Game(seed: Long) : Serializable {
 
         intlNoteF?.let { notes.add("🌐 Copas internacionales: $it"); intlNoteF = null }
         settleLoans(notes)
+        clausesEndSeason(notes)
 
         // envejecimiento, progresión, contratos y retiros
         val allPlayers = ArrayList<Player>()
@@ -1198,7 +1215,7 @@ class Game(seed: Long) : Serializable {
             if (p.age >= 27) p.pot = max(p.ovr, min(p.pot, p.ovr + 2))
             if (p.age >= 30) p.pot = p.ovr
             p.progress = 0.0; p.goals = 0; p.assists = 0; p.apps = 0; p.yellows = 0
-            p.fitness = 100; p.injured = 0; p.suspended = 0
+            p.fitness = 100; p.injured = 0; p.suspended = 0; p.treated = false; p.injType = 0
             p.role = 0
         }
         for (c in clubs) {
@@ -1385,7 +1402,7 @@ class Game(seed: Long) : Serializable {
                 Intensity.INTENSE -> p.fitness = max(35, p.fitness - 10)
             }
             val risk = when (c.intensity) { Intensity.LIGHT -> 0.0; Intensity.NORMAL -> 0.004; Intensity.INTENSE -> 0.02 }
-            if (p.injured == 0 && rnd.nextDouble() < risk) { p.injured = 1 + rnd.nextInt(2); log("${p.name} se lesionó entrenando.") }
+            if (p.injured == 0 && rnd.nextDouble() < risk) { hurt(p, 1 + rnd.nextInt(2)); if (p.injured > 0) log("${p.name} se lesionó entrenando (${injuryName(p)}).") }
             gains.add(Triple(p, x, up))
         }
         val ups = gains.count { it.third }
@@ -2408,6 +2425,227 @@ class Game(seed: Long) : Serializable {
             } else log("Torneo ${t.name} terminado. Campeón: ${clubs[t.champion].name}.")
         }
         return report
+    }
+
+    // ------------------------------------------------------------------ lesiones y médicos
+
+    var medPlan = 0; private set       // 0 ninguno, 1 preventivo, 2 intensivo
+
+    fun injuryName(p: Player): String = if (p.injured <= 0) "" else INJ_NAMES[(p.injType - 1).coerceIn(0, INJ_NAMES.size - 1).let { if (p.injType == 0) 1 else it }]
+
+    /** Aplica una lesión (si es más larga que la actual). El plan médico del usuario puede evitarla. */
+    private fun hurt(p: Player, weeks: Int) {
+        if (weeks <= p.injured) return
+        if (p.clubId == userClubId && medPlan > 0 && rnd.nextDouble() < (if (medPlan == 1) 0.15 else 0.30)) return
+        val w = min(weeks, 12)
+        val lo: Int; val hi: Int
+        when { w <= 1 -> { lo = 0; hi = 1 }; w <= 3 -> { lo = 1; hi = 3 }; w <= 5 -> { lo = 2; hi = 4 }; else -> { lo = 4; hi = 6 } }
+        p.injType = lo + rnd.nextInt(hi - lo + 1) + 1
+        p.injured = w
+        p.treated = false
+        if (p.clubId == userClubId) p.injCount++
+    }
+
+    fun medPlanCost(plan: Int = medPlan): Int =
+        (userClub.players.sumOf { it.wage } * doubleArrayOf(0.0, 0.006, 0.015)[plan.coerceIn(0, 2)]).toInt()
+
+    fun setMedPlan(plan: Int): OfferResult {
+        medPlan = plan.coerceIn(0, 2)
+        return OfferResult(true, if (medPlan == 0) "Plan médico desactivado." else "Plan ${MED_PLAN_NAMES[medPlan]}: ${money(medPlanCost())}/sem, ${if (medPlan == 1) "15%" else "30%"} menos de lesiones.")
+    }
+
+    fun treatWeeks(p: Player): Int = max(1, kotlin.math.ceil(p.injured * 0.35).toInt())
+    fun treatCost(p: Player): Int = (p.wage * 2 + 800) * treatWeeks(p)
+    fun surgeryCost(p: Player): Int = p.wage * 8 + 6000
+    fun canTreat(p: Player) = p.clubId == userClubId && p.injured >= 2 && !p.treated
+    fun canSurgery(p: Player) = p.clubId == userClubId && p.injured >= 5 && !p.treated
+
+    fun treatInjury(playerId: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
+        if (!canTreat(p)) return OfferResult(false, "No necesita tratamiento (o ya lo recibió).")
+        val cost = treatCost(p)
+        if (userClub.money < cost) return OfferResult(false, "No tienes ${money(cost)} para el tratamiento.")
+        val w = treatWeeks(p)
+        userClub.money -= cost
+        p.injured = max(1, p.injured - w); p.treated = true
+        return OfferResult(true, "Tratamiento intensivo: ${p.name} se recupera ${w} semana(s) antes (${money(cost)}).")
+    }
+
+    fun surgery(playerId: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
+        if (!canSurgery(p)) return OfferResult(false, "No se puede operar ahora.")
+        val cost = surgeryCost(p)
+        if (userClub.money < cost) return OfferResult(false, "No tienes ${money(cost)} para la operación.")
+        userClub.money -= cost
+        p.treated = true
+        return if (rnd.nextDouble() < 0.10) {
+            p.injured += 2; p.mood = (p.mood - 3).coerceIn(-50, 30)
+            OfferResult(false, "Complicación en la operación de ${p.name}: tardará 2 semanas más (${money(cost)}).")
+        } else {
+            val before = p.injured
+            p.injured = max(2, p.injured / 3)
+            OfferResult(true, "Operación exitosa: ${p.name} pasa de $before a ${p.injured} semanas (${money(cost)}).")
+        }
+    }
+
+    /** 0 bajo, 1 medio, 2 alto. */
+    fun injuryRisk(p: Player): Int {
+        var r = 0
+        if (p.fitness < 70) r++
+        if (p.fitness < 50) r++
+        if (p.injCount >= 3) r++
+        if (p.age >= 32) r++
+        return min(r, 2)
+    }
+
+    // ------------------------------------------------------------------ vestuario y capitán
+
+    private var captainIdF = 0         // id del capitán + 1 (0 = automático)
+    private var lockerF: LockerEvent? = null
+    fun lockerEvent(): LockerEvent? = lockerF
+
+    fun leadership(p: Player): Int =
+        (35 + (p.age - 21).coerceIn(-3, 16) * 2.2 + ((p.id.toLong() * 2654435761L) ushr 7) % 25 + min(p.caps, 20) * 0.6 + min(p.apps, 30) * 0.2).toInt().coerceIn(10, 99)
+
+    fun captain(): Player? {
+        val uc = userClub
+        val chosen = uc.players.firstOrNull { it.id == captainIdF - 1 }
+        if (chosen != null) return chosen
+        val xi = uc.lineup.toSet()
+        return uc.players.maxByOrNull { leadership(it) + (if (it.id in xi) 15 else 0) }
+    }
+    fun captainChosen(): Boolean = userClub.players.any { it.id == captainIdF - 1 }
+    fun setCaptain(playerId: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
+        captainIdF = p.id + 1
+        return OfferResult(true, "${p.name} es el nuevo capitán (liderazgo ${leadership(p)}).")
+    }
+    fun clearCaptain() { captainIdF = 0 }
+
+    fun captainFactor(xi: List<Player>): Double {
+        val cap = captain() ?: return 1.0
+        if (xi.none { it.id == cap.id }) return 1.0
+        var f = 1.0 + (leadership(cap) - 50) / 50.0 * 0.004
+        if (cap.moral < 45) f -= 0.003
+        return f
+    }
+
+    /** Química del vestuario 0..100. */
+    fun chemistry(): Int {
+        val pl = userClub.players
+        if (pl.isEmpty()) return 60
+        val avgMoral = pl.map { it.moral }.average()
+        val leaders = pl.map { leadership(it) }.sortedDescending().take(3).average()
+        val topNat = pl.groupBy { it.nat }.maxOf { it.value.size } / pl.size.toDouble()
+        val cohesion = 40 + topNat * 60
+        val stability = pl.count { it.contract >= 2 } * 100.0 / pl.size
+        return (0.45 * avgMoral + 0.2 * leaders + 0.15 * cohesion + 0.2 * stability).roundToInt().coerceIn(0, 100)
+    }
+    fun chemistryFactor(): Double = (1.0 + (chemistry() - 60) / 40.0 * 0.008).coerceIn(0.985, 1.012)
+
+    private fun genLocker() {
+        val uc = userClub
+        val pl = uc.players
+        if (pl.size < 8) return
+        val roll = rnd.nextInt(100)
+        val cap = captain()
+        if (roll < 45) {
+            val a = pl[rnd.nextInt(pl.size)]
+            val b = pl.filter { it.id != a.id && it.pos == a.pos }.ifEmpty { pl.filter { it.id != a.id } }.random(rnd)
+            lockerF = LockerEvent(0, a.id, b.id, "⚡ ${a.name} y ${b.name} discutieron fuerte en el entrenamiento.",
+                arrayListOf("🤝 Mediar${cap?.let { " (capitán ${it.name})" } ?: ""}", "💸 Multar a los dos", "🙈 Ignorarlo"), 0, slotIndex)
+        } else if (roll < 75) {
+            val cost = (pl.sumOf { it.wage } * 0.25).toInt()
+            lockerF = LockerEvent(1, -1, -1, "🍽 El plantel propone una cena de equipo para unirse más. Costaría ${money(cost)}.",
+                arrayListOf("Pagar la cena (${money(cost)})", "No, ahora no"), cost, slotIndex)
+        } else {
+            val a = pl[rnd.nextInt(pl.size)]
+            lockerF = LockerEvent(2, a.id, -1, "🌙 ${a.name} llegó tarde al entrenamiento tras una salida nocturna.",
+                arrayListOf("😇 Perdonarlo", "📋 Sancionarlo (multa de una semana de sueldo)"), 0, slotIndex)
+        }
+    }
+
+    fun resolveLocker(choice: Int): OfferResult {
+        val e = lockerF ?: return OfferResult(false, "No hay nada pendiente en el vestuario.")
+        val uc = userClub
+        val a = uc.players.firstOrNull { it.id == e.aId }
+        val b = uc.players.firstOrNull { it.id == e.bId }
+        fun mood(p: Player?, d: Int) { p?.let { it.mood = (it.mood + d).coerceIn(-50, 30) } }
+        var msg = ""
+        when (e.kind) {
+            0 -> when (choice) {
+                0 -> {
+                    val chance = 40 + (captain()?.let { leadership(it) } ?: 50) / 2
+                    if (rnd.nextInt(100) < chance) { mood(a, 3); mood(b, 3); msg = "La mediación funcionó: ${a?.name} y ${b?.name} hicieron las paces. 🤝" }
+                    else { mood(a, -2); mood(b, -2); msg = "La mediación no sirvió: siguen enfadados." }
+                }
+                1 -> { mood(a, -3); mood(b, -3); for (p in uc.players) if (p.id != e.aId && p.id != e.bId) mood(p, 1); msg = "Los multaste: el resto del vestuario respeta la disciplina." }
+                else -> if (rnd.nextBoolean()) { mood(a, -4); mood(b, -4); msg = "Ignoraste la pelea y creció el mal ambiente." } else msg = "La pelea se olvidó sola."
+            }
+            1 -> if (choice == 0) {
+                if (uc.money < e.cost) return OfferResult(false, "No tienes ${money(e.cost)} para la cena.")
+                uc.money -= e.cost
+                for (p in uc.players) mood(p, 4)
+                msg = "Gran cena de equipo: el ánimo sube en todo el vestuario. 🍽"
+            } else msg = "Sin cena. El plantel lo entiende."
+            else -> if (choice == 0) { mood(a, 2); for (p in uc.players) if (p.id != e.aId) mood(p, -1); msg = "Lo perdonaste, pero otros lo vieron mal." }
+                else { val fine = a?.wage ?: 0; uc.money += fine; mood(a, -2); for (p in uc.players) if (p.id != e.aId) mood(p, 1); msg = "Sanción aplicada (+${money(fine)}). El grupo valora la disciplina." }
+        }
+        lockerF = null
+        log("🗣 Vestuario: $msg")
+        return OfferResult(true, msg)
+    }
+
+    // ------------------------------------------------------------------ cláusulas de venta
+
+    private var clausesF: ArrayList<SaleClause>? = null
+    fun saleClauses(): List<SaleClause> = clausesF ?: emptyList()
+    private fun clauseList(): ArrayList<SaleClause> { var l = clausesF; if (l == null) { l = ArrayList(); clausesF = l }; return l }
+    fun clauseDiscount(type: Int) = when (type) { 1 -> 0.92; 2 -> 0.95; else -> 1.0 }
+    fun buyBackPrice(c: SaleClause): Int = (c.saleFee * 1.30).toInt()
+
+    fun exerciseBuyBack(playerId: Int): OfferResult {
+        val c = saleClauses().firstOrNull { it.playerId == playerId && it.type == 1 } ?: return OfferResult(false, "No tienes recompra de ese jugador.")
+        val p = findPlayer(playerId) ?: return OfferResult(false, "Jugador no encontrado")
+        val uc = userClub
+        if (c.untilSeason < season) { clauseList().remove(c); return OfferResult(false, "La recompra caducó.") }
+        if (p.clubId != c.holderId) return OfferResult(false, "${p.name} ya no está en ese club.")
+        val price = buyBackPrice(c)
+        if (uc.players.size >= 30) return OfferResult(false, "Plantilla llena (máx. 30).")
+        if (uc.money < price) return OfferResult(false, "Necesitas ${money(price)}.")
+        val holder = clubs[c.holderId]
+        if (holder.players.size <= 17) return OfferResult(false, "${holder.name} se quedaría sin plantilla.")
+        transfer(p, uc, price, 3)
+        clauseList().remove(c)
+        log("🔙 Ejerciste la recompra de ${p.name} por ${money(price)}.")
+        return OfferResult(true, "¡${p.name} vuelve a tu club por ${money(price)}!")
+    }
+
+    private fun settleSellOn(p: Player, from: Club, fee: Int) {
+        val c = saleClauses().firstOrNull { it.playerId == p.id && it.type == 2 && it.holderId == from.id } ?: return
+        val profit = fee - c.saleFee
+        clauseList().remove(c)
+        if (profit > 0) {
+            val share = (profit * 0.20).toInt()
+            userClub.money += share
+            val tl = transferLogList()
+            tl.add(0, "T$season · 💶 Cláusula de futura venta: ${p.name} se traspasó por ${money(fee)} · recibes ${money(share)}")
+            log("💶 Cláusula de futura venta de ${p.name}: +${money(share)}.")
+        }
+    }
+
+    private fun clausesEndSeason(notes: MutableList<String>) {
+        clauseList().removeAll { it.untilSeason < season || findPlayer(it.playerId) == null }
+        for (c in ArrayList(saleClauses().filter { it.type == 2 })) {
+            val p = findPlayer(c.playerId) ?: continue
+            val holder = clubs[c.holderId]
+            if (p.clubId != holder.id || holder.players.size <= 17) continue
+            val price = askingPrice(p)
+            if (price < c.saleFee * 1.10 || rnd.nextDouble() > 0.5) continue
+            val buyer = clubs.filter { !it.isUser && it.id != holder.id && it.players.size < 29 && it.money >= price }.randomOrNull(rnd) ?: continue
+            transfer(p, buyer, price, 3)
+            notes.add("💶 ${p.name} fue vendido por ${holder.name} a ${buyer.name} por ${money(price)}: cobras tu parte por la cláusula.")
+        }
     }
 
     // ------------------------------------------------------------------ clásicos y rivalidad

@@ -198,6 +198,8 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 }
                 "museum" -> MuseumPage(g)
                 "rivalry" -> RivalryPage(g)
+                "medical" -> MedicalPage(vm, g)
+                "locker" -> LockerPage(vm, g)
                 "loans" -> LoansPage(vm, g)
                 "ach" -> AchievementsPage(vm, g)
                 "tournament" -> TournamentPanel(vm, g)
@@ -207,7 +209,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 "sponsor" -> SponsorsPage(vm, g)
                 "staff" -> StaffPage(vm, g)
                 "contracts" -> ContractsPage(g)
-                "transfers" -> TransfersPage(g)
+                "transfers" -> TransfersPage(vm, g)
                 "calendar" -> CalendarPage(vm, g)
                 "academy" -> AcademyPanel(vm, g)
                 "training" -> TrainingSettingsPanel(vm, g)
@@ -235,6 +237,8 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
         MenuGroup("Club", listOf(
             MenuItem("🏟", "Estadio", "Capacidad ${c.capacity} · entradas €${c.ticketPrice}") { page = "stadium" },
             MenuItem("🏆", "Museo del club", "${c.titles} ligas · ${c.cups} copas") { page = "museum" },
+            MenuItem("🏥", "Parte médico", "${c.players.count { it.injured > 0 }} lesionados · plan ${Game.MED_PLAN_NAMES[g.medPlan]}") { page = "medical" },
+            MenuItem("🗣", "Vestuario y capitán", "Química ${g.chemistry()} · © ${g.captain()?.name ?: "—"}", if (g.lockerEvent() != null) "Decidir" else "") { page = "locker" },
             MenuItem("🔥", "Rivalidad y clásicos", g.rival()?.let { "vs ${it.name} · ${g.classicW}G ${g.classicD}E ${g.classicL}P" } ?: "Tu rival histórico") { page = "rivalry" },
             MenuItem("🔁", "Cesiones", "${g.loanCount(false)} cedidos · ${g.loanCount(true)} recibidos") { page = "loans" },
             MenuItem("🏅", "Logros", "${g.achUnlockedCount()}/${g.achList().size} conseguidos", if (g.achClaimableCount() > 0) "${g.achClaimableCount()} premios" else "") { page = "ach" },
@@ -278,7 +282,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
 }
 
 private fun pageTitle(p: String) = when (p) {
-    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "rivalry" -> "Rivalidad y clásicos"; "loans" -> "Cesiones"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"
+    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"
     "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinadores"; "staff" -> "Cuerpo técnico"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
     "calendar" -> "Calendario"; "academy" -> "Academia"; "training" -> "Entrenamiento"; "guide" -> "Guía del mánager"
     "account" -> "Código, copia y carrera"; else -> "Más"
@@ -351,9 +355,11 @@ private fun ContractsPage(g: Game) {
 }
 
 @Composable
-private fun TransfersPage(g: Game) {
+private fun TransfersPage(vm: GameViewModel, g: Game) {
     val h = g.transferHistory()
+    ClausesPanel(vm, g)
     if (h.isEmpty()) { Panel { Text("Aún no has fichado ni vendido jugadores.", color = C.Dim) }; return }
+    SectionTitle("Movimientos")
     Panel { for (t in h) Text(t, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp)) }
 }
 
