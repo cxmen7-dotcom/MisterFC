@@ -64,12 +64,76 @@ object Countries {
             l("García,Fernández,González,Rodríguez,López,Martínez,Sánchez,Pérez,Gómez,Martín,Jiménez,Ruiz,Hernández,Díaz,Moreno,Muñoz,Álvarez,Romero,Alonso,Gutiérrez,Navarro,Torres,Domínguez,Vázquez,Ramos,Gil,Serrano,Blanco,Molina,Morales,Suárez,Ortega,Delgado,Castro,Ortiz,Rubio,Marín,Sanz,Iglesias,Núñez")
         ),
         Country(
-            6, "Inglaterra", "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F", "Liga Inglesa", listOf("División 1", "División 2", "División 3", "División 4"),
+            6, "Inglaterra", "🇬🇧", "Liga Inglesa", listOf("División 1", "División 2", "División 3", "División 4"),
             "Intensidad, balón largo y estadios", true,
             l("Town,United,Rovers,Athletic,Albion,Wanderers,Rangers,City,County,Borough,Vale,Orient"),
             l("Ashbourne,Bideford,Cheshunt,Dunstable,Eastleigh,Fareham,Gosport,Kendal,Lymington,Marlow,Newbury,Oakham,Penrith,Ramsgate,Stroud,Uckfield,Wetherby,Alnwick,Bakewell,Buxton,Corby,Crewe,Dorking,Evesham,Frome,Grantham,Hexham,Ilkley,Keswick,Louth,Malvern,Nantwich,Ormskirk,Pickering,Ripon,Skipton,Thirsk,Tiverton,Wantage,Whitby,Wincanton,Witney,Yarm,Banbury,Bicester,Cirencester"),
             l("Jack,Harry,Oliver,George,Charlie,Jacob,Thomas,Oscar,William,James,Joshua,Liam,Callum,Connor,Ryan,Luke,Ben,Sam,Daniel,Reece,Jordan,Kyle,Declan,Ethan,Mason,Nathan,Tyler,Adam,Alfie,Archie,Freddie,Harvey,Leon,Marcus,Ollie,Rhys,Scott,Toby,Zach,Dominic"),
             l("Smith,Jones,Taylor,Brown,Williams,Wilson,Evans,Thomas,Roberts,Johnson,Walker,Wright,Robinson,Thompson,White,Hughes,Edwards,Green,Hall,Wood,Harris,Lewis,Martin,Jackson,Clarke,Turner,Hill,Scott,Cooper,Morris,Ward,Moore,King,Watson,Baker,Harrison,Morgan,Patel,Murphy,Bennett")
+        ),
+        Country(
+            7, "Uruguay", "🇺🇾", "Liga Uruguaya", listOf("Primera", "Segunda", "Tercera", "Cuarta"),
+            "Garra charrúa y fútbol de barrio", false,
+            l("Atlético,Unión,Deportivo,Juventud,Sporting,Academia,Zorros,Teros,Carpinchos,Ñandúes,Horneros,Gauchos"),
+            l("Salto,Paysandú,Rivera,Tacuarembó,Melo,Mercedes,Artigas,Minas,Maldonado,Durazno,Florida,Colonia,Rocha,Treinta y Tres,Fray Bentos,Trinidad,San José,Canelones,Las Piedras,Pando,Dolores,Young,Carmelo,Rosario,Nueva Helvecia,Tala,Santa Lucía,Aiguá,Bella Unión,Chuy,Castillos,Lascano,San Carlos,Piriápolis,Atlántida,Salinas,Progreso,Sauce,Cardona,Juan Lacaze"),
+            l("Santiago,Matías,Nicolás,Facundo,Agustín,Maximiliano,Emiliano,Federico,Gonzalo,Sebastián,Martín,Rodrigo,Diego,Bruno,Joaquín,Franco,Lucas,Ignacio,Mauricio,Leandro,Gastón,Ezequiel,Ramiro,Bautista,Thiago,Valentín,Marcelo,Alejandro,Gerardo,Álvaro,Cristian,Damián,Fabricio,Guillermo,Hernán,Jonathan,Kevin,Nahuel,Octavio,Pablo"),
+            l("Rodríguez,Fernández,González,Pérez,Silva,Núñez,Techera,Acosta,Benítez,Cabrera,Correa,Díaz,Duarte,Ferreira,Gutiérrez,Machado,Maidana,Olivera,Pintos,Rivero,Sosa,Suárez,Viera,Zabala,Barrios,Cardozo,De León,Delgado,Echeverría,Garay,López,Márquez,Medina,Méndez,Morales,Ortiz,Pereira,Ramos,Rocha,Romero")
+        ),
+        Country(
+            8, "Chile", "🇨🇱", "Liga Chilena", listOf("Primera", "Segunda", "Tercera", "Cuarta"),
+            "Pasión del sur y garra andina", false,
+            l("Unión,Deportivo,Atlético,Juventud,Sporting,Academia,Cóndores,Pumas,Zorros,Guanacos,Copihues,Araucanos"),
+            l("Rancagua,Talca,Curicó,Chillán,Concepción,Temuco,Valdivia,Osorno,Puerto Montt,Punta Arenas,Coquimbo,La Serena,Ovalle,Illapel,Los Andes,San Felipe,Quillota,Quilpué,Melipilla,Talagante,Linares,Cauquenes,Angol,Lautaro,Villarrica,Pucón,Castro,Ancud,Coyhaique,Calama,Antofagasta,Iquique,Arica,Copiapó,Vallenar,San Antonio,Peñaflor,Buin,Los Ángeles,Lota"),
+            l("Matías,Benjamín,Vicente,Martín,Joaquín,Tomás,Agustín,Maximiliano,Cristóbal,Sebastián,Felipe,Nicolás,Diego,Ignacio,Javier,Gonzalo,Esteban,Claudio,Marcelo,Rodrigo,Patricio,Eduardo,Mauricio,Bastián,Fabián,Iván,Jorge,Luis,Pablo,Camilo,Renato,Sergio,Ricardo,Andrés,Franco,Gabriel,Héctor,Alexis,Arturo,Marco"),
+            l("González,Muñoz,Rojas,Díaz,Pérez,Soto,Contreras,Silva,Martínez,Sepúlveda,Morales,Rodríguez,López,Fuentes,Hernández,Torres,Araya,Flores,Espinoza,Valenzuela,Castillo,Tapia,Reyes,Gutiérrez,Castro,Pizarro,Álvarez,Vásquez,Sánchez,Fernández,Ramírez,Carrasco,Gómez,Cortés,Herrera,Núñez,Jara,Vergara,Rivera,Figueroa")
+        ),
+        Country(
+            9, "Perú", "🇵🇪", "Liga Peruana", listOf("Primera", "Segunda", "Tercera", "Cuarta"),
+            "Altura, garra y hinchada fiel", false,
+            l("Cóndores,Pumas,Alpacas,Vicuñas,Jaguares,Unión,Deportivo,Atlético,Juventud,Sporting,Academia,Inti"),
+            l("Huancayo,Ayacucho,Cusco,Arequipa,Tacna,Moquegua,Puno,Juliaca,Cajamarca,Chachapoyas,Tarapoto,Moyobamba,Iquitos,Pucallpa,Huaraz,Chimbote,Trujillo,Chiclayo,Piura,Tumbes,Sullana,Huánuco,Tarma,Jauja,Abancay,Andahuaylas,Ica,Pisco,Chincha,Cañete,Huacho,Barranca,Huaral,Tingo María,Puerto Maldonado,Sicuani,Yurimaguas,Talara,Paita,Lambayeque"),
+            l("Luis,Carlos,José,Juan,Miguel,Jorge,Víctor,César,Percy,Jefferson,Christian,Paolo,Renato,André,Edison,Raúl,Alberto,Wilmer,Anderson,Jhon,Kevin,Diego,Marco,Álex,Aldo,Pedro,Rodrigo,Fernando,Hugo,Óscar,Segundo,Eder,Brian,Joao,Gianluca,Piero,Sergio,Andy,Edgar,Yoshimar"),
+            l("Quispe,Flores,Rodríguez,Sánchez,García,Huamán,Mamani,Chávez,Ramos,Torres,Vásquez,Díaz,Rojas,Castillo,Gonzales,Cruz,Vargas,Ríos,Cárdenas,Salazar,Guerrero,Paredes,Zegarra,Tapia,Palomino,Condori,Aguilar,Cáceres,Lara,Mendoza,Espinoza,Ortiz,Valverde,Carrillo,Farfán,Reyna,Hurtado,Gamarra,Ugarte,Salas")
+        ),
+        Country(
+            10, "Ecuador", "🇪🇨", "Liga Ecuatoriana", listOf("Primera", "Segunda", "Tercera", "Cuarta"),
+            "Fútbol de altura y velocidad", false,
+            l("Cóndores,Pumas,Lobos,Tigres,Unión,Deportivo,Atlético,Juventud,Sporting,Academia,Delfines,Venados"),
+            l("Ambato,Riobamba,Latacunga,Loja,Cuenca,Azogues,Machala,Portoviejo,Manta,Esmeraldas,Ibarra,Tulcán,Quevedo,Babahoyo,Milagro,Daule,Santo Domingo,Puyo,Tena,Macas,Zamora,Guaranda,Otavalo,Cayambe,Salinas,Playas,Jipijapa,Chone,Pasaje,Santa Rosa,Huaquillas,Cotacachi,Pelileo,Baños,Alausí,Catamayo,Macará,Vinces,Samborondón,Montecristi"),
+            l("Luis,Carlos,José,Juan,Miguel,Jorge,Byron,Christian,Jefferson,Joao,Kevin,Brayan,Alan,Ángel,Erick,Enner,Moisés,Pervis,Piero,Gonzalo,Félix,Michael,Jhon,Bryan,Jordy,Segundo,Washington,Fidel,Édison,Wilmer,Cléver,Darío,Marlon,Pedro,Renato,Anderson,Diego,Alexander,Cristian,Ronald"),
+            l("Cevallos,Caicedo,Mina,Estupiñán,Preciado,Plata,Páez,Hincapié,Palacios,Arboleda,Castillo,Ibarra,Torres,Quiñónez,Valencia,Vera,Cortez,Ayoví,Ordóñez,Mendoza,Rodríguez,González,Aguirre,Banguera,Chila,Mercado,Intriago,Franco,Ortiz,Sornoza,Cifuentes,Gruezo,Ramírez,Lastra,Pineida,Bolaños,Corozo,Angulo,Minda,Arreaga")
+        ),
+        Country(
+            11, "Portugal", "🇵🇹", "Liga Portuguesa", listOf("Primeira", "Segunda", "Terceira", "Quarta"),
+            "Técnica, talento y mucha cantera", false,
+            l("Académico,União,Desportivo,Atlético,Juventude,Naval,Leões,Águias,Lobos,Falcões,Tubarões,Estrela"),
+            l("Aveiro,Viseu,Guarda,Covilhã,Castelo Branco,Portalegre,Évora,Beja,Faro,Lagos,Tavira,Olhão,Setúbal,Barreiro,Almada,Sintra,Cascais,Mafra,Torres Vedras,Leiria,Tomar,Santarém,Coimbra,Figueira,Viana,Braga,Guimarães,Barcelos,Chaves,Bragança,Vila Real,Lamego,Peniche,Caldas,Abrantes,Elvas,Estremoz,Sines,Silves,Loulé"),
+            l("João,Pedro,Rui,Tiago,Miguel,André,Bruno,Diogo,Rafael,Nuno,Ricardo,Gonçalo,Hugo,Filipe,Luís,Tomás,Francisco,Duarte,Carlos,Vasco,Daniel,Fábio,Sérgio,Marco,Paulo,Jorge,Henrique,Eduardo,Samuel,Gil,Rúben,Cláudio,Simão,Afonso,Mário,Nélson,Ivo,Vítor,Renato,Alexandre"),
+            l("Silva,Santos,Ferreira,Pereira,Oliveira,Costa,Rodrigues,Martins,Jesus,Sousa,Fernandes,Gonçalves,Gomes,Lopes,Marques,Alves,Almeida,Ribeiro,Pinto,Carvalho,Teixeira,Moreira,Correia,Mendes,Nunes,Soares,Vieira,Monteiro,Cardoso,Rocha,Raposo,Neves,Coelho,Cruz,Cunha,Pires,Ramos,Reis,Simões,Antunes")
+        ),
+        Country(
+            12, "Italia", "🇮🇹", "Liga Italiana", listOf("Prima", "Seconda", "Terza", "Quarta"),
+            "Defensa de hierro y táctica", false,
+            l("Audace,Virtus,Fortitudo,Unione,Atletico,Sporting,Libertas,Aurora,Alba,Stella,Leoni,Aquile"),
+            l("Faenza,Imola,Cesena,Rimini,Forlì,Ravenna,Lecco,Como,Varese,Cremona,Mantova,Lodi,Pavia,Biella,Novara,Asti,Cuneo,Savona,Imperia,Lucca,Prato,Pistoia,Siena,Arezzo,Grosseto,Perugia,Terni,Foligno,Latina,Frosinone,Viterbo,Teramo,Chieti,Pescara,Campobasso,Benevento,Avellino,Salerno,Potenza,Matera"),
+            l("Marco,Luca,Andrea,Matteo,Davide,Simone,Alessandro,Francesco,Lorenzo,Giovanni,Antonio,Stefano,Federico,Riccardo,Fabio,Daniele,Roberto,Paolo,Nicola,Giuseppe,Mattia,Gabriele,Emanuele,Enrico,Claudio,Massimo,Michele,Salvatore,Vincenzo,Pietro,Filippo,Samuele,Leonardo,Tommaso,Edoardo,Giacomo,Valerio,Cristian,Diego,Raffaele"),
+            l("Rossi,Russo,Ferrari,Esposito,Bianchi,Romano,Colombo,Ricci,Marino,Greco,Bruno,Gallo,Conti,De Luca,Mancini,Costa,Giordano,Rizzo,Lombardi,Moretti,Barbieri,Fontana,Santoro,Mariani,Rinaldi,Caruso,Ferrara,Galli,Martini,Leone,Longo,Gentile,Martinelli,Vitale,Lombardo,Serra,Coppola,De Santis,Marchetti,Testa")
+        ),
+        Country(
+            13, "Alemania", "🇩🇪", "Liga Alemana", listOf("Erste", "Zweite", "Dritte", "Vierte"),
+            "Orden, físico y mentalidad ganadora", false,
+            l("Sportfreunde,Concordia,Fortuna,Rot-Weiß,Blau-Weiß,Teutonia,Viktoria,Preußen,Falken,Adler,Löwen,Wölfe"),
+            l("Detmold,Lippstadt,Siegen,Hamm,Münster,Osnabrück,Oldenburg,Emden,Lüneburg,Celle,Göttingen,Hildesheim,Goslar,Stendal,Dessau,Cottbus,Görlitz,Bautzen,Plauen,Zwickau,Gera,Jena,Weimar,Erfurt,Gotha,Suhl,Fulda,Hanau,Gießen,Marburg,Koblenz,Trier,Bingen,Worms,Speyer,Landau,Offenburg,Konstanz,Ulm,Aalen"),
+            l("Lukas,Leon,Finn,Jonas,Felix,Paul,Maximilian,Tim,Jan,Niklas,Moritz,Tobias,Florian,Kevin,Marcel,Dominik,Sebastian,Stefan,Thomas,Michael,Andreas,Christian,Daniel,Markus,Patrick,Philipp,Fabian,Julian,Lars,Nils,Jannik,Timo,Max,Sven,Matthias,Kai,Robin,Benedikt,Dennis,Erik"),
+            l("Müller,Schmidt,Schneider,Fischer,Weber,Meyer,Wagner,Becker,Schulz,Hoffmann,Schäfer,Koch,Bauer,Richter,Klein,Wolf,Schröder,Neumann,Schwarz,Zimmermann,Braun,Krüger,Hofmann,Hartmann,Lange,Schmitt,Werner,Krause,Meier,Lehmann,Schmid,Schulze,Maier,Köhler,Herrmann,König,Walter,Mayer,Huber,Kaiser")
+        ),
+        Country(
+            14, "Francia", "🇫🇷", "Liga Francesa", listOf("Première", "Deuxième", "Troisième", "Quatrième"),
+            "Talento joven y velocidad", false,
+            l("Étoile,Union,Athlétic,Espérance,Avenir,Jeunesse,Faucons,Loups,Lions,Aigles,Renards,Coqs"),
+            l("Albi,Agen,Auch,Tarbes,Pau,Bayonne,Dax,Périgueux,Brive,Tulle,Aurillac,Rodez,Millau,Narbonne,Béziers,Sète,Nîmes,Alès,Orange,Cavaillon,Arles,Martigues,Toulon,Fréjus,Cannes,Antibes,Grasse,Gap,Digne,Annecy,Chambéry,Valence,Montélimar,Vienne,Roanne,Vichy,Moulins,Nevers,Auxerre,Troyes"),
+            l("Lucas,Hugo,Louis,Gabriel,Jules,Arthur,Théo,Nathan,Mathis,Enzo,Clément,Maxime,Antoine,Alexandre,Romain,Julien,Nicolas,Thomas,Baptiste,Quentin,Kévin,Florian,Anthony,Mathieu,Valentin,Dylan,Corentin,Adrien,Rémi,Yanis,Karim,Samuel,Ousmane,Moussa,Bastien,Loïc,Sofiane,Axel,Tristan,Léo"),
+            l("Martin,Bernard,Dubois,Thomas,Robert,Richard,Petit,Durand,Leroy,Moreau,Simon,Laurent,Lefebvre,Michel,Garcia,David,Bertrand,Roux,Vincent,Fournier,Morel,Girard,André,Mercier,Dupont,Lambert,Bonnet,François,Martinez,Legrand,Garnier,Faure,Rousseau,Blanc,Guérin,Muller,Henry,Roussel,Nicolas,Perrin")
         )
     )
 

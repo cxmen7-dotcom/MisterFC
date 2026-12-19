@@ -3134,7 +3134,8 @@ class Game(seed: Long) : Serializable {
 
     private fun playNationsCup(kind: Int) {
         val cup = NationsCup(kind, season)
-        val ids = (Countries.all).map { it.id }
+        val rs = java.util.Random(season * 7919L + kind * 53L + country)
+        val ids = listOf(country) + Countries.all.map { it.id }.filter { it != country }.shuffled(rs).take(5)
         val topXI = clubs.flatMap { it.players }.filter { it.nat == country }.sortedByDescending { it.ovr }.take(11)
         val homeLevel = if (topXI.isEmpty()) 60.0 else topXI.map { it.ovr }.average()
         val r = java.util.Random(season * 1009L + kind * 31L + clubs.size)

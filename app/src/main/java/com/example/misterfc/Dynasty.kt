@@ -617,7 +617,7 @@ fun RankingPanel(g: Game) {
 
 @Composable
 fun ExplorePanel(g: Game) {
-    Text("Tu carrera se juega en un solo país. Estos son los 6 campeonatos del juego:", color = C.Dim, fontSize = 13.sp,
+    Text("Tu carrera se juega en un solo país. Estos son los 14 países del juego:", color = C.Dim, fontSize = 13.sp,
         modifier = Modifier.padding(vertical = 4.dp))
     for (ct in com.example.misterfc.engine.Countries.all) {
         val mine = ct.id == g.country

@@ -96,7 +96,7 @@ fun HalftimeDialog(vm: GameViewModel, g: Game) {
                 Button(onClick = { vm.finishLive() }, modifier = Modifier.fillMaxWidth().height(54.dp).padding(bottom = 4.dp)) {
                     Text("▶ Empezar la segunda parte", fontWeight = FontWeight.Black, fontSize = 16.sp)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(56.dp))
             }
         }
     }

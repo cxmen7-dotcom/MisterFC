@@ -552,7 +552,7 @@ fun nationsCheck() {
     check(c != null, "la copa se juega al final de la temporada")
     if (c != null) {
         check(c.lines.size == 9, "9 partidos (6 de grupo, 2 semis, final): ${c.lines.size}")
-        check(c.champion in 1..6 && c.runnerUp in 1..6 && c.champion != c.runnerUp, "campeón ${c.champion}, finalista ${c.runnerUp}")
+        check(c.champion in 1..14 && c.runnerUp in 1..14 && c.champion != c.runnerUp, "campeón ${c.champion}, finalista ${c.runnerUp}")
         check(c.tables.size == 2 && c.groups.flatten().distinct().size == 6, "dos grupos de 3")
         check(c.scorers.isNotEmpty() || c.lines.all { it.contains(" 0-0 ") }, "hay goleadores")
         val capped = g.clubs.flatMap { it.players }.count { it.caps > 0 }
@@ -585,7 +585,7 @@ fun nationsCheck() {
 fun tournCheck() {
     println("== Torneos especiales y formaciones ==")
     val t0 = 1_700_000_000_000L
-    val g = Game.create(123); g.startOwnClub("Tor", 5, "Torneo FC", t0)
+    val g = Game.create(321); g.startOwnClub("Tor", 5, "Torneo FC", t0)
     val uc = g.userClub
     uc.money = 10_000_000
     check(Formation.values().size >= 13, "más formaciones (${Formation.values().size})")
@@ -902,7 +902,7 @@ fun extrasCheck2() {
 fun extrasCheck3() {
     println("== Lesiones, vestuario y cláusulas ==")
     val t0 = 1_700_000_000_000L
-    val g = Game.create(909); g.startOwnClub("Med", 5, "Medico FC", t0)
+    val g = Game.create(912); g.startOwnClub("Med", 5, "Medico FC", t0)
     val uc = g.userClub
     uc.money = 10_000_000
     // lesiones: forzar partidos hasta que haya lesionados
