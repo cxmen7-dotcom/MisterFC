@@ -619,43 +619,21 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
 fun AuctionCard(vm: GameViewModel, g: Game, a: Auction, now: Long, onBid: () -> Unit) {
     val p = g.auctionPlayer(a) ?: return
     val mine = a.bidderId == g.userClubId
-    val pr = g.scoutedPotential(p)
-    Panel(color = if (a.gem) Color(0xFF241F10) else C.Card) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (g.isFav(p.id)) "★" else "☆", color = C.Gold, fontSize = 20.sp,
-                        modifier = Modifier.clickable { vm.act { it.toggleFav(p.id) } }.padding(end = 8.dp))
-                    Text("${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SpotChip(p); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
-                }
-                Text("${g.clubs[a.sellerId].name} · pot ${pr.first}-${pr.last}", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                RatingBadge(p.ovr)
-                Spacer(Modifier.height(4.dp))
-                Text("💰 ${g.money(a.bid)}", color = C.Gold, fontWeight = FontWeight.Black)
-                Text(if (a.bidderId < 0) "salida" else "puja actual", color = C.Dim, fontSize = 11.sp)
-            }
+    val seller = g.clubs.getOrNull(a.sellerId)
+    MarketPlayerCard(
+        vm, g, p, seller?.name ?: "", if (seller != null) com.example.misterfc.engine.Kits.of(seller) else com.example.misterfc.engine.Kits.of(g.userClub),
+        g.money(a.bid), (if (a.bidderId < 0) "salida" else "puja actual") + " · cierra en ${countdownText(a.endsAt - now)}",
+        bg = if (a.gem) Color(0xFF241F10) else C.Card,
+        extra = {
+            if (a.gem) Text("💎 JOYA ÚNICA", color = C.Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            else if (g.isProdigy(p)) Text("🌟 PRODIGIO", color = Color(0xFFB388FF), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            else if (g.isPromising(p)) Text("🌱 PROMESA", color = C.Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            Text("Valor ${g.money(Economy.value(p))}", color = C.Dim, fontSize = 11.sp)
+            if (mine) Text("Vas ganando", color = C.Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            else if (a.outbid) Text("Te superaron", color = C.Red, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f)) {
-                run {
-                    val ap = g.auctionPlayer(a)
-                    if (a.gem) Text("💎 JOYA ÚNICA", color = C.Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    else if (ap != null && g.isProdigy(ap)) Text("🌟 PRODIGIO", color = Color(0xFFB388FF), fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                    else if (ap != null && g.isPromising(ap)) Text("🌱 PROMESA", color = C.Accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                }
-                Text("Valor ${g.money(Economy.value(p))} · termina en ${countdownText(a.endsAt - now)}", color = C.Dim, fontSize = 12.sp)
-                if (mine) Text("Vas ganando", color = C.Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                else if (a.outbid) Text("Te superaron", color = C.Red, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
-            Button(onClick = onBid) { Text(if (mine) "Subir" else "Pujar") }
-        }
+    ) {
+        CardButton(if (mine) "Subir" else "Pujar", C.Accent, onBid)
     }
 }
 

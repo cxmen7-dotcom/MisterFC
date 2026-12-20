@@ -2173,6 +2173,20 @@ class Game(seed: Long) : Serializable {
         return OfferResult(true, "Informe listo: potencial real de ${p.name} = ${p.pot}")
     }
 
+    /** Ojeo masivo: revela el potencial real de varios jugadores a la vez (a mitad de precio cada uno). */
+    fun scoutManyCost(ids: List<Int>): Int =
+        (scoutCost() * 0.5 * ids.distinct().take(30).mapNotNull { findPlayer(it) }.count { !isScouted(it) }).toInt()
+
+    fun scoutMany(ids: List<Int>): OfferResult {
+        val ps = ids.distinct().take(30).mapNotNull { findPlayer(it) }.filter { !isScouted(it) }
+        if (ps.isEmpty()) return OfferResult(true, "Ya conoces el potencial de todos.")
+        val cost = (scoutCost() * 0.5 * ps.size).toInt()
+        if (userClub.money - blockedMoney() < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
+        userClub.money -= cost
+        for (p in ps) scoutedSet().add(p.id)
+        return OfferResult(true, "Informe listo: potencial real de ${ps.size} jugadores (${money(cost)}).")
+    }
+
     /** Ojeo gratuito diario: descubre jóvenes con potencial. */
     fun dailyScout(day: Long): OfferResult {
         if (lastScoutDay == day) return OfferResult(false, "Tus ojeadores ya trabajaron hoy. Vuelve mañana.")
