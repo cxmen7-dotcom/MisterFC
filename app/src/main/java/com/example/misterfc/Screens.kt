@@ -68,6 +68,8 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
     val rank = table.indexOfFirst { it.clubId == c.id } + 1
     var preview by remember { mutableStateOf(false) }
 
+    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxWidth().height(260.dp).background(Brush.verticalGradient(listOf(C.Glow.copy(alpha = 0.55f), Color.Transparent))))
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text("Temp. ${g.season} · ${g.currentSlotLabel()}", color = C.Dim, fontSize = 14.sp,
             modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
@@ -75,14 +77,14 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
         // Tarjeta del club
         Box(
             Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(28.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF3B1E26), C.Card))).padding(18.dp)
+                .background(Brush.linearGradient(listOf(Color(0xFF1A2A4A), Color(0xFF10203A)))).border(1.dp, Color(0xFF2C3A57), RoundedCornerShape(28.dp)).padding(18.dp)
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ClubBadge(c.name, c.id, 68.dp, vm.crest)
                     Spacer(Modifier.width(16.dp))
                     Column {
-                        Text(c.name, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                        Text(c.name, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display)
                         Text("DT ${g.managerName} · ${g.leagueName()} · ${g.divName(c.tier)}", color = C.Dim)
                     }
                 }
@@ -107,7 +109,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
         // Próximo partido
         Box(
             Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(28.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF3B1E26), Color(0xFF123B2B)))).padding(18.dp)
+                .background(Brush.linearGradient(listOf(Color(0xFF1A2A4A), Color(0xFF0F2D2A)))).border(1.dp, Color(0xFF2C3A57), RoundedCornerShape(28.dp)).padding(18.dp)
         ) {
             Column {
                 val where = if (next != null && next.opponentId >= 0) (if (next.home) " · Local" else " · Visitante") else ""
@@ -123,7 +125,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
                         TeamCol(c, rank, myPts, vm.crest)
-                        Text("VS", fontSize = 22.sp, fontWeight = FontWeight.Black, color = C.Dim)
+                        Text("VS", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display, color = C.Dim)
                         TeamCol(o, oRank, oPts, null)
                     }
                 } else if (next != null && !next.playing) {
@@ -140,22 +142,23 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                     Button(
                         onClick = { preview = true }, enabled = next != null && next.opponentId >= 0,
                         modifier = Modifier.weight(1f).height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = C.Text, contentColor = C.Bg)
+                        shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF3A4A6B)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = C.Text)
                     ) { Text("Ver previa", fontWeight = FontWeight.Bold) }
                     Button(
-                        onClick = { go(1) }, modifier = Modifier.weight(1f).height(48.dp),
+                        onClick = { go(1) }, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = C.CardHi, contentColor = C.Text)
                     ) { Text("Táctica", fontWeight = FontWeight.Bold) }
                 }
                 Spacer(Modifier.height(10.dp))
                 if (g.autoMode) {
-                    OutlinedButton(onClick = { vm.play() }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                        Text("Adelantar partido (jugar ahora)", fontWeight = FontWeight.Bold)
+                    Button(onClick = { vm.play() }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
+                        Text("Jugar ahora (adelantar partido)", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                     }
                     Text("Los partidos se juegan solos a su hora, incluso si la app estaba cerrada: al abrirla se ponen al día.",
                         color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 } else {
-                    Button(onClick = { vm.play() }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                    Button(onClick = { vm.play() }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(14.dp)) {
                         Text(if (next?.playing == false) "Simular ronda" else "Jugar", fontWeight = FontWeight.Black, fontSize = 17.sp)
                     }
                 }
@@ -171,6 +174,18 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                     if (left == 0) "Anuncio tras el próximo partido" else "Próximo anuncio en $left partido(s)",
                     color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
                 )
+            }
+        }
+
+        // Fichas rápidas del equipo
+        run {
+            val xi = remember(vm.tick) { g.avgXI(c) }
+            val chem = remember(vm.tick) { g.chemistry() }
+            val mor = remember(vm.tick) { if (c.players.isEmpty()) 0 else c.players.map { it.moral }.average().toInt() }
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatTile("MEDIA DEL XI", "$xi", xi / 100f, C.Accent, Modifier.weight(1f))
+                StatTile("QUÍMICA", "$chem", chem / 100f, C.Blue, Modifier.weight(1f))
+                StatTile("MORAL", "$mor%", mor / 100f, C.Gold, Modifier.weight(1f))
             }
         }
 
@@ -214,6 +229,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
         SectionTitle("Noticias")
         for (n in g.news.take(8)) Text("• $n", fontSize = 13.sp, color = C.Dim, modifier = Modifier.padding(vertical = 2.dp))
         Spacer(Modifier.height(20.dp))
+    }
     }
 
     if (preview && next != null && next.opponentId >= 0) {
@@ -1084,3 +1100,13 @@ fun SponsorPanel(vm: GameViewModel, g: Game) {
     }
 }
 
+
+
+@Composable
+private fun StatTile(label: String, value: String, fraction: Float, color: Color, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(C.Card).border(1.dp, C.Line, RoundedCornerShape(18.dp)).padding(12.dp)) {
+        Text(label, color = C.Dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display)
+        SmallBar(fraction.coerceIn(0f, 1f), color, Modifier.fillMaxWidth(), 5)
+    }
+}

@@ -33,16 +33,22 @@ import com.example.misterfc.engine.SeasonSummary
 // ---------------------------------------------------------------- colores y tema (diseño propio, oscuro)
 
 object C {
-    val Bg = Color(0xFF0B0D12)
-    val Card = Color(0xFF16181F)
-    val CardHi = Color(0xFF1F222B)
-    val Line = Color(0xFF2A2E39)
-    val Accent = Color(0xFF3DDC97)
+    val Bg = Color(0xFF0A0F1C)
+    val Card = Color(0xFF121A2B)
+    val CardHi = Color(0xFF1A2438)
+    val Line = Color(0xFF25314A)
+    val Accent = Color(0xFF2EE59D)
     val Gold = Color(0xFFF5B83D)
-    val Dim = Color(0xFF8B91A0)
-    val Red = Color(0xFFE5484D)
-    val Text = Color(0xFFF2F4F8)
+    val Dim = Color(0xFF93A1BC)
+    val Red = Color(0xFFFF5D6C)
+    val Text = Color(0xFFEAF0FA)
+    val Blue = Color(0xFF5AA9FF)
+    val Nav = Color(0xFF0D1424)
+    val Glow = Color(0xFF12385A)
 }
+
+/** Tipografía deportiva condensada para títulos y cifras (viene con Android, no hace falta descargar nada). */
+val Display = androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD))
 
 fun ratingColor(o: Int): Color = when {
     o >= 70 -> Color(0xFF8A5A2B)
@@ -87,17 +93,18 @@ fun Panel(
     color: Color = C.Card,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     val m = modifier.fillMaxWidth().padding(vertical = 5.dp)
+    val edge = BorderStroke(1.dp, C.Line)
     if (onClick != null) {
         val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         val pressed by src.collectIsPressedAsState()
         val sc by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.975f else 1f, androidx.compose.animation.core.tween(90), label = "press")
-        Surface(onClick = onClick, modifier = m.graphicsLayer { scaleX = sc; scaleY = sc }, shape = shape, color = color, interactionSource = src) {
+        Surface(onClick = onClick, modifier = m.graphicsLayer { scaleX = sc; scaleY = sc }, shape = shape, color = color, border = edge, interactionSource = src) {
             Column(Modifier.padding(14.dp), content = content)
         }
     } else {
-        Surface(modifier = m, shape = shape, color = color) {
+        Surface(modifier = m, shape = shape, color = color, border = edge) {
             Column(Modifier.padding(14.dp), content = content)
         }
     }
@@ -105,13 +112,13 @@ fun Panel(
 
 @Composable
 fun SectionTitle(text: String) {
-    Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = C.Text,
+    Text(text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = C.Text, fontFamily = Display,
         modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
 }
 
 @Composable
 fun ScreenTitle(text: String) {
-    Text(text, fontSize = 30.sp, fontWeight = FontWeight.Black, color = C.Text,
+    Text(text, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = C.Text, fontFamily = Display,
         modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
 }
 
@@ -129,7 +136,7 @@ fun <T> ChipRow(items: List<T>, selected: T?, label: (T) -> String, onPick: (T) 
         for (it in items) FilterChip(
             selected = it == selected, onClick = { onPick(it) }, label = { Text(label(it)) },
             colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = C.Accent, selectedLabelColor = Color(0xFF05120C)
+                selectedContainerColor = C.Accent, selectedLabelColor = Color(0xFF04130C)
             )
         )
     }
@@ -274,12 +281,15 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
                 containerColor = C.Bg,
                 snackbarHost = { SnackbarHost(snack) },
                 bottomBar = {
-                    NavigationBar(containerColor = C.Card) {
+                    Column {
+                    HorizontalDivider(color = C.Line)
+                    NavigationBar(containerColor = C.Nav) {
                         MainTab.values().forEachIndexed { i, tb ->
                             NavigationBarItem(
                                 selected = tab == i, onClick = { if (i == 1 && tab != 1) squadSub.value = 0; tab = i },
                                 colors = NavigationBarItemDefaults.colors(
-                                    indicatorColor = C.CardHi, selectedTextColor = C.Text, unselectedTextColor = C.Dim
+                                    indicatorColor = C.Accent.copy(alpha = 0.14f), selectedIconColor = C.Accent, selectedTextColor = C.Accent,
+                                    unselectedIconColor = C.Dim, unselectedTextColor = C.Dim
                                 ),
                                 icon = {
                                     val n = when (i) {
@@ -291,13 +301,14 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
                                     }
                                     if (n > 0) {
                                         BadgedBox(badge = { Badge { Text(if (i == 1) "!" else "$n") } }) {
-                                            Text(tb.icon, fontSize = 22.sp)
+                                            Icon(navIcon(i), null, Modifier.size(24.dp))
                                         }
-                                    } else Text(tb.icon, fontSize = 22.sp)
+                                    } else Icon(navIcon(i), null, Modifier.size(24.dp))
                                 },
-                                label = { Text(tb.label, fontSize = 11.sp) }
+                                label = { Text(tb.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
                             )
                         }
+                    }
                     }
                 }
             ) { pad ->
