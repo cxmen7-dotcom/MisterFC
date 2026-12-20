@@ -1018,6 +1018,12 @@ fun extrasCheck4() {
     check(g.callUpSize() == 0, "convocatoria vacía")
     g.autoCallUp(); g.changeNatFormation(Formation.F433)
     check(g.natFormation() == Formation.F433 && g.hasNatTactics(), "táctica de la selección")
+    // última oportunidad de la directiva
+    Game::class.java.getDeclaredField("boardConfidence").also { it.isAccessible = true }.setInt(g, 0)
+    uc.money = -90_000_000
+    guard = 0; val sn3 = g.season
+    while (g.season == sn3 && guard++ < 200) { g.advance(); uc.money = minOf(uc.money, -90_000_000L); uc.players.forEach { it.fitness = 100; it.injured = 0 } }
+    check(!g.fired && g.boardWarned == 1 && g.boardConfidence == 35, "la directiva da una última oportunidad (conf ${g.boardConfidence}, aviso ${g.boardWarned})")
 }
 
 /** Muchas temporadas en todos los países: no debe lanzar excepciones ni dejar datos raros. */

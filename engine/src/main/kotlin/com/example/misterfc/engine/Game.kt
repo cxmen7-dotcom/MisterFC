@@ -54,6 +54,9 @@ class Game(seed: Long) : Serializable {
         private set
     var fired = false
         private set
+    /** 1 si la directiva ya te dio la última oportunidad. */
+    var boardWarned = 0
+        private set
     val history = ArrayList<SeasonSummary>()
     var sponsorOffers = ArrayList<Sponsor>()
         private set
@@ -1188,7 +1191,7 @@ class Game(seed: Long) : Serializable {
         val promoted = (newTier[uc.id] ?: oldTier) < oldTier
         val relegated = (newTier[uc.id] ?: oldTier) > oldTier
         val met = userRank <= objectiveRank
-        var delta = if (met) 10 else -(10 + 2 * (userRank - objectiveRank))
+        var delta = if (met) 10 else -(8 + (3 * (userRank - objectiveRank)) / 2)
         if (promoted) delta += 8
         if (relegated) delta -= 10
         if (uc.money < 0) {
@@ -1197,6 +1200,7 @@ class Game(seed: Long) : Serializable {
         }
         delta = delta.coerceIn(-35, 25)
         boardConfidence = (boardConfidence + delta).coerceIn(0, 100)
+        if (boardConfidence >= 70) boardWarned = 0
         val cupRes = cupResultOfUser()
         if (cupRes.startsWith("¡Campeón")) {
             if (cupBonusSeason != season) { uc.money += 10_000; cupBonusSeason = season }
@@ -1315,7 +1319,13 @@ class Game(seed: Long) : Serializable {
         season++
         slotIndex = 0
         offers.clear()
-        if (boardConfidence <= 0) {
+        if (boardConfidence <= 0 && boardWarned == 0) {
+            // última oportunidad: la directiva no despide a la primera
+            boardWarned = 1; boardConfidence = 35
+            log("⚠ La directiva te da una última oportunidad.")
+            notes.add("⚠ La directiva estaba a punto de despedirte: te da una última oportunidad (confianza 35).")
+            setupSeason()
+        } else if (boardConfidence <= 0) {
             fired = true
             log("La directiva te ha despedido.")
         } else setupSeason()
