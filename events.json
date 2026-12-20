@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": 1797770214917,
+  "updated": 1797778700409,
   "events": [
     {
       "id": "ev1797770211963",
@@ -17,6 +17,17 @@
       "age": 15,
       "ovr": 88,
       "pot": 97
+    },
+    {
+      "id": "ev1797778699593",
+      "type": "gift_money",
+      "title": "Regalo del administrador",
+      "message": "¡Un regalito para tu club!",
+      "multiplier": 1,
+      "start": 1797778620000,
+      "end": 1798383420000,
+      "amount": 10000000,
+      "target": "VER9E7"
     }
   ]
 }
