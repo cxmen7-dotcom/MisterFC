@@ -132,7 +132,8 @@ class Game(seed: Long) : Serializable {
     fun acknowledgeAd() { matchesSinceAd = 0 }
 
     companion object {
-        val INJ_NAMES = listOf("Golpe", "Sobrecarga muscular", "Esguince de tobillo", "Desgarro muscular", "Lesión de rodilla", "Rotura de ligamentos", "Fractura")
+        val COACH_TRAITS = listOf("Táctico", "Motivador", "Pragmático", "Amante de la cantera", "Conservador")
+        val INJ_NAMES = listOf("Golpe", "Sobrecarga muscular", "Esguince de tobillo", "Desgarro muscular", "Lesión de rodilla", "Rotura de ligamentos", "Fractura", "Rotura de cruzado y menisco")
         val MED_PLAN_NAMES = listOf("Sin plan", "Preventivo", "Intensivo")
         private val TOUR_LEVELS = listOf("Bronce", "Plata", "Oro")
         private val TOUR_NAMES = listOf("Copa Relámpago", "Torneo Estrella", "Supercopa Legend", "Copa del Barrio", "Trofeo Centenario")
@@ -509,7 +510,8 @@ class Game(seed: Long) : Serializable {
 
     /** Charla, prima y moral del once del usuario. Se llama una vez por partido y aplica sus efectos. */
     private fun prematchBoost(c: Club, xi: List<Player>): Double {
-        if (!c.isUser || xi.isEmpty()) return 1.0
+        if (!c.isUser) return coachBoost(c)
+        if (xi.isEmpty()) return 1.0
         var f = 1.0
         val avg = xi.map { it.moral }.average()
         f *= (1.0 + (avg - 70.0) * 0.0006).coerceIn(0.985, 1.012)
@@ -673,7 +675,8 @@ class Game(seed: Long) : Serializable {
         val minute: Int, val comp: String, val round: String, val homeName: String, val awayName: String,
         val homeGoals: Int, val awayGoals: Int, val userHome: Boolean, val events: List<MatchEvent>,
         val xi: List<Player>, val slots: List<Pos>, val bench: List<Player>, val subsLeft: Int,
-        val formation: Formation, val style: Style
+        val formation: Formation, val style: Style,
+        val spots: List<Spot> = emptyList()
     )
 
     /** Se guarda solo en memoria: si la app se cierra en el descanso, el partido se juega entero la próxima vez. */
@@ -689,7 +692,7 @@ class Game(seed: Long) : Serializable {
             45, s.comp, s.round, clubs[s.fx.home].name, clubs[s.fx.away].name,
             s.match.homeGoals, s.match.awayGoals, s.userHome, ArrayList(s.match.events),
             ArrayList(sh.xi), ArrayList(sh.slots), ArrayList(sh.bench), 5 - s.match.subsUsed(s.userHome),
-            sh.formation, sh.style
+            sh.formation, sh.style, ArrayList(sh.spots)
         )
     }
 
@@ -835,7 +838,7 @@ class Game(seed: Long) : Serializable {
                 }
             }
             train(c)
-            if (c.isUser) userMoodWeek(c)
+            if (c.isUser) { userMoodWeek(c); learningWeek(c) }
             if (!c.isUser) {
                 maintainSquad(c)
                 if (c.money < 0) c.money = 0
@@ -1241,7 +1244,7 @@ class Game(seed: Long) : Serializable {
                 var leave = false
                 if (p.age >= 35 && rnd.nextDouble() < min(0.9, (p.age - 34) * 0.3)) {
                     leave = true
-                    if (c.isUser) notes.add("${p.name} (${p.age}) se retira del fútbol.")
+                    if (c.isUser) { notes.add("${p.name} (${p.age}) se retira del fútbol."); retireTribute(p, notes) }
                 } else {
                     p.contract--
                     if (p.contract <= 0) {
@@ -1328,6 +1331,7 @@ class Game(seed: Long) : Serializable {
         log("Temporada $season terminada: ${userRank}º en división $oldTier")
 
         for (c in clubs) if (!c.isUser) maintainSquad(c)
+        rival()?.let { r -> if ((season + 1) / 3 != season / 3) { val nc = coachOf(r, season + 1); pushPress("👔", "${nc.name} es el nuevo DT de ${r.name}", "Tu rival cambia de entrenador: ${nc.trait.lowercase()}, estilo ${r.style.label.lowercase()}.") } }
         season++
         slotIndex = 0
         offers.clear()
@@ -2055,6 +2059,91 @@ class Game(seed: Long) : Serializable {
     fun clearCallUp() { callUpF = ArrayList() }
     fun callUpSize() = callUpPlayers().size
 
+
+    // ------------------------------------------------------------------ aprender posiciones
+
+    fun learnLimit() = 2 + userClub.staffCoach / 2
+    fun learningPlayers(): List<Player> = userClub.players.filter { it.learnSpot > 0 }
+    fun learnCost(p: Player): Int = p.wage * 3 + (1500 * Economy.scale[userClub.tier - 1]).toInt()
+    fun learnOptions(p: Player): List<Spot> = if (p.learnSpot > 0) emptyList() else Spots.learnable(p)
+    fun learnWeeksEstimate(p: Player): Int {
+        val rate = learnRate(p)
+        return kotlin.math.ceil((100 - p.learnProg) / rate).toInt()
+    }
+    private fun learnRate(p: Player): Double =
+        (7.0 + userClub.staffCoach * 2.0) * (if (p.age <= 24) 1.2 else if (p.age <= 29) 1.0 else 0.7)
+
+    fun startLearning(playerId: Int, spotIndex: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado.")
+        val spot = Spot.values().getOrNull(spotIndex) ?: return OfferResult(false, "Posición no válida.")
+        if (p.learnSpot > 0) return OfferResult(false, "${p.name} ya está aprendiendo una posición.")
+        if (spot !in Spots.learnable(p)) return OfferResult(false, "${p.name} no puede aprender de ${spot.full}.")
+        if (learningPlayers().size >= learnLimit()) return OfferResult(false, "Ya hay ${learnLimit()} jugadores aprendiendo (sube el nivel del entrenador para más).")
+        val cost = learnCost(p)
+        if (userClub.money - blockedMoney() < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
+        userClub.money -= cost
+        p.learnSpot = spot.ordinal + 1; p.learnProg = 0
+        return OfferResult(true, "${p.name} empieza a aprender de ${spot.full} (~${learnWeeksEstimate(p)} semanas, ${money(cost)}).")
+    }
+
+    fun cancelLearning(playerId: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado.")
+        if (p.learnSpot == 0) return OfferResult(false, "No está aprendiendo nada.")
+        p.learnSpot = 0; p.learnProg = 0
+        return OfferResult(true, "${p.name} deja el aprendizaje (no se devuelve el dinero).")
+    }
+
+    private fun learningWeek(c: Club) {
+        for (p in c.players) {
+            if (p.learnSpot <= 0) continue
+            if (p.injured > 0) continue
+            p.learnProg += learnRate(p).roundToInt()
+            if (p.learnProg >= 100) {
+                val spot = Spot.values().getOrNull(p.learnSpot - 1)
+                p.learnSpot = 0; p.learnProg = 0
+                if (spot != null && Spots.alts(p).size < 5) {
+                    p.learnedMask = p.learnedMask or (1 shl spot.ordinal)
+                    Spots.invalidate(p)
+                    log("📚 ${p.name} aprendió a jugar de ${spot.full}")
+                    pushPress("📚", "${p.name} ya juega de ${spot.label}", "Tras semanas de trabajo, ${p.name} domina una nueva posición: ${spot.full}. Más opciones para el entrenador.")
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ entrenadores rivales
+
+    class Coach(val name: String, val age: Int, val trait: String, val traitId: Int) : Serializable
+
+    /** Entrenador de un club de la IA: se calcula siempre igual a partir del club y de la época (cambia cada 3 temporadas). */
+    fun coachOf(c: Club, s: Int = season): Coach {
+        val r = java.util.Random(c.id * 7727L + (s / 3) * 131L + 17L)
+        val ct = Countries.get(country)
+        val nm = if (ct != null) ct.first[r.nextInt(ct.first.size)] + " " + ct.last[r.nextInt(ct.last.size)]
+        else Names.first[r.nextInt(Names.first.size)] + " " + Names.last[r.nextInt(Names.last.size)]
+        val traitId = r.nextInt(5)
+        return Coach(nm, 38 + r.nextInt(27), COACH_TRAITS[traitId], traitId)
+    }
+
+    private fun coachBoost(c: Club): Double = when (coachOf(c).traitId) { 0 -> 1.008; 1 -> 1.005; else -> 1.0 }
+
+    // ------------------------------------------------------------------ retiros con homenaje
+
+    private var legendsF: ArrayList<String>? = null
+    fun legends(): List<String> = legendsF ?: emptyList()
+
+    private fun retireTribute(p: Player, notes: MutableList<String>) {
+        if (p.ovr < 62 && p.caps == 0 && p.age < 37) return
+        val uc = userClub
+        val gate = (uc.capacity * 0.6 * uc.ticketPrice * 1.5).toInt()
+        uc.money += gate; uc.seasonGate += gate
+        hypeDev = (hypeDev + 3).coerceIn(-50, 50)
+        val l = legendsF ?: ArrayList<String>().also { legendsF = it }
+        l.add(0, "${p.name} · ${Spots.primary(p).label} · media ${p.ovr} · se retiró a los ${p.age} (T$season)")
+        notes.add("🎖 Homenaje a ${p.name}: partido de despedida con taquilla de ${money(gate.toLong())}.")
+        pushPress("🎖", "Adiós a una leyenda: ${p.name}", "La afición llena el estadio para despedir a ${p.name} (${p.age} años). Su nombre entra en el salón de leyendas del club.")
+    }
+
     // ------------------------------------------------------------------ favoritos, ojeadores, dorsales
 
     private var favsF: HashSet<Int>? = null
@@ -2725,6 +2814,21 @@ class Game(seed: Long) : Serializable {
         p.injured = w
         p.treated = false
         if (p.clubId == userClubId) p.injCount++
+        // lesión grave: rara, larga y deja secuelas (baja la media y el potencial)
+        if (w >= 6) {
+            val risk = if (p.clubId == userClubId) (if (medPlan >= 2) 0.08 else if (medPlan == 1) 0.12 else 0.16) else 0.12
+            if (rnd.nextDouble() < risk) {
+                p.injType = 8
+                p.injured = 14 + rnd.nextInt(17)
+                val loss = 1 + rnd.nextInt(3)
+                p.ovr = max(25, p.ovr - loss)
+                p.pot = max(p.ovr, p.pot - rnd.nextInt(0, 5))
+                if (p.clubId == userClubId) {
+                    pushPress("🚑", "Lesión gravísima de ${p.name}", "Rotura de cruzado: estará de baja unas ${p.injured} semanas y puede tener secuelas (media −$loss). La afición está consternada.")
+                    log("🚑 Lesión grave de ${p.name}: ${p.injured} semanas fuera, media −$loss")
+                }
+            }
+        }
     }
 
     fun medPlanCost(plan: Int = medPlan): Int =

@@ -21,6 +21,8 @@ fun RivalryPage(g: Game) {
         else {
             Text(rv.name, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = C.Gold)
             Text("${g.divName(rv.tier)} · prestigio ${rv.reputation} · media del once ${g.avgXI(rv)}", color = C.Dim, fontSize = 13.sp)
+            val co = g.coachOf(rv)
+            Text("🧑‍💼 DT: ${co.name}, ${co.age} años · ${co.trait} · estilo ${rv.style.label}", fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         }
         Spacer(Modifier.height(8.dp))
         Text("En el clásico hay más público (+18%), taquilla +20%, un premio extra de la afición por ganar y el ánimo del vestuario sube o baja el doble.", color = C.Dim, fontSize = 12.sp)

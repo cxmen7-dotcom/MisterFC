@@ -501,6 +501,33 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
                         color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
                     ) else Text("Solo juega en su posición.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
                 }
+                if (p.pos != com.example.misterfc.engine.Pos.GK) run {
+                    val learnSp = com.example.misterfc.engine.Spot.values().getOrNull(p.learnSpot - 1)
+                    Text("📚 Aprender posición (${g.learningPlayers().size}/${g.learnLimit()} aprendices)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    if (learnSp != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                            SmallBar(p.learnProg / 100f, C.Accent, Modifier.weight(1f), 8)
+                            Spacer(Modifier.width(8.dp))
+                            Text("${learnSp.full} ${p.learnProg}%", fontSize = 12.sp, color = C.Dim)
+                        }
+                        Text("Faltan ~${g.learnWeeksEstimate(p)} semanas." + if (p.injured > 0) " (parado por lesión)" else "", color = C.Dim, fontSize = 12.sp)
+                        TextButton(onClick = { vm.doAction { it.cancelLearning(p.id) } }) { Text("Cancelar aprendizaje", color = C.Red) }
+                    } else {
+                        val opts = g.learnOptions(p)
+                        if (opts.isEmpty()) Text("Ya domina todas las posiciones que puede aprender.", color = C.Dim, fontSize = 12.sp)
+                        else {
+                            Text("Cuesta ${g.money(g.learnCost(p))} · ~${g.learnWeeksEstimate(p)} semanas. Toca una posición:", color = C.Dim, fontSize = 12.sp)
+                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                for (sp in opts) Box(
+                                    Modifier.clip(RoundedCornerShape(10.dp)).background(C.CardHi)
+                                        .clickable { vm.doAction { it.startLearning(p.id, sp.ordinal) } }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) { Text(sp.label, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Tag("★ ${g.specialty(p)}", Color(0x33F5B83D), C.Gold)
                     if (p.caps > 0) { Spacer(Modifier.width(8.dp)); Tag("🎖 ${p.caps} part. con ${com.example.misterfc.engine.Countries.get(p.nat)?.name ?: "su selección"}", C.CardHi, C.Text) }

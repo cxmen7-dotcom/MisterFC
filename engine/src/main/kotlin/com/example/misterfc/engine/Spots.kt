@@ -71,6 +71,7 @@ object Spots {
                 mask = mask or (1 shl s.ordinal); cands.remove(s)
             }
         }
+        if (prim != Spot.POR) mask = mask or p.learnedMask
         return (1 shl 20) or (mask shl 4) or prim.ordinal
     }
 
@@ -81,6 +82,14 @@ object Spots {
     }
 
     private fun code(p: Player): Int { var c = p.spotCode; if (c == 0) { c = compute(p); p.spotCode = c }; return c }
+
+    /** Posiciones cercanas que aún no domina y que podría aprender (máx. 5 secundarias en total). */
+    fun learnable(p: Player): List<Spot> {
+        val prim = primary(p)
+        if (prim == Spot.POR || alts(p).size >= 5) return emptyList()
+        return (related[prim] ?: emptyList()).filter { !canPlay(p, it) }
+    }
+    fun invalidate(p: Player) { p.spotCode = 0 }
 
     fun primary(p: Player): Spot = Spot.values()[code(p) and 15]
     fun altMask(p: Player): Int = (code(p) shr 4) and 0xFFFF

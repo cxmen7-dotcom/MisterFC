@@ -751,6 +751,7 @@ fun matchCalibrationSafe() {
     extrasCheck3()
     extrasCheck4()
     spotsCheck()
+    extrasCheck5()
     stressCheck()
     saveLoad()
     actions()
@@ -1086,4 +1087,58 @@ fun spotsCheck() {
     check(gks >= 2 && gem.map { Spots.primary(it) }.distinct().size >= 8, "las subastas cubren todas las posiciones")
     check(g.marketSearch(null, Int.MAX_VALUE, 0, 45, Spot.LTD).all { Spots.canPlay(it, Spot.LTD) }, "filtro por posición exacta")
     check(g.freeAgentSearch(null, Spot.DC).all { Spots.canPlay(it, Spot.DC) }, "filtro de libres por posición exacta")
+}
+
+
+fun extrasCheck5() {
+    println("== Aprender posiciones, entrenadores, lesiones graves, retiros ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(4242); g.startOwnClub("Var", 1, "Variedad FC", t0)
+    val uc = g.userClub
+    uc.money = 50_000_000
+    // aprender posición
+    val p = uc.players.first { it.pos != Pos.GK && Spots.learnable(it).isNotEmpty() }
+    val opt = g.learnOptions(p)
+    check(opt.isNotEmpty() && opt.none { Spots.canPlay(p, it) }, "opciones de aprendizaje")
+    val before = Spots.alts(p).size
+    check(g.startLearning(p.id, opt[0].ordinal).accepted && p.learnSpot > 0, "empieza a aprender")
+    check(!g.startLearning(p.id, opt[0].ordinal).accepted, "no se puede aprender dos a la vez")
+    var guard = 0
+    while (p.learnSpot > 0 && guard++ < 120) { g.advance(); uc.players.forEach { it.fitness = 100; it.injured = 0 } }
+    check(p.learnSpot == 0 && Spots.canPlay(p, opt[0]) && Spots.alts(p).size == before + 1, "aprende la posición (${guard} semanas)")
+    check(g.press().any { it.title.contains("ya juega de") }, "la prensa lo cuenta")
+    check(!g.cancelLearning(p.id).accepted, "nada que cancelar")
+    val gk = uc.players.first { it.pos == Pos.GK }
+    check(g.learnOptions(gk).isEmpty(), "los porteros no aprenden posiciones")
+    // límite de aprendices
+    val cands = uc.players.filter { it.pos != Pos.GK && it.learnSpot == 0 && Spots.learnable(it).isNotEmpty() }
+    var started = 0
+    for (c in cands) if (g.startLearning(c.id, Spots.learnable(c)[0].ordinal).accepted) started++
+    check(started == g.learnLimit() && g.learningPlayers().size == started, "máximo de aprendices (${g.learnLimit()})")
+    // entrenadores rivales
+    val rv = g.rival()!!
+    val c1 = g.coachOf(rv); val c2 = g.coachOf(rv)
+    check(c1.name == c2.name && c1.trait == c2.trait && c1.age in 38..64, "entrenador rival estable (${c1.name}, ${c1.trait})")
+    check(g.clubs.map { g.coachOf(it).name }.distinct().size > g.clubs.size / 2, "entrenadores variados")
+    // lesión grave (por reflexión, método privado)
+    val hurt = Game::class.java.getDeclaredMethod("hurt", Player::class.java, Int::class.javaPrimitiveType).also { it.isAccessible = true }
+    var grave = 0; var okLoss = true
+    for (i in 0 until 400) {
+        val v = uc.players[i % uc.players.size]
+        v.injured = 0; val o = v.ovr; val pt = v.pot
+        hurt.invoke(g, v, 8)
+        if (v.injType == 8) { grave++; if (v.injured < 14 || v.injured > 30 || v.ovr > o - 1 || v.pot > pt) okLoss = false }
+        v.ovr = maxOf(v.ovr, 45); v.pot = maxOf(v.pot, v.ovr)
+    }
+    println("  info: lesiones graves en 400 lesiones largas = $grave")
+    check(grave in 20..120 && okLoss, "lesiones graves raras con secuelas ($grave/400)")
+    check(g.injuryName(uc.players.first().also { it.injType = 8; it.injured = 20 }).contains("cruzado"), "nombre de la lesión grave")
+    uc.players.forEach { it.injured = 0; it.injType = 0 }
+    // retiro con homenaje
+    val vets = uc.players.filter { it.pos != Pos.GK }.take(6)
+    for (v in vets) { v.age = 41; v.ovr = 70; v.contract = 3 }
+    val sn = g.season; guard = 0
+    while (g.season == sn && guard++ < 200) { g.advance(); uc.players.forEach { it.fitness = 100; it.injured = 0 } }
+    check(g.legends().isNotEmpty(), "los veteranos se retiran con homenaje (${g.legends().size})")
+    check(g.press().any { it.title.startsWith("Adiós a una leyenda") }, "la prensa despide a la leyenda")
 }

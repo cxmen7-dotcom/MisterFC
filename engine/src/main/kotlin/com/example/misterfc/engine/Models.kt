@@ -97,6 +97,10 @@ class Player(
     var injCount = 0
     /** Caché de posiciones (no se guarda; se recalcula a partir del id). */
     @Transient var spotCode = 0
+    /** Posición que está aprendiendo (índice de Spot + 1, 0 = ninguna), su avance (0..100) y las ya aprendidas (máscara de bits). */
+    var learnSpot = 0
+    var learnProg = 0
+    var learnedMask = 0
     val moral: Int get() = (70 + mood).coerceIn(0, 100)
     val available: Boolean get() = injured == 0 && suspended == 0
 

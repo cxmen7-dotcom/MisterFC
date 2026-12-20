@@ -318,6 +318,10 @@ private fun MuseumPage(g: Game) {
             if (w.prize > 0) Text("+" + g.money(w.prize), color = C.Accent, fontWeight = FontWeight.Black, fontSize = 14.sp)
         }
     }
+    SectionTitle("Salón de leyendas")
+    val lg = g.legends()
+    if (lg.isEmpty()) Text("Aquí aparecerán los jugadores que se retiren con homenaje.", color = C.Dim, fontSize = 13.sp)
+    for (l in lg.reversed()) Panel { Text("🎖 $l", fontSize = 13.sp) }
     SectionTitle("Récords")
     Panel {
         KeyValue("Mejor racha de entrenamiento", "${c.bestStreak} días")

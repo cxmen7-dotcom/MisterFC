@@ -70,7 +70,9 @@ fun HalftimeDialog(vm: GameViewModel, g: Game) {
                     Text(if (selected < 0) "Toca al jugador que sale y luego al que entra." else "Sale ${info.xi.getOrNull(selected)?.name ?: ""}: elige quién entra.", color = C.Accent, fontSize = 13.sp)
                     if (msg.isNotEmpty()) Text(msg, color = C.Red, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
-                    LineupPitch(info.xi, info.slots, com.example.misterfc.engine.Kits.of(g.userClub), selected) { i -> selected = if (selected == i) -1 else i; msg = "" }
+                    if (info.spots.size == info.xi.size && info.spots.isNotEmpty())
+                        TacticPitch(g, info.xi, info.spots, true, selected, 0.22 * 45) { i -> selected = if (selected == i) -1 else i; msg = "" }
+                    else LineupPitch(info.xi, info.slots, com.example.misterfc.engine.Kits.of(g.userClub), selected) { i -> selected = if (selected == i) -1 else i; msg = "" }
                     Spacer(Modifier.height(6.dp))
                     Text("EN EL CAMPO", color = C.Dim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     info.xi.forEachIndexed { i, p ->

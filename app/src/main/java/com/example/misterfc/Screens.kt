@@ -301,6 +301,10 @@ private fun PreviewDialog(g: Game, opp: Club, oppRank: Int, myRank: Int, onClose
                 PreviewRow("Forma (últ. 5)", formLetters(me), formLetters(opp))
                 PreviewRow("Formación", me.formation.label, opp.formation.label)
                 PreviewRow("Estilo", me.style.label, opp.style.label)
+                run {
+                    val co = g.coachOf(opp)
+                    Text("🧑‍💼 DT rival: ${co.name} (${co.age}) · ${co.trait}", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
                 val out = me.players.count { !it.available }
                 if (out > 0) Text("Tienes $out baja(s) en tu plantilla.", color = C.Gold, fontSize = 13.sp,
                     modifier = Modifier.padding(top = 8.dp))

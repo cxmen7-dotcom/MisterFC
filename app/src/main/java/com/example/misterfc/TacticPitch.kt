@@ -67,7 +67,7 @@ private fun fitColor(f: Double): Color = when {
 
 /** Campo de la táctica: cada jugador con su cara, su puesto, su media y cuánto rinde en ese puesto. */
 @Composable
-fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, onPick: (Int) -> Unit) {
+fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, selected: Int = -1, tiredBy: Double = 0.0, onPick: (Int) -> Unit) {
     val kit = Kits.of(g.userClub)
     val pos = remember(spots) { spotLayout(spots) }
     val cap = g.captain()
@@ -89,7 +89,8 @@ fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, 
                 val p = xi[i]; val sp = spots.getOrNull(i) ?: continue
                 val (fx, fy) = pos.getOrElse(i) { 0.5f to 0.5f }
                 val fit = Spots.fit(p, sp)
-                val col = if (!p.available) Color(0xFFEF4444) else fitColor(fit)
+                val col = if (i == selected) Color(0xFFFFC83D) else if (!p.available) Color(0xFFEF4444) else fitColor(fit)
+                val fat = (p.fitness - tiredBy).coerceIn(0.0, 100.0)
                 Column(
                     Modifier.offset(x = w * fx - 48.dp, y = h * fy - 46.dp).width(96.dp).clickable(enabled = enabled) { onPick(i) },
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -115,8 +116,8 @@ fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, 
                         Text(if (p.available) " ${(fit * 100).toInt()}%" else " 🩹", color = col, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.width(56.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF2B3A34))) {
-                        val f = (p.fitness / 100f).coerceIn(0f, 1f)
-                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(if (p.fitness >= 70) Color(0xFF3DDC97) else if (p.fitness >= 40) Color(0xFFF2C230) else Color(0xFFEF4444)))
+                        val f = (fat / 100.0).toFloat().coerceIn(0f, 1f)
+                        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(if (fat >= 70) Color(0xFF3DDC97) else if (fat >= 40) Color(0xFFF2C230) else Color(0xFFEF4444)))
                     }
                 }
             }
