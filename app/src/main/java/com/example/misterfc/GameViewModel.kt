@@ -280,13 +280,13 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         game?.boostProvider = { t -> Events.boostsAt(events, t) }
     }
 
-    /** Descarga los eventos de la consola (máx. cada 10 min). Sin internet se queda con los últimos guardados. */
+    /** Descarga los eventos de la consola (máx. cada 20 s con la app abierta). Sin internet se queda con los últimos guardados. */
     fun refreshEvents(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (!force && now - lastFetch < 2 * 60_000L) return
+        if (!force && now - lastFetch < 20_000L) return
         lastFetch = now
         EventsRepo.fetch(getApplication()) { list ->
-            if (list != null) { events = list; tick++ }
+            if (list != null) { events = list; tick++; game?.let { claimGifts(it) } }
         }
     }
 
