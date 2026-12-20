@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": 1797614742843,
+  "updated": 1797726691727,
   "events": [
     {
       "id": "ev1797614742122",
@@ -17,6 +17,22 @@
       "age": 16,
       "ovr": 82,
       "pot": 99
+    },
+    {
+      "id": "ev1797726690290",
+      "type": "gift_player",
+      "title": "Jugador especial",
+      "message": "¡Un jugador especial se une a tu club!",
+      "multiplier": 1,
+      "start": 1797726600000,
+      "end": 1798331400000,
+      "target": "FCVZ28",
+      "pname": "Cristiano Ronaldo",
+      "nat": 11,
+      "pos": "FWD",
+      "age": 15,
+      "ovr": 90,
+      "pot": 97
     }
   ]
 }
