@@ -341,6 +341,8 @@ fun StartScreen(vm: GameViewModel, g: Game) {
         Spacer(Modifier.height(12.dp))
         Text("Crea tu club", fontSize = 32.sp, fontWeight = FontWeight.Black, color = C.Accent)
         Text("Empiezas en la última división de la liga que elijas, con una plantilla aleatoria de jugadores de ese país. Sin internet.", color = C.Dim)
+        Spacer(Modifier.height(12.dp))
+        RestoreBackupButton(vm)
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(name, { name = it.take(24) }, label = { Text("Tu nombre de entrenador") }, singleLine = true,
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
@@ -387,6 +389,28 @@ fun FiredScreen(vm: GameViewModel, g: Game) {
         Text("La directiva perdió la confianza en ti tras ${g.history.size} temporada(s).", color = C.Dim)
         Spacer(Modifier.height(20.dp))
         Button(onClick = { vm.newCareer() }) { Text("Empezar una nueva carrera") }
+        Spacer(Modifier.height(10.dp))
+        RestoreBackupButton(vm)
+    }
+}
+
+/** Botón para restaurar una copia de seguridad (.zip) desde la pantalla de inicio. */
+@Composable
+fun RestoreBackupButton(vm: GameViewModel) {
+    var error by remember { mutableStateOf<String?>(null) }
+    val importL = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { val err = vm.importBackup(uri); if (err == null) vm.toast = "✅ Partida restaurada" else error = err }
+    }
+    OutlinedButton(onClick = { importL.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+        Text("📂 Restaurar copia de seguridad", fontWeight = FontWeight.Bold)
+    }
+    error?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { error = null },
+            confirmButton = { TextButton(onClick = { error = null }) { Text("Entendido") } },
+            title = { Text("No se pudo restaurar") },
+            text = { Text(msg) }
+        )
     }
 }
 
