@@ -70,7 +70,8 @@ object EventsRepo {
         Thread {
             var result: List<GameEvent>? = null
             try {
-                val c = URL(EVENTS_URL).openConnection() as HttpURLConnection
+                val c = URL(EVENTS_URL + "?t=" + System.currentTimeMillis()).openConnection() as HttpURLConnection
+                c.setRequestProperty("Cache-Control", "no-cache")
                 c.connectTimeout = 8000
                 c.readTimeout = 8000
                 c.useCaches = false

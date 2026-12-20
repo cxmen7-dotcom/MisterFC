@@ -413,6 +413,12 @@ private fun AccountPage(vm: GameViewModel, g: Game) {
     var confirmNew by remember { mutableStateOf(false) }
     SoundPanel()
     CodePanel(vm, g)
+    SectionTitle("Regalos de la consola")
+    Panel {
+        Text("Los regalos y eventos se descargan solos cada pocos minutos. Si acabas de enviar uno desde la consola, búscalo ahora:", color = C.Dim, fontSize = 12.sp)
+        Button(onClick = { vm.checkGiftsNow() }, modifier = Modifier.padding(top = 8.dp).fillMaxWidth()) { Text("🎁 Buscar regalos ahora") }
+        Text("Para que llegue, el campo «Código del jugador» de la consola debe ser exactamente ${vm.playerCode}, y tu plantilla debe tener menos de 30 jugadores.", color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+    }
     BackupPanel(vm)
     Spacer(Modifier.height(16.dp))
     TextButton(onClick = { confirmNew = true }) { Text("Empezar una carrera nueva", color = C.Dim) }

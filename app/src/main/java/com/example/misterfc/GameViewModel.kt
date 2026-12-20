@@ -283,10 +283,33 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     /** Descarga los eventos de la consola (máx. cada 10 min). Sin internet se queda con los últimos guardados. */
     fun refreshEvents(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (!force && now - lastFetch < 10 * 60_000L) return
+        if (!force && now - lastFetch < 2 * 60_000L) return
         lastFetch = now
         EventsRepo.fetch(getApplication()) { list ->
             if (list != null) { events = list; tick++ }
+        }
+    }
+
+    /** Revisa la consola ahora mismo (botón de Más → Código) y dice qué pasó. */
+    fun checkGiftsNow() {
+        val g = game ?: return
+        lastFetch = System.currentTimeMillis()
+        toast = "Buscando regalos…"
+        EventsRepo.fetch(getApplication()) { list ->
+            if (list == null) { toast = "No se pudo conectar: revisa tu internet e inténtalo otra vez."; return@fetch }
+            events = list; tick++
+            val now = System.currentTimeMillis()
+            val msgs = g.claimGifts(list, playerCode, now)
+            if (msgs.isNotEmpty()) { toast = msgs.joinToString("\n"); save() }
+            else {
+                val gifts = list.filter { (it.type == Events.GIFT || it.type == Events.GIFT_PLAYER) && it.activeAt(now) }
+                val other = gifts.count { it.target.isNotEmpty() && !it.target.equals(playerCode, ignoreCase = true) }
+                toast = when {
+                    gifts.isEmpty() -> "No hay regalos activos en la consola ahora mismo."
+                    other > 0 && other == gifts.size -> "Hay $other regalo(s) activos, pero son para otro código. Tu código es $playerCode."
+                    else -> "No hay regalos nuevos para tu código ($playerCode). Si ya lo recibiste, aparece en tu plantilla."
+                }
+            }
         }
     }
 
