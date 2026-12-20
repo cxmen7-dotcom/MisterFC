@@ -140,7 +140,7 @@ fun ScoutRow(vm: GameViewModel, g: Game, p: Player, onOffer: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PosChip(p.pos); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
+                    SpotChip(p); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
                 }
                 val club = if (p.clubId >= 0) g.clubs[p.clubId].name else "Agente libre"
                 Text("$club · pot ${pr.first}${if (pr.last != pr.first) "-" + pr.last else ""}", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
@@ -197,7 +197,7 @@ fun NumbersScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${p.pos.label} · ${p.age} años", color = C.Dim, fontSize = 12.sp)
+                        Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años", color = C.Dim, fontSize = 12.sp)
                     }
                     RatingBadge(p.ovr, 36.dp)
                 }

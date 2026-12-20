@@ -33,7 +33,9 @@ class TeamSheet(
     var style: Style,
     val autoSubs: Boolean,
     val injuryFactor: Double,
-    val boost: Double = 1.0
+    val boost: Double = 1.0,
+    /** Puesto concreto de cada hueco (paralelo a `slots`). */
+    val spots: MutableList<Spot> = ArrayList()
 )
 
 class TeamRatings(val att: Double, val mid: Double, val def: Double, val gk: Double)
@@ -49,7 +51,8 @@ object Sim {
 
     fun fitFactor(fitness: Double): Double = 0.85 + 0.15 * (fitness.coerceIn(0.0, 100.0) / 100.0)
 
-    fun eff(p: Player, slot: Pos, fitness: Double): Double = p.ovr * posFactor(p.pos, slot) * fitFactor(fitness)
+    fun eff(p: Player, slot: Pos, fitness: Double, spot: Spot? = null): Double =
+        p.ovr * (if (spot != null && spot.line == slot) Spots.fit(p, spot) else posFactor(p.pos, slot)) * fitFactor(fitness)
 
     fun rate(s: TeamSheet, minute: Int, missing: Int): TeamRatings {
         var gk = -1.0
@@ -58,7 +61,7 @@ object Sim {
         for (i in s.xi.indices) {
             val slot = s.slots[i]
             val p = s.xi[i]
-            val e = eff(p, slot, p.fitness - 0.22 * minute)
+            val e = eff(p, slot, p.fitness - 0.22 * minute, s.spots.getOrNull(i))
             when (slot) {
                 Pos.GK -> gk = e
                 Pos.DEF -> { d += e; nd++ }
@@ -131,7 +134,7 @@ object Sim {
             val slot = s.slots[idx]
             val cand = s.bench
                 .filter { it.available && it.fitness > 40 && (slot == Pos.GK) == (it.pos == Pos.GK) }
-                .maxByOrNull { eff(it, slot, it.fitness.toDouble()) } ?: return false
+                .maxByOrNull { eff(it, slot, it.fitness.toDouble(), s.spots.getOrNull(idx)) } ?: return false
             return swap(side, idx, cand, minute, reason)
         }
 
@@ -171,9 +174,19 @@ object Sim {
             val order = listOf(Pos.GK, Pos.DEF, Pos.MID, Pos.FWD)
             val players = s.xi.withIndex().sortedWith(compareBy({ order.indexOf(s.slots[it.index]) }, { it.index })).map { it.value }
             val newSlots = f.slots()
-            while (newSlots.size > players.size) newSlots.removeAt(newSlots.size - 1)
-            s.xi.clear(); s.xi.addAll(players)
+            val newSpots = f.spots().toMutableList()
+            while (newSlots.size > players.size) { newSlots.removeAt(newSlots.size - 1); newSpots.removeAt(newSpots.size - 1) }
+            // dentro de cada línea, cada jugador al puesto que mejor le encaja
+            val placed = ArrayList<Player>()
+            var a = 0
+            while (a < newSlots.size) {
+                var b = a; while (b < newSlots.size && newSlots[b] == newSlots[a]) b++
+                placed.addAll(Spots.assign(players.subList(a, b), newSpots.subList(a, b)))
+                a = b
+            }
+            s.xi.clear(); s.xi.addAll(placed)
             s.slots.clear(); s.slots.addAll(newSlots)
+            s.spots.clear(); s.spots.addAll(newSpots)
             s.formation = f
             side.ratings = null
         }
@@ -297,6 +310,7 @@ object Sim {
             exit[p.id] = minute
             side.sheet.xi.removeAt(idx)
             side.sheet.slots.removeAt(idx)
+            if (idx < side.sheet.spots.size) side.sheet.spots.removeAt(idx)
             side.missing++
             side.ratings = null
         }

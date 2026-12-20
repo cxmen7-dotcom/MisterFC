@@ -182,6 +182,22 @@ fun PosChip(p: Pos) {
     }
 }
 
+/** Posición principal del jugador (LTI, DFC, MCO…) y, en pequeño, sus posiciones secundarias. */
+@Composable
+fun SpotChip(p: com.example.misterfc.engine.Player, showAlts: Boolean = true) {
+    val prim = com.example.misterfc.engine.Spots.primary(p)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = RoundedCornerShape(10.dp), color = posColor(p.pos).copy(alpha = 0.22f)) {
+            Text(prim.label, color = posColor(p.pos), fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+        }
+        val alts = com.example.misterfc.engine.Spots.alts(p)
+        if (showAlts && alts.isNotEmpty()) Text("  " + alts.joinToString(" ") { it.label }, color = C.Dim, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+fun com.example.misterfc.engine.Spot?.okFor(p: com.example.misterfc.engine.Player) = this == null || com.example.misterfc.engine.Spots.canPlay(p, this)
+
 @Composable
 fun RatingBadge(ovr: Int, size: Dp = 46.dp) {
     Box(

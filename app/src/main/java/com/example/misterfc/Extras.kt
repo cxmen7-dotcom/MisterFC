@@ -97,7 +97,7 @@ fun LoansPage(vm: GameViewModel, g: Game) {
     for (l in inn) {
         val p = g.findPlayer(l.playerId) ?: continue
         Panel {
-            Text("${flagOf(p.nat)} ${p.name} · ${p.ovr} · ${p.pos.label}", fontWeight = FontWeight.Bold)
+            Text("${flagOf(p.nat)} ${p.name} · ${p.ovr} · ${com.example.misterfc.engine.Spots.primary(p).label}", fontWeight = FontWeight.Bold)
             Text("De ${g.clubs[l.otherClubId].name} · ${p.apps} partidos contigo", color = C.Dim, fontSize = 12.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 Button(onClick = { vm.doAction { it.buyLoan(p.id) } }) { Text("Fichar ${g.money(l.buyPrice)}", fontSize = 12.sp) }
@@ -111,7 +111,7 @@ fun LoansPage(vm: GameViewModel, g: Game) {
     for (o in offers) {
         val p = g.findPlayer(o.playerId) ?: continue
         Panel {
-            Text("${flagOf(p.nat)} ${p.name} · ${p.ovr} (pot ${p.pot}) · ${p.pos.label} · ${p.age} años", fontWeight = FontWeight.Bold)
+            Text("${flagOf(p.nat)} ${p.name} · ${p.ovr} (pot ${p.pot}) · ${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años", fontWeight = FontWeight.Bold)
             Text("${g.clubs[o.clubId].name} · cuota ${g.money(o.fee)} · sueldo ${g.money(p.wage)}/sem · opción de compra ${g.money(o.buyPrice)}", color = C.Dim, fontSize = 12.sp)
             Button(onClick = { vm.doAction { it.loanIn(p.id) } }, modifier = Modifier.padding(top = 4.dp)) { Text("Pedir cedido") }
         }
@@ -124,7 +124,7 @@ fun LoansPage(vm: GameViewModel, g: Game) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold)
-                Text("${p.pos.label} · ${p.ovr} (pot ${p.pot}) · ${p.age} años", color = C.Dim, fontSize = 12.sp)
+                Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.ovr} (pot ${p.pot}) · ${p.age} años", color = C.Dim, fontSize = 12.sp)
             }
             Button(onClick = { vm.doAction { it.loanOut(p.id) } }) { Text("+${g.money(g.loanFeeOut(p))}", fontSize = 12.sp) }
         }

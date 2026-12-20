@@ -353,7 +353,7 @@ private fun ContractsPage(g: Game) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${p.pos.label} · ${p.age} años · ${g.money(p.wage)}/sem", color = C.Dim, fontSize = 12.sp)
+                Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años · ${g.money(p.wage)}/sem", color = C.Dim, fontSize = 12.sp)
             }
             Tag(if (p.contract <= 1) "Último año" else "${p.contract} años", if (p.contract <= 1) Color(0x33FF5A5A) else C.CardHi, if (p.contract <= 1) C.Red else C.Text)
         }
@@ -752,7 +752,7 @@ fun AlertsPanel(vm: GameViewModel, g: Game, now: Long, onBid: (Int) -> Unit, onO
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${p.pos.label} · ${p.age} años · ${if (a != null) "subasta" else "libre"}", color = C.Dim, fontSize = 12.sp)
+                        Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años · ${if (a != null) "subasta" else "libre"}", color = C.Dim, fontSize = 12.sp)
                     }
                     if (a != null) Button(onClick = { onBid(a.id) }) { Text("Pujar") }
                     else Button(onClick = { onOffer(p.id) }) { Text("Ver") }

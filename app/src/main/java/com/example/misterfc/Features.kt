@@ -32,6 +32,7 @@ import com.example.misterfc.engine.Pos
 import com.example.misterfc.engine.SessionResult
 import com.example.misterfc.engine.Sim
 import com.example.misterfc.engine.Style
+import com.example.misterfc.engine.spots
 
 // ---------------------------------------------------------------- utilidades
 
@@ -161,6 +162,7 @@ fun TacticsScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
     var pickSlot by remember { mutableIntStateOf(-1) }
     val xi = g.resolveLineup(c)
     val slots = c.formation.slots()
+    val spots = c.formation.spots()
     val next = g.nextInfo()
     val ref = g.referee()
 
@@ -219,22 +221,11 @@ fun TacticsScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
                 }
             }
         }
-        item { SectionTitle("Once inicial (toca un puesto para cambiarlo)") }
-        items(xi.size) { i ->
-            val p = xi[i]
-            Surface(onClick = { if (!locked) pickSlot = i }, shape = RoundedCornerShape(16.dp), color = C.Card,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PosChip(slots[i])
-                    Spacer(Modifier.width(10.dp))
-                    Text(p.name, Modifier.weight(1f), fontWeight = if (p.pos == slots[i]) FontWeight.Normal else FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (p.available) "" else "🩹 ", fontSize = 13.sp)
-                    Text("${p.fitness}%", color = C.Dim, fontSize = 12.sp)
-                    Spacer(Modifier.width(8.dp))
-                    RatingBadge(p.ovr, 34.dp)
-                }
-            }
+        item { SectionTitle("Once inicial (toca a un jugador para cambiarlo)") }
+        item {
+            TacticPitch(g, xi, spots, !locked) { i -> pickSlot = i }
+            Text("Borde verde: en su posición · amarillo: en una posición secundaria · rojo: fuera de posición o lesionado. El % es lo que rinde en ese puesto.",
+                color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }
         item {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -246,27 +237,33 @@ fun TacticsScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
         }
     }
 
-    if (pickSlot >= 0) {
+    if (pickSlot >= 0 && pickSlot < slots.size) {
         val slot = slots[pickSlot]
-        val cands = c.players.sortedWith(compareBy({ !it.available }, { -Sim.eff(it, slot, it.fitness.toDouble()) }))
+        val spot = spots[pickSlot]
+        val cands = c.players.sortedWith(compareBy({ !it.available }, { -Sim.eff(it, slot, it.fitness.toDouble(), spot) }))
         AlertDialog(
             onDismissRequest = { pickSlot = -1 },
             confirmButton = { TextButton(onClick = { pickSlot = -1 }) { Text("Cerrar") } },
-            title = { Text("Puesto: ${slot.label}") },
+            title = { Text("Puesto: ${spot.full}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    for (p in cands) Row(
-                        Modifier.fillMaxWidth().clickable {
-                            val id = p.id; val s = pickSlot
-                            vm.act { it.setLineupSlot(s, id) }; pickSlot = -1
-                        }.padding(vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PosChip(p.pos)
-                        Spacer(Modifier.width(10.dp))
-                        Text(p.name, Modifier.weight(1f))
-                        Text(if (p.available) "" else "🩹 ", fontSize = 13.sp)
-                        RatingBadge(p.ovr, 32.dp)
+                    for (p in cands) {
+                        val fit = com.example.misterfc.engine.Spots.fit(p, spot)
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                val id = p.id; val s = pickSlot
+                                vm.act { it.setLineupSlot(s, id) }; pickSlot = -1
+                            }.padding(vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SpotChip(p)
+                            Spacer(Modifier.width(10.dp))
+                            Text(p.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (p.available) "" else "🩹 ", fontSize = 13.sp)
+                            Text("${(fit * 100).toInt()}%", color = if (fit >= 0.995) C.Accent else if (fit >= 0.955) C.Gold else C.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(6.dp))
+                            RatingBadge(p.ovr, 32.dp)
+                        }
                     }
                 }
             }
@@ -371,7 +368,7 @@ fun TrainingScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            Spacer(Modifier.width(6.dp)); PosChip(p.pos)
+                            Spacer(Modifier.width(6.dp)); SpotChip(p)
                         }
                         Spacer(Modifier.height(5.dp))
                         if (p.ovr >= p.pot) Text("Máximo alcanzado", color = C.Dim, fontSize = 12.sp)
@@ -457,7 +454,7 @@ fun YouthScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(cr.name, fontWeight = FontWeight.Bold)
-                        Text("${cr.pos.label} · ${cr.age} años · pot ${cr.pot}", color = C.Dim, fontSize = 13.sp)
+                        Text("${com.example.misterfc.engine.Spots.primary(cr).label} · ${cr.age} años · pot ${cr.pot}", color = C.Dim, fontSize = 13.sp)
                     }
                 }
             }
@@ -488,13 +485,22 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
                 Column {
                     Text("${if (p.number > 0) "#${p.number} " else ""}${flagOf(p.nat)} ${p.name}", fontSize = 19.sp, maxLines = 2)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PosChip(p.pos); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim, fontSize = 13.sp)
+                        SpotChip(p); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim, fontSize = 13.sp)
                     }
                 }
             }
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                run {
+                    val prim = com.example.misterfc.engine.Spots.primary(p)
+                    val alts = com.example.misterfc.engine.Spots.alts(p)
+                    Text("Posición: ${prim.full} (${prim.label})", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    if (alts.isNotEmpty()) Text(
+                        "También juega de: " + alts.joinToString(", ") { "${it.label} ${(com.example.misterfc.engine.Spots.fit(p, it) * 100).toInt()}%" },
+                        color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
+                    ) else Text("Solo juega en su posición.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Tag("★ ${g.specialty(p)}", Color(0x33F5B83D), C.Gold)
                     if (p.caps > 0) { Spacer(Modifier.width(8.dp)); Tag("🎖 ${p.caps} part. con ${com.example.misterfc.engine.Countries.get(p.nat)?.name ?: "su selección"}", C.CardHi, C.Text) }
@@ -597,7 +603,7 @@ fun AuctionCard(vm: GameViewModel, g: Game, a: Auction, now: Long, onBid: () -> 
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PosChip(p.pos); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
+                    SpotChip(p); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
                 }
                 Text("${g.clubs[a.sellerId].name} · pot ${pr.first}-${pr.last}", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
@@ -645,7 +651,7 @@ fun BidDialog(vm: GameViewModel, g: Game, a: Auction, onClose: () -> Unit) {
         title = { Text(p.name) },
         text = {
             Column {
-                Text("${p.pos.label} · ${p.age} años · nivel ${p.ovr}")
+                Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años · nivel ${p.ovr}")
                 Text("Puja actual: ${g.money(a.bid)} · mínima ${g.money(g.minNextBid(a))}", color = C.Dim)
                 Text("Dinero libre: ${g.money(free)}", color = C.Dim)
                 if (!g.isScouted(p)) OutlinedButton(onClick = { vm.doAction { it.scout(p.id) } }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {

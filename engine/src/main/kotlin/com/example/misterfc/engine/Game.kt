@@ -291,7 +291,7 @@ class Game(seed: Long) : Serializable {
     }
 
     private fun genFreeAgent(): Player {
-        val pos = Pos.values()[weighted(doubleArrayOf(1.0, 3.0, 3.0, 2.0))]
+        val pos = Pos.values()[weighted(doubleArrayOf(2.2, 3.0, 3.0, 2.0))]
         val ovr = 38.0 + rnd.nextDouble() * 26.0 + gauss() * 3
         val p = genPlayer(pos, ovr, -1, rnd.nextInt(19, 35))
         p.contract = 0
@@ -445,31 +445,33 @@ class Game(seed: Long) : Serializable {
 
     // ------------------------------------------------------------------ alineaciones
 
-    private fun lineScore(p: Player, slot: Pos) = Sim.eff(p, slot, p.fitness.toDouble())
+    private fun lineScore(p: Player, slot: Pos, spot: Spot? = null) = Sim.eff(p, slot, p.fitness.toDouble(), spot)
 
     fun autoXI(club: Club, formation: Formation): MutableList<Player> {
         val slots = formation.slots()
+        val spots = formation.spots()
         val avail = club.players.filter { it.available }
         val pool = (if (avail.size >= 11) avail else club.players.sortedBy { if (it.available) 0 else 1 }).toMutableList()
         val chosen = arrayOfNulls<Player>(11)
         for (pos in listOf(Pos.GK, Pos.FWD, Pos.MID, Pos.DEF)) {
-            val idxs = slots.indices.filter { slots[it] == pos }
-            val cands = pool.filter { it.pos == pos }.sortedByDescending { lineScore(it, pos) }
-            var k = 0
-            for (i in idxs) if (k < cands.size) { chosen[i] = cands[k]; pool.remove(cands[k]); k++ }
+            // primero los puestos más específicos (laterales, extremos), luego los centrales
+            val idxs = slots.indices.filter { slots[it] == pos }.sortedBy { if (spots[it] == Spot.DFC || spots[it] == Spot.MC) 1 else 0 }
+            for (i in idxs) {
+                val best = pool.filter { it.pos == pos }.maxByOrNull { lineScore(it, pos, spots[i]) } ?: continue
+                chosen[i] = best; pool.remove(best)
+            }
         }
         for (i in 0 until 11) if (chosen[i] == null) {
-            val best = pool.maxByOrNull { lineScore(it, slots[i]) }
+            val best = pool.maxByOrNull { lineScore(it, slots[i], spots[i]) }
             if (best != null) { chosen[i] = best; pool.remove(best) }
         }
         return chosen.filterNotNull().toMutableList()
     }
-
-    /** Alineación del usuario: respeta sus elecciones válidas y rellena huecos. */
     fun resolveLineup(club: Club): MutableList<Player> {
         if (!club.isUser) return autoXI(club, club.formation)
         ensureNumbers(club)
         val slots = club.formation.slots()
+        val spots = club.formation.spots()
         val used = HashSet<Int>()
         val chosen = arrayOfNulls<Player>(11)
         for (i in 0 until 11) {
@@ -478,7 +480,7 @@ class Game(seed: Long) : Serializable {
         }
         val rest = club.players.filter { it.available && it.id !in used }.toMutableList()
         for (i in 0 until 11) if (chosen[i] == null) {
-            val best = rest.maxByOrNull { lineScore(it, slots[i]) }
+            val best = rest.maxByOrNull { lineScore(it, slots[i], spots[i]) }
                 ?: club.players.firstOrNull { it.id !in used } ?: continue
             chosen[i] = best; rest.remove(best); used.add(best.id)
         }
@@ -500,7 +502,9 @@ class Game(seed: Long) : Serializable {
         val xi = resolveLineup(c)
         val slots = c.formation.slots()
         while (slots.size > xi.size) slots.removeAt(slots.size - 1)
-        return TeamSheet(c, xi, slots, benchFor(c, xi), c.formation, c.style, c.autoSubs, c.intensity.injury, prematchBoost(c, xi))
+        val spots = c.formation.spots().toMutableList()
+        while (spots.size > xi.size) spots.removeAt(spots.size - 1)
+        return TeamSheet(c, xi, slots, benchFor(c, xi), c.formation, c.style, c.autoSubs, c.intensity.injury, prematchBoost(c, xi), spots)
     }
 
     /** Charla, prima y moral del once del usuario. Se llama una vez por partido y aplica sus efectos. */
@@ -958,15 +962,15 @@ class Game(seed: Long) : Serializable {
         return max(p.ovr, c - err)..min(99, c + err)
     }
 
-    fun marketSearch(pos: Pos?, maxPrice: Int, minOvr: Int, maxAge: Int): List<Player> {
+    fun marketSearch(pos: Pos?, maxPrice: Int, minOvr: Int, maxAge: Int, spot: Spot? = null): List<Player> {
         val l = ArrayList<Player>()
         for (c in clubs) if (!c.isUser) for (p in c.players)
-            if ((pos == null || p.pos == pos) && p.ovr >= minOvr && p.age <= maxAge && askingPrice(p) <= maxPrice) l.add(p)
+            if ((pos == null || p.pos == pos) && (spot == null || Spots.canPlay(p, spot)) && p.ovr >= minOvr && p.age <= maxAge && askingPrice(p) <= maxPrice) l.add(p)
         return l.sortedByDescending { it.ovr }.take(80)
     }
 
-    fun freeAgentSearch(pos: Pos?): List<Player> =
-        freeAgents.filter { pos == null || it.pos == pos }.sortedByDescending { it.ovr }.take(60)
+    fun freeAgentSearch(pos: Pos?, spot: Spot? = null): List<Player> =
+        freeAgents.filter { (pos == null || it.pos == pos) && (spot == null || Spots.canPlay(it, spot)) }.sortedByDescending { it.ovr }.take(60)
     fun freeAgentSearch(pos: Pos?, minOvr: Int, maxAge: Int, promisesOnly: Boolean): List<Player> =
         freeAgents.filter { (pos == null || it.pos == pos) && it.ovr >= minOvr && it.age <= maxAge && (!promisesOnly || isPromising(it)) }
             .sortedByDescending { it.ovr + (if (promisesOnly) it.pot / 2 else 0) }.take(60)
@@ -1282,6 +1286,14 @@ class Game(seed: Long) : Serializable {
             }
         }
 
+        // nunca sin portero: si el club se queda sin ninguno, sube uno de la cantera o ficha un libre
+        if (uc.players.none { it.pos == Pos.GK }) {
+            val gk = acad().filter { it.pos == Pos.GK }.maxByOrNull { it.ovr }?.also { promoteYouth(it.id) }
+                ?: freeAgents.filter { it.pos == Pos.GK }.maxByOrNull { it.ovr }?.also { freeAgents.remove(it); it.clubId = uc.id; it.contract = 2; it.wage = Economy.wageFor(it); uc.players.add(it) }
+                ?: genPlayer(Pos.GK, Economy.tierMean[uc.tier - 1] - 6.0, uc.id).also { it.contract = 2; uc.players.add(it) }
+            notes.add("Te quedaste sin portero: ${gk.name} llega para defender tu arco.")
+        }
+
         // cantera: equipo juvenil propio
         academyEndSeason(notes)
         pushPress("🏁", "Fin de la temporada $season", "Se cierra el curso. Revisa el resumen y planifica la próxima campaña.")
@@ -1552,7 +1564,13 @@ class Game(seed: Long) : Serializable {
         val gem = gemPool.isNotEmpty() && (activeGems < 3 || rnd.nextDouble() < 0.22)
         val prom = !gem && promPool.isNotEmpty() && (activeProms < 4 || rnd.nextDouble() < 0.28)
         val p = if (gem) gemPool.random(rnd) else if (prom) promPool.random(rnd) else {
-            val w = DoubleArray(pool.size) { Math.pow(pool[it].ovr / 50.0, 3.0) }
+            // reparto equilibrado: se favorecen los puestos con pocas subastas activas (porteros incluidos)
+            val cnt = HashMap<Spot, Int>()
+            for (au in auctionList()) auctionPlayer(au)?.let { q -> val sp = Spots.primary(q); cnt[sp] = (cnt[sp] ?: 0) + 1 }
+            val w = DoubleArray(pool.size) {
+                val q = pool[it]
+                Math.pow(q.ovr / 50.0, 3.0) * (1.0 + 3.0 / (1 + (cnt[Spots.primary(q)] ?: 0))) * (if (q.pos == Pos.GK) 1.5 else 1.0)
+            }
             pool[weighted(w)]
         }
         val v = Economy.value(p)
@@ -1593,7 +1611,7 @@ class Game(seed: Long) : Serializable {
             u.sponsor?.let { u.sponsor = Sponsor(it.name, (it.weekly * USER_SPONSOR_MULT).toInt(), it.weeksLeft, (it.winBonus * USER_SPONSOR_MULT).toInt()) }
             if (sponsorOffers.isNotEmpty()) sponsorOffers = ArrayList(sponsorOffersFor(u))
         }
-        if (list.size < 22) { var n = 0; while (list.size < 22 && n++ < 40) newAuction(now, list.isEmpty() || list.size < 14) }
+        if (list.size < 30) { var n = 0; while (list.size < 30 && n++ < 40) newAuction(now, list.isEmpty() || list.size < 14) }
         val done = ArrayList<Auction>()
         for (a in list) {
             val p = auctionPlayer(a)
@@ -1628,7 +1646,7 @@ class Game(seed: Long) : Serializable {
         // un fichaje puede dejar sin jugador a otra subasta (recorte de plantilla): se limpian antes de reponer
         list.removeAll { auctionPlayer(it) == null }
         var n = 0
-        while (list.size < 22 && n++ < 40) newAuction(now, false)
+        while (list.size < 30 && n++ < 40) newAuction(now, false)
     }
 
     private fun settle(a: Auction) {
@@ -3105,7 +3123,7 @@ class Game(seed: Long) : Serializable {
     }
 
     private fun genFreeProspect(): Player {
-        val pos = Pos.values()[weighted(doubleArrayOf(0.8, 2.5, 3.0, 2.5))]
+        val pos = Pos.values()[weighted(doubleArrayOf(1.6, 2.5, 3.0, 2.5))]
         val p = genPlayer(pos, 38.0 + rnd.nextDouble() * 12.0, -1, rnd.nextInt(17, 21))
         p.pot = max(p.pot, 68 + rnd.nextInt(0, 18)).coerceAtMost(92)
         p.contract = 0
@@ -3114,9 +3132,10 @@ class Game(seed: Long) : Serializable {
 
     /** Cada semana llegan libres nuevos (a veces una joven promesa) y salen los peores. */
     private fun refreshFreeAgents() {
-        if (rnd.nextDouble() < 0.75) freeAgents.add(genFreeAgent())
-        if (rnd.nextDouble() < 0.20) freeAgents.add(genFreeProspect())
-        if (freeAgents.size > 70) { freeAgents.sortByDescending { it.ovr + (if (it.age <= 21) 6 else 0) }; while (freeAgents.size > 60) freeAgents.removeAt(freeAgents.size - 1) }
+        freeAgents.add(genFreeAgent())
+        if (rnd.nextDouble() < 0.65) freeAgents.add(genFreeAgent())
+        if (rnd.nextDouble() < 0.25) freeAgents.add(genFreeProspect())
+        if (freeAgents.size > 100) { freeAgents.sortByDescending { it.ovr + (if (it.age <= 21) 6 else 0) }; while (freeAgents.size > 90) freeAgents.removeAt(freeAgents.size - 1) }
     }
 
     // ------------------------------------------------------------------ nombre del estadio y patrocinio

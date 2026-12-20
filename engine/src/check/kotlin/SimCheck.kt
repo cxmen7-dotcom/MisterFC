@@ -256,6 +256,7 @@ fun longRun() {
     check(avg[0] in 62.0..80.0 && avg[3] in 38.0..58.0, "el nivel de las divisiones no se desploma ni se infla")
     check(avg[0] > avg[1] && avg[1] > avg[2] && avg[2] > avg[3], "la jerarquía de divisiones se mantiene")
     check(g.clubs.all { it.players.size in 16..30 }, "todas las plantillas con 16-30 jugadores")
+    println("  dbg sin portero: " + g.clubs.filter { c -> c.players.none { it.pos == Pos.GK } }.map { "${it.name} user=${it.isUser} n=${it.players.size}" })
     check(g.clubs.all { c -> c.players.count { it.pos == Pos.GK } >= 1 }, "todos los clubes tienen portero")
 }
 
@@ -749,6 +750,7 @@ fun matchCalibrationSafe() {
     extrasCheck2()
     extrasCheck3()
     extrasCheck4()
+    spotsCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1048,4 +1050,40 @@ fun stressCheck() {
         check(g.clubs.flatMap { it.players }.all { it.ovr in 1..99 && it.age in 14..45 }, "país $cid: jugadores en rango")
     }
     println("  info: $seasons temporadas simuladas")
+}
+
+
+fun spotsCheck() {
+    println("== Posiciones y versatilidad ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(2024); g.startOwnClub("Pos", 1, "Posiciones FC", t0)
+    for (f in Formation.values()) {
+        val sp = f.spots(); val sl = f.slots()
+        check(sp.size == 11 && sl.indices.all { sp[it].line == sl[it] }, "formación ${f.label}: los 11 puestos concuerdan con las líneas")
+    }
+    val all = g.clubs.flatMap { it.players }
+    val outfield = all.filter { it.pos != Pos.GK }
+    check(outfield.all { val a = Spots.alts(it); a.size in 1..5 && Spots.primary(it) !in a && Spots.primary(it).line == it.pos }, "todos los de campo tienen 1-5 posiciones secundarias")
+    check(all.filter { it.pos == Pos.GK }.all { Spots.primary(it) == Spot.POR && Spots.alts(it).isEmpty() }, "los porteros solo juegan de portero")
+    val dist = Spot.values().associateWith { s -> all.count { Spots.primary(it) == s } }
+    println("  info: principales=$dist · secundarias medias=${"%.2f".format(outfield.map { Spots.alts(it).size }.average())}")
+    check(dist.values.all { it > 0 }, "existen jugadores de todas las posiciones")
+    val p = outfield.first { Spots.alts(it).isNotEmpty() }
+    check(Spots.fit(p, Spots.primary(p)) == 1.0 && Spots.fit(p, Spots.alts(p)[0]) in 0.9..0.99, "ajuste: principal 100%, secundaria menor")
+    // consistencia (mismo resultado siempre)
+    check(Spots.alts(p) == Spots.alts(p) && Spots.primary(p) == Spots.primary(p), "las posiciones son estables")
+    // alineación automática: cada puesto cubierto y sin repetir
+    for (c in g.clubs.take(10)) for (f in Formation.values()) {
+        val xi = g.autoXI(c, f)
+        check(xi.size == 11 && xi.map { it.id }.distinct().size == 11, "autoXI ${f.label} sin repetidos")
+    }
+    // mercado: variedad de posiciones
+    g.auctionTick(t0 + 1000)
+    val gem = g.auctions.mapNotNull { g.auctionPlayer(it) }
+    val gks = gem.count { it.pos == Pos.GK }
+    println("  info: subastas=${gem.size} porteros=$gks puestos=${gem.map { Spots.primary(it) }.distinct().size}")
+    check(gem.size >= 25, "más subastas activas (${gem.size})")
+    check(gks >= 2 && gem.map { Spots.primary(it) }.distinct().size >= 8, "las subastas cubren todas las posiciones")
+    check(g.marketSearch(null, Int.MAX_VALUE, 0, 45, Spot.LTD).all { Spots.canPlay(it, Spot.LTD) }, "filtro por posición exacta")
+    check(g.freeAgentSearch(null, Spot.DC).all { Spots.canPlay(it, Spot.DC) }, "filtro de libres por posición exacta")
 }

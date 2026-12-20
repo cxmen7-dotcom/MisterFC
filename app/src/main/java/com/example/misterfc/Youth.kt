@@ -49,7 +49,7 @@ fun YouthPage(vm: GameViewModel, g: Game) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.name, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("${p.pos.label} · ${p.age} años · ${p.apps} part. · ${p.goals} goles", color = C.Dim, fontSize = 12.sp)
+                    Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años · ${p.apps} part. · ${p.goals} goles", color = C.Dim, fontSize = 12.sp)
                     val gap = p.pot - p.ovr
                     SmallBar((p.ovr / 99f), if (p.pot >= 80) C.Gold else C.Accent, Modifier.fillMaxWidth().padding(top = 4.dp))
                     Text(if (gap <= 0) "Ha llegado a su techo" else "Potencial ${p.pot}${if (p.pot >= 80) " 💎" else ""}", color = if (p.pot >= 80) C.Gold else C.Dim, fontSize = 11.sp)

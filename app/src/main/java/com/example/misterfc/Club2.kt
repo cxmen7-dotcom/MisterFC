@@ -139,7 +139,7 @@ fun MedicalPage(vm: GameViewModel, g: Game) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold)
-                Text("${p.pos.label} · ${p.ovr} · ${g.injuryName(p)}", color = C.Dim, fontSize = 12.sp)
+                Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.ovr} · ${g.injuryName(p)}", color = C.Dim, fontSize = 12.sp)
                 Text("🩹 ${p.injured} semana(s)${if (p.treated) " · ya tratado" else ""}", color = C.Red, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -213,7 +213,7 @@ fun LockerPage(vm: GameViewModel, g: Game) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("${if (cap?.id == p.id) "© " else ""}${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold)
-                Text("${p.pos.label} · ${p.ovr} · ${p.age} años · ánimo ${p.moral}", color = C.Dim, fontSize = 12.sp)
+                Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.ovr} · ${p.age} años · ánimo ${p.moral}", color = C.Dim, fontSize = 12.sp)
             }
             Text("${g.leadership(p)}", fontWeight = FontWeight.Black, fontSize = 18.sp, color = C.Gold)
         }

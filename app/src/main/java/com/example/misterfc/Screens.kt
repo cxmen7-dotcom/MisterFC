@@ -45,6 +45,8 @@ import com.example.misterfc.engine.Kits
 import com.example.misterfc.engine.Player
 import com.example.misterfc.engine.Pos
 import com.example.misterfc.engine.Sim
+import com.example.misterfc.engine.Spot
+import com.example.misterfc.engine.Spots
 import com.example.misterfc.engine.Style
 
 private val posTitles = mapOf(
@@ -393,7 +395,7 @@ private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
                 }
                 Spacer(Modifier.height(5.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PosChip(p.pos)
+                    SpotChip(p)
                     Spacer(Modifier.width(8.dp))
                     Text("${p.age} años", color = C.Dim)
                 }
@@ -432,7 +434,7 @@ private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
 fun MarketScreen(vm: GameViewModel, g: Game) {
     var main by remember { mutableIntStateOf(0) }
     var src by remember { mutableIntStateOf(0) }
-    var pos by remember { mutableStateOf<Pos?>(null) }
+    var pos by remember { mutableStateOf<Spot?>(null) }
     var maxPrice by remember { mutableIntStateOf(150_000) }
     var maxAgeF by remember { mutableIntStateOf(99) }
     var minOvrF by remember { mutableIntStateOf(0) }
@@ -463,7 +465,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
             0 -> {
                 ChipRow(listOf(0, 1, 2, 3, 4), src, { when (it) { 0 -> "Subastas (${g.auctions.size})"; 1 -> "Traspasos"; 2 -> "Libres (${g.freeAgents.size})"; 3 -> "🔔 Alertas (${g.alerts().size})"; else -> "Historial" } }) { src = it }
                 Spacer(Modifier.height(6.dp))
-                ChipRow(listOf<Pos?>(null) + Pos.values().toList(), pos, { it?.label ?: "Todas" }) { pos = it }
+                ChipRow(listOf<Spot?>(null) + Spot.values().toList(), pos, { it?.label ?: "Todas" }) { pos = it }
                 if (src == 1 && query.isBlank()) {
                     Spacer(Modifier.height(6.dp))
                     ChipRow(listOf(30_000, 80_000, 150_000, 500_000, 2_000_000, 50_000_000), maxPrice, { "≤ " + g.money(it) }) { maxPrice = it }
@@ -496,7 +498,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                     val list = remember(vm.tick, pos, q, now, maxAgeF, minOvrF, sortF) {
                         g.auctions.filter { a ->
                             val p = g.auctionPlayer(a)
-                            p != null && a.endsAt > now && (pos == null || p.pos == pos) && (q.isEmpty() || p.name.lowercase().contains(q)) && okP(p)
+                            p != null && a.endsAt > now && pos.okFor(p) && (q.isEmpty() || p.name.lowercase().contains(q)) && okP(p)
                         }.let { l -> if (sortF == 0) l.sortedWith(compareByDescending<Auction> { it.gem }.thenBy { it.endsAt }) else sortBy(l) { g.auctionPlayer(it)!! } }
                     }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -505,9 +507,9 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                     }
                 } else if (src == 1) {
                     val list = remember(vm.tick, pos, maxPrice, q, maxAgeF, minOvrF, sortF) {
-                        sortBy(if (q.isEmpty()) g.marketSearch(pos, maxPrice, minOvrF, maxAgeF.coerceAtMost(45))
+                        sortBy(if (q.isEmpty()) g.marketSearch(null, maxPrice, minOvrF, maxAgeF.coerceAtMost(45), pos)
                         else g.clubs.filter { !it.isUser }.flatMap { it.players }
-                            .filter { (pos == null || it.pos == pos) && it.name.lowercase().contains(q) && okP(it) }
+                            .filter { pos.okFor(it) && it.name.lowercase().contains(q) && okP(it) }
                             .sortedByDescending { it.ovr }.take(60)) { it }
                     }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -523,7 +525,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                                         }
                                         Spacer(Modifier.height(4.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            PosChip(p.pos); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
+                                            SpotChip(p); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
                                         }
                                         Text("${g.clubs[p.clubId].name} · pot ${pr.first}-${pr.last}", color = C.Dim, fontSize = 12.sp,
                                             modifier = Modifier.padding(top = 4.dp))
@@ -544,7 +546,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                     }
                 } else {
                     val list = remember(vm.tick, pos, q, maxAgeF, minOvrF, sortF) {
-                        sortBy(g.freeAgentSearch(pos).filter { (q.isEmpty() || it.name.lowercase().contains(q)) && okP(it) }) { it }
+                        sortBy(g.freeAgentSearch(null, pos).filter { (q.isEmpty() || it.name.lowercase().contains(q)) && okP(it) }) { it }
                     }
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
                         items(list, key = { it.id }) { p ->
@@ -554,7 +556,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                                         Text(p.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Spacer(Modifier.height(4.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            PosChip(p.pos); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
+                                            SpotChip(p); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
                                         }
                                     }
                                     RatingBadge(p.ovr)
@@ -591,7 +593,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                                 Text(p.name, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Spacer(Modifier.height(4.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    PosChip(p.pos); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
+                                    SpotChip(p); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim)
                                 }
                             }
                             RatingBadge(p.ovr)
@@ -653,7 +655,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                 val q = query.trim().lowercase()
                 val targets = remember(vm.tick, pos, q) {
                     g.clubs.filter { !it.isUser }.flatMap { it.players }
-                        .filter { (pos == null || it.pos == pos) && (q.isEmpty() || it.name.lowercase().contains(q)) }
+                        .filter { pos.okFor(it) && (q.isEmpty() || it.name.lowercase().contains(q)) }
                         .sortedByDescending { it.ovr }.take(40)
                 }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -675,7 +677,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                         Spacer(Modifier.height(10.dp))
                         Text("Rescindir (pagar cláusula)", fontWeight = FontWeight.Bold)
                         Text("Fichaje inmediato, sin negociar. Usa el filtro de posición de Comprar.", color = C.Dim, fontSize = 12.sp)
-                        ChipRow(listOf<Pos?>(null) + Pos.values().toList(), pos, { it?.label ?: "Todas" }) { pos = it }
+                        ChipRow(listOf<Spot?>(null) + Spot.values().toList(), pos, { it?.label ?: "Todas" }) { pos = it }
                         Spacer(Modifier.height(6.dp))
                         OutlinedTextField(
                             query, { query = it }, placeholder = { Text("Buscar por nombre…") }, singleLine = true,
@@ -688,7 +690,7 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                                 Column(Modifier.weight(1f)) {
                                     Text(p.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        PosChip(p.pos); Spacer(Modifier.width(8.dp)); Text("${p.age} años · ${g.clubs[p.clubId].name}", color = C.Dim, fontSize = 12.sp, maxLines = 1)
+                                        SpotChip(p); Spacer(Modifier.width(8.dp)); Text("${p.age} años · ${g.clubs[p.clubId].name}", color = C.Dim, fontSize = 12.sp, maxLines = 1)
                                     }
                                 }
                                 RatingBadge(p.ovr, 40.dp)
@@ -741,7 +743,7 @@ fun OfferDialog(vm: GameViewModel, g: Game, p: Player, onClose: () -> Unit) {
         title = { Text(p.name) },
         text = {
             Column {
-                Text("${p.pos.label} · ${p.age} años · nivel ${p.ovr} · pot ${pr.first}-${pr.last}")
+                Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años · nivel ${p.ovr} · pot ${pr.first}-${pr.last}")
                 Text("Club: ${g.clubs[p.clubId].name}", color = C.Dim)
                 Text("Precio orientativo: ${g.money(g.askingPrice(p))}", color = C.Dim)
                 if (!g.isScouted(p)) OutlinedButton(onClick = { vm.doAction { it.scout(p.id) } }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {

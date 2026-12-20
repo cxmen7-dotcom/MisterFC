@@ -76,7 +76,7 @@ fun HalftimeDialog(vm: GameViewModel, g: Game) {
                     info.xi.forEachIndexed { i, p ->
                         val tired = (p.fitness - 0.22 * 45).toInt().coerceAtLeast(0)
                         PlayerLine(
-                            p.pos.label, posColor(p.pos), "${flagOf(p.nat)} ${p.name}", "${p.ovr}", "forma $tired%",
+                            com.example.misterfc.engine.Spots.primary(p).label, posColor(p.pos), "${flagOf(p.nat)} ${p.name}", "${p.ovr}", "forma $tired%",
                             selected == i, if (tired < 60) C.Red else C.Dim
                         ) { selected = if (selected == i) -1 else i; msg = "" }
                     }
@@ -84,7 +84,7 @@ fun HalftimeDialog(vm: GameViewModel, g: Game) {
                     Text("BANQUILLO", color = C.Dim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     if (info.bench.isEmpty()) Text("No hay suplentes disponibles.", color = C.Dim, fontSize = 13.sp)
                     for (p in info.bench) {
-                        PlayerLine(p.pos.label, posColor(p.pos), "${flagOf(p.nat)} ${p.name}", "${p.ovr}", "forma ${p.fitness}%", false, C.Dim) {
+                        PlayerLine(com.example.misterfc.engine.Spots.primary(p).label, posColor(p.pos), "${flagOf(p.nat)} ${p.name}", "${p.ovr}", "forma ${p.fitness}%", false, C.Dim) {
                             if (selected < 0) msg = "Primero elige a quién sacas."
                             else {
                                 val r = vm.liveSub(selected, p.id)

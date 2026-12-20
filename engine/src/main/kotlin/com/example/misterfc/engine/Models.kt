@@ -95,6 +95,8 @@ class Player(
     var treated = false
     /** Lesiones sufridas en su carrera en tu club. */
     var injCount = 0
+    /** Caché de posiciones (no se guarda; se recalcula a partir del id). */
+    @Transient var spotCode = 0
     val moral: Int get() = (70 + mood).coerceIn(0, 100)
     val available: Boolean get() = injured == 0 && suspended == 0
 
