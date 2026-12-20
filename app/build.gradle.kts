@@ -12,16 +12,29 @@ android {
         applicationId = "com.example.misterfc"
         minSdk = 24
         targetSdk = 35
-        versionCode = 41
+        versionCode = 42
         versionName = "1.0"
+    }
+
+    signingConfigs {
+        // Llave fija del proyecto (llega como secreto de GitHub): así cada actualización lleva la misma firma y se
+        // instala encima de la anterior sin desinstalar. Si no hay llave, se usa la de depuración (cambia en cada compilación).
+        val ksPath = System.getenv("NL_KEYSTORE")
+        if (ksPath != null && file(ksPath).exists()) {
+            create("nextlegend") {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("NL_STORE_PASS")
+                keyAlias = "nextlegend"
+                keyPassword = System.getenv("NL_STORE_PASS")
+            }
+        }
     }
 
     buildTypes {
         release {
-            // Versión optimizada (mucho más fluida que debug). Se firma con la llave de depuración
-            // para poder instalarla directo; para Google Play hay que firmarla con tu propia llave.
+            // Versión optimizada (mucho más fluida que debug).
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("nextlegend") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

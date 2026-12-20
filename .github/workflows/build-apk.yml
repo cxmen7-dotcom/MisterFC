@@ -22,6 +22,19 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Preparar la firma fija (si existe el secreto)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nextlegend.keystore"
+            echo "NL_KEYSTORE=$RUNNER_TEMP/nextlegend.keystore" >> "$GITHUB_ENV"
+            echo "NL_STORE_PASS=nextlegend123" >> "$GITHUB_ENV"
+            echo "Firma fija activada"
+          else
+            echo "Sin secreto KEYSTORE_BASE64: se firma con la llave de depuración"
+          fi
+
       - name: Compilar APK optimizado (release)
         run: |
           chmod +x gradlew
