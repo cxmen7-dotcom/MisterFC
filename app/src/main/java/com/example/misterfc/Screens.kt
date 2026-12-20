@@ -90,7 +90,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("💰 ${g.money(c.money)}", C.Gold)
+                    Pill("💰 ${g.money(animatedMoney(c.money))}", C.Gold)
                     Pill("🤝 ${g.boardConfidence}%", C.Accent)
                 }
                 Spacer(Modifier.height(8.dp))

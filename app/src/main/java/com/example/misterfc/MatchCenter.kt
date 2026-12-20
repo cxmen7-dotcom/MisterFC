@@ -1,5 +1,10 @@
 package com.example.misterfc
 
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -76,22 +81,41 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
     Dialog(onDismissRequest = { if (finished) onContinue() else finished = true }, properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = C.Bg) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp)) {
-                Text(r.round + (if (r.classic) "  ·  🔥 CLÁSICO" else ""), color = if (r.classic) C.Gold else C.Dim, fontSize = 13.sp, fontWeight = if (r.classic) FontWeight.Black else FontWeight.Normal, modifier = Modifier.padding(top = 12.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(r.round + (if (r.classic) "  ·  🔥 CLÁSICO" else ""), color = if (r.classic) C.Gold else C.Dim, fontSize = 13.sp, fontWeight = if (r.classic) FontWeight.Black else FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (!finished) {
+                        val blink by rememberInfiniteTransition(label = "live").animateFloat(1f, 0.25f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "b")
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(C.Red.copy(alpha = blink)))
+                        Text("  EN VIVO", color = C.Red, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                    }
+                }
                 // Marcador
                 Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(26.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF3B1E26), Color(0xFF123B2B)))).padding(16.dp)) {
+                    .background(Brush.linearGradient(listOf(Color(0xFF1A2A4A), Color(0xFF0F2D2A)))).border(1.dp, Color(0xFF2C3A57), RoundedCornerShape(26.dp)).padding(16.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             SideCol(r.homeName, home, Modifier.weight(1f))
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(110.dp)) {
-                                Text("$hg - $ag", fontSize = 38.sp, fontWeight = FontWeight.Black)
-                                Text(if (finished) "Final" else "${clock.coerceAtMost(lastMin)}'", color = if (finished) C.Dim else C.Gold,
-                                    fontWeight = FontWeight.Bold)
+                                val pulse = remember { Animatable(1f) }
+                                LaunchedEffect(hg + ag) { if (hg + ag > 0) { pulse.snapTo(1.35f); pulse.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 260f)) } }
+                                Text("$hg - $ag", fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display, modifier = Modifier.scale(pulse.value))
+                                Text(if (finished) "Final" else "${clock.coerceAtMost(lastMin)}'", color = if (finished) C.Dim else C.Accent,
+                                    fontWeight = FontWeight.ExtraBold)
                             }
                             SideCol(r.awayName, away, Modifier.weight(1f))
                         }
-                        if (!finished) LinearProgressIndicator(progress = { clock / lastMin.toFloat() }, color = C.Accent, trackColor = C.Line,
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                        if (!finished) {
+                            val prog by animateFloatAsState((clock / lastMin.toFloat()).coerceIn(0f, 1f), tween(80), label = "prog")
+                            BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp).height(12.dp)) {
+                                val w = maxWidth
+                                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(C.Line))
+                                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(prog).height(6.dp).clip(RoundedCornerShape(3.dp)).background(C.Accent))
+                                for (e in shownEvents) {
+                                    val col = when (e.type) { EventType.GOAL -> C.Gold; EventType.RED -> C.Red; EventType.YELLOW -> Color(0xFFFFE066); else -> null } ?: continue
+                                    Box(Modifier.align(Alignment.CenterStart).offset(x = w * (e.minute / lastMin.toFloat()).coerceIn(0f, 1f) - 5.dp).size(10.dp).clip(CircleShape).background(col).border(2.dp, Color(0xFF10203A), CircleShape))
+                                }
+                            }
+                        }
                         if (finished && res.penHome >= 0) Text("Penales: ${res.penHome}-${res.penAway}", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
                         if (finished && res.extraTime) Text("Hubo prórroga", color = C.Dim, fontSize = 12.sp)
                     }
@@ -103,13 +127,14 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
                         if (away != null) com.example.misterfc.engine.Kits.of(away) else com.example.misterfc.engine.Kits.Kit(0, 0xFF1E5FD8.toInt(), 0xFFF5F5F5.toInt()),
                         res.homePossession, goalAnim
                     )
+                    if (!finished) Stats(r, shownEvents, (clock / lastMin.toFloat()).coerceIn(0f, 1f))
                     if (finished && res.goals.isNotEmpty()) Text("Toca un gol de la cronología para ver la repetición.", color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
                     if (finished) {
                         val headline = when { r.userWon -> "¡Victoria!"; r.userLost -> "Derrota"; else -> "Empate" }
                         Text(headline, fontWeight = FontWeight.Black, fontSize = 22.sp, color = if (r.userLost) C.Red else C.Accent,
                             modifier = Modifier.padding(vertical = 4.dp))
-                        Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Continuar", fontWeight = FontWeight.Black) }
-                        Stats(r)
+                        Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) { Text("Continuar", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) }
+                        Stats(r, res.events, 1f)
                         Scorers(r)
                         Motm(r)
                         Panel { KeyValue("Asistencia", "${r.attendance}"); if (r.userIsHome) KeyValue("Taquilla", "€${r.gate}") }
@@ -117,27 +142,27 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
                     SectionTitle(if (finished) "Cronología" else "En vivo")
                     if (shownEvents.isEmpty()) Text(if (finished) "Partido sin incidencias." else "Rueda el balón…", color = C.Dim)
                     for (e in shownEvents.reversed()) {
-                        val icon = when (e.type) {
-                            EventType.GOAL -> "⚽"; EventType.YELLOW -> "🟨"; EventType.RED -> "🟥"
-                            EventType.INJURY -> "🩹"; EventType.SUB -> "🔁"; EventType.SHOOTOUT -> "🥅"
+                        val dotColor = when (e.type) {
+                            EventType.GOAL -> C.Accent; EventType.YELLOW -> C.Gold; EventType.RED -> C.Red
+                            EventType.INJURY -> C.Blue; EventType.SUB -> C.Dim; EventType.SHOOTOUT -> C.Gold
                         }
                         val big = e.type == EventType.GOAL
-                        Surface(shape = RoundedCornerShape(14.dp), color = if (big) Color(0xFF173B2D) else C.Card,
+                        Surface(shape = RoundedCornerShape(14.dp), color = if (big) Color(0xFF123B2E) else C.Card, border = BorderStroke(1.dp, if (big) C.Accent.copy(alpha = 0.4f) else C.Line),
                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).then(
                                 if (big && finished) Modifier.clickable { animKey++; goalAnim = PitchGoal(e.home, animKey) } else Modifier
                             )) {
                             Row(Modifier.padding(horizontal = 12.dp, vertical = if (big) 10.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${e.minute}'", color = C.Dim, modifier = Modifier.width(36.dp), fontSize = 13.sp)
-                                Text(icon, fontSize = if (big) 20.sp else 16.sp)
-                                Spacer(Modifier.width(8.dp))
+                                Box(Modifier.size(if (big) 12.dp else 8.dp).clip(CircleShape).background(dotColor))
+                                Spacer(Modifier.width(10.dp))
                                 Text(e.text, fontSize = 13.sp, fontWeight = if (big) FontWeight.Bold else FontWeight.Normal)
                             }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                if (!finished) OutlinedButton(onClick = { finished = true }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Saltar al resultado") }
-                else Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Continuar", fontWeight = FontWeight.Black) }
+                if (!finished) OutlinedButton(onClick = { finished = true }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp)) { Text("Saltar al resultado", fontWeight = FontWeight.Bold) }
+                else Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(14.dp)) { Text("Continuar", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) }
                 // En el diálogo a pantalla completa la barra de navegación del teléfono tapa el borde inferior.
                 Spacer(Modifier.height(64.dp))
             }
@@ -171,11 +196,11 @@ private fun StatBar(label: String, a: Int, b: Int, suffix: String = "") {
 }
 
 @Composable
-private fun Stats(r: MatchReport) {
+private fun Stats(r: MatchReport, events: List<com.example.misterfc.engine.MatchEvent>, progress: Float) {
     val res = r.result
-    fun cnt(t: EventType, home: Boolean) = res.events.count { it.type == t && it.home == home }
+    fun cnt(t: EventType, home: Boolean) = events.count { it.type == t && it.home == home }
     Panel {
-        StatBar("Tiros", res.homeShots, res.awayShots)
+        StatBar("Tiros", Math.round(res.homeShots * progress), Math.round(res.awayShots * progress))
         StatBar("Posesión", res.homePossession, 100 - res.homePossession, "%")
         StatBar("Amarillas", cnt(EventType.YELLOW, true), cnt(EventType.YELLOW, false))
         StatBar("Rojas", cnt(EventType.RED, true), cnt(EventType.RED, false))

@@ -13,6 +13,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +53,7 @@ fun MarketHeader(g: Game) {
                     Text("Abierto", color = C.Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(g.money(c.money), color = C.Gold, fontWeight = FontWeight.ExtraBold, fontFamily = Display, fontSize = 24.sp)
+                Text(g.money(animatedMoney(c.money)), color = C.Gold, fontWeight = FontWeight.ExtraBold, fontFamily = Display, fontSize = 24.sp)
                 val bl = g.blockedMoney()
                 if (bl > 0) Text("${g.money(bl)} en pujas", color = C.Dim, fontSize = 11.sp)
             }
@@ -173,10 +175,23 @@ fun MarketPlayerCard(
     }
 }
 
+/** El dinero sube o baja contando, en vez de saltar de golpe. */
+@Composable
+fun animatedMoney(v: Number): Long {
+    val target = v.toFloat()
+    val shown by androidx.compose.animation.core.animateFloatAsState(target, androidx.compose.animation.core.tween(800, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "money")
+    return shown.toLong()
+}
+
+/** Botón que se encoge un poco al pulsarlo. */
 @Composable
 fun CardButton(text: String, color: Color, onClick: () -> Unit) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.94f else 1f, androidx.compose.animation.core.tween(90), label = "press")
     Button(
-        onClick = onClick, modifier = Modifier.fillMaxWidth().height(38.dp).padding(bottom = 0.dp), shape = RoundedCornerShape(12.dp),
+        onClick = onClick, interactionSource = src,
+        modifier = Modifier.fillMaxWidth().height(38.dp).graphicsLayer { scaleX = sc; scaleY = sc }, shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color(0xFF04130C)),
         contentPadding = PaddingValues(horizontal = 4.dp)
     ) { Text(text, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, maxLines = 1) }

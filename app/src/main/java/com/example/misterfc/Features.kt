@@ -58,8 +58,12 @@ fun SubHeader(title: String, onBack: () -> Unit) {
 
 @Composable
 fun SmallBar(fraction: Float, color: Color, modifier: Modifier = Modifier, height: Int = 6) {
+    // la barra "crece" al aparecer y cada vez que cambia
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
+    val target = fraction.coerceIn(0f, 1f)
+    LaunchedEffect(target) { shown.animateTo(target, androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
     Box(modifier.height(height.dp).clip(RoundedCornerShape(3.dp)).background(C.Line)) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(color))
+        Box(Modifier.fillMaxWidth(shown.value.coerceIn(0f, 1f)).fillMaxHeight().background(color))
     }
 }
 

@@ -39,12 +39,12 @@ fun HalftimeDialog(vm: GameViewModel, g: Game) {
                 Text("${info.comp} · ${info.round}", color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
                 Box(
                     Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(26.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF3B1E26), Color(0xFF123B2B)))).padding(16.dp)
+                        .background(Brush.linearGradient(listOf(Color(0xFF1A2A4A), Color(0xFF0F2D2A)))).border(1.dp, Color(0xFF2C3A57), RoundedCornerShape(26.dp)).padding(16.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(info.homeName, Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(110.dp)) {
-                            Text("${info.homeGoals} - ${info.awayGoals}", fontSize = 38.sp, fontWeight = FontWeight.Black)
+                            Text("${info.homeGoals} - ${info.awayGoals}", fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display)
                             Text("DESCANSO", color = C.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                         Text(info.awayName, Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)

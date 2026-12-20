@@ -3,6 +3,7 @@ package com.example.misterfc
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -219,6 +220,11 @@ fun TrophyArt(kind: Int, boxSize: Dp, modifier: Modifier = Modifier) {
 
 // ---------------------------------------------------------------- ventana de celebración
 
+private val CONFETTI_COLORS = listOf(Color(0xFFF5B83D), Color(0xFF2EE59D), Color(0xFF5AA9FF), Color(0xFFFF5D6C), Color(0xFFEAF0FA))
+private val CONFETTI: List<FloatArray> = run {
+    val r = java.util.Random(11)
+    List(36) { floatArrayOf(r.nextFloat(), r.nextFloat(), 0.6f + r.nextFloat() * 0.9f, r.nextInt(5).toFloat(), 4f + r.nextFloat() * 4f) }
+}
 private val SPARKS = listOf(
     floatArrayOf(0.10f, 0.20f, 0f), floatArrayOf(0.90f, 0.16f, 0.3f), floatArrayOf(0.04f, 0.58f, 0.6f), floatArrayOf(0.96f, 0.55f, 0.15f),
     floatArrayOf(0.22f, 0.08f, 0.45f), floatArrayOf(0.78f, 0.06f, 0.75f), floatArrayOf(0.16f, 0.82f, 0.9f), floatArrayOf(0.86f, 0.80f, 0.5f)
@@ -241,6 +247,7 @@ fun TrophyDialog(t: TrophyWin, g: Game, onClose: () -> Unit) {
     val inf = rememberInfiniteTransition(label = "trophy")
     val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "spin")
     val twinkle by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "tw")
+    val fall by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart), label = "fall")
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Box(
@@ -278,25 +285,37 @@ fun TrophyDialog(t: TrophyWin, g: Game, onClose: () -> Unit) {
                     drawPath(p, m.light.copy(alpha = 0.25f + 0.75f * a))
                 }
             }
+            // confeti que cae
+            Canvas(Modifier.fillMaxSize()) {
+                for (c in CONFETTI) {
+                    val y = ((fall * c[2] + c[1]) % 1f) * (size.height + 40.dp.toPx()) - 20.dp.toPx()
+                    val x = size.width * c[0] + sin((fall * 2 * PI * c[2] + c[1] * 10).toDouble()).toFloat() * 14.dp.toPx()
+                    val col = CONFETTI_COLORS[c[3].toInt() % CONFETTI_COLORS.size]
+                    val w = c[4].dp.toPx(); val h = w * 1.8f
+                    rotate(((fall * 360f * c[2]) + c[1] * 360f) % 360f, Offset(x, y)) {
+                        drawRect(col, Offset(x - w / 2, y - h / 2), Size(w, h))
+                    }
+                }
+            }
             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("¡TROFEO CONSEGUIDO!", color = m.light, fontWeight = FontWeight.Black, fontSize = 15.sp, letterSpacing = 3.sp)
                 Spacer(Modifier.height(10.dp))
                 TrophyArt(t.kind, 240.dp, Modifier.scale(pop.value))
                 Spacer(Modifier.height(6.dp))
-                Text(t.title, color = C.Text, fontWeight = FontWeight.Black, fontSize = 26.sp, textAlign = TextAlign.Center, lineHeight = 30.sp)
+                Text(t.title, color = C.Text, fontWeight = FontWeight.ExtraBold, fontFamily = Display, fontSize = 36.sp, textAlign = TextAlign.Center, lineHeight = 38.sp)
                 Text("${trophyName(t.kind)} · Temporada ${t.season}", color = C.Dim, fontSize = 13.sp, textAlign = TextAlign.Center)
                 Text(t.detail, color = C.Dim, fontSize = 12.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(18.dp))
                 Column(
-                    Modifier.clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.07f)).padding(horizontal = 28.dp, vertical = 12.dp),
+                    Modifier.clip(RoundedCornerShape(20.dp)).background(C.Card).border(1.dp, m.mid.copy(alpha = 0.5f), RoundedCornerShape(20.dp)).padding(horizontal = 30.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text("PREMIO EN DINERO", color = C.Dim, fontSize = 11.sp, letterSpacing = 2.sp)
                     val shown = (t.prize * count.value).toLong()
-                    Text(if (t.prize > 0) "+" + g.money(shown) else "Trofeo para la vitrina", color = C.Accent, fontWeight = FontWeight.Black, fontSize = 34.sp)
+                    Text(if (t.prize > 0) "+" + g.money(shown) else "Trofeo para la vitrina", color = m.mid, fontWeight = FontWeight.ExtraBold, fontFamily = Display, fontSize = 40.sp)
                 }
                 Spacer(Modifier.height(22.dp))
-                Button(onClick = onClose) { Text("¡A la vitrina!", fontWeight = FontWeight.Bold) }
+                Button(onClick = onClose, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) { Text("¡A la vitrina!", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp) }
             }
         }
     }
