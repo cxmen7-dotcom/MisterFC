@@ -1,5 +1,22 @@
 {
   "version": 1,
-  "updated": 1797741725898,
-  "events": []
+  "updated": 1797742399736,
+  "events": [
+    {
+      "id": "ev1797742397925",
+      "type": "gift_player",
+      "title": "Ten bro",
+      "message": "",
+      "multiplier": 1,
+      "start": 1797741660000,
+      "end": 1798346460000,
+      "target": "VER9E7",
+      "pname": "Cristiano Ronaldo",
+      "nat": 11,
+      "pos": "FWD",
+      "age": 15,
+      "ovr": 90,
+      "pot": 97
+    }
+  ]
 }
