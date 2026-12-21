@@ -10,10 +10,10 @@ object Economy {
     val rep = intArrayOf(70, 50, 35, 20)
     val baseCap = intArrayOf(9000, 5000, 2800, 1500)
     val price = intArrayOf(9, 7, 5, 4)
-    val tv = intArrayOf(8000, 3000, 1000, 600)
-    val sponsorBase = intArrayOf(12000, 5000, 2200, 1200)
+    val tv = intArrayOf(9000, 4500, 2200, 1500)
+    val sponsorBase = intArrayOf(12000, 6000, 3000, 2000)
     val startMoney = longArrayOf(1_500_000, 400_000, 120_000, 50_000)
-    val prize = intArrayOf(400_000, 130_000, 40_000, 15_000)
+    val prize = intArrayOf(500_000, 220_000, 90_000, 45_000)
     val scale = doubleArrayOf(12.0, 5.0, 2.2, 1.0)
     val cupPrize = intArrayOf(5_000, 8_000, 12_000, 20_000, 50_000)
 
