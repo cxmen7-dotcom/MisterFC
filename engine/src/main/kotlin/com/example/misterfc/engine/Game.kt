@@ -669,7 +669,7 @@ class Game(seed: Long) : Serializable {
     class LiveSession(
         val slot: Int, val fx: Fixture, val cup: Boolean, val comp: String, val round: String,
         val match: Sim.LiveMatch, val userHome: Boolean, val drawn: List<Fixture>?
-    )
+    ) { var second = false }
 
     class LiveInfo(
         val minute: Int, val comp: String, val round: String, val homeName: String, val awayName: String,
@@ -703,11 +703,23 @@ class Game(seed: Long) : Serializable {
         val p = sh.bench.firstOrNull { it.id == inPlayerId } ?: return "Ese jugador no está en el banquillo."
         return s.match.manualSub(s.userHome, xiIndex, p)
     }
+    /** Momento clave (penal o decisión táctica) que espera al usuario, o null. */
+    fun liveMoment(): Sim.Moment? = live?.takeIf { it.slot == slotIndex }?.match?.pending
+    fun liveInSecond(): Boolean = live?.second ?: false
+    fun liveSecondHalf() { live?.second = true }
+    /** Juega hasta el siguiente momento clave (o hasta el descanso / el final). True si hay un momento esperando. */
+    fun liveRun(): Boolean {
+        val s = live ?: return false
+        s.match.runTo(if (s.second) Int.MAX_VALUE else 45)
+        return s.match.pending != null
+    }
+    fun liveDecide(choice: Int) { live?.match?.decide(choice) }
     fun liveFormation(f: Formation) { live?.let { it.match.changeFormation(it.userHome, f) } }
     fun liveStyle(st: Style) { live?.let { it.match.changeStyle(it.userHome, st) } }
 
     private fun beginLive(slotNo: Int, fx: Fixture, cup: Boolean, comp: String, label: String, drawn: List<Fixture>?) {
         val m = Sim.LiveMatch(sheet(clubs[fx.home]), sheet(clubs[fx.away]), rnd, cup)
+        m.interactiveSide = if (clubs[fx.home].isUser) 0 else 1
         m.runTo(45)
         live = LiveSession(slotNo, fx, cup, comp, label, m, clubs[fx.home].isUser, drawn)
     }

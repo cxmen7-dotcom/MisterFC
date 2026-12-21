@@ -5,7 +5,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-enum class EventType { GOAL, YELLOW, RED, INJURY, SUB, SHOOTOUT }
+enum class EventType { GOAL, YELLOW, RED, INJURY, SUB, SHOOTOUT, PENALTY }
 
 class MatchEvent(val minute: Int, val type: EventType, val home: Boolean, val text: String)
 class GoalRec(val scorerId: Int, val assistId: Int, val home: Boolean)
@@ -102,6 +102,16 @@ object Sim {
     fun play(h: TeamSheet, a: TeamSheet, rng: Random, needWinner: Boolean): MatchResult =
         LiveMatch(h, a, rng, needWinner).finish()
 
+    /**
+     * Momento clave que espera una decisión del usuario.
+     * kind 1 = penal (takers/pct = pateadores y su probabilidad de gol), kind 2 = decisión táctica (options/styles).
+     */
+    class Moment(
+        val kind: Int, val minute: Int, val text: String, val side: Int,
+        val takers: List<Player> = emptyList(), val pct: List<Int> = emptyList(),
+        val options: List<String> = emptyList(), val styles: List<Style?> = emptyList()
+    )
+
     /** Partido por tramos: permite parar (p. ej. en el descanso), cambiar jugadores/táctica y seguir. */
     class LiveMatch(val h: TeamSheet, val a: TeamSheet, private val rng: Random, private val needWinner: Boolean) {
         private val sides = arrayOf(Side(h, true), Side(a, false))
@@ -120,6 +130,12 @@ object Sim {
             private set
         private var finished = false
         private var result: MatchResult? = null
+
+        /** 0 = el usuario es local, 1 = visitante, -1 = nadie decide (partido automático). */
+        var interactiveSide = -1
+        var pending: Moment? = null
+            private set
+        private var tacticDone = false
 
         init { for (s in sides) for (p in s.sheet.xi) enter[p.id] = 0 }
 
@@ -199,10 +215,59 @@ object Sim {
 
         /** Juega hasta el minuto indicado (inclusive). */
         fun runTo(until: Int) {
-            while (minute <= end && minute <= until) { step(minute); minute++ }
+            while (minute <= end && minute <= until && pending == null) { step(minute); minute++ }
+        }
+
+        private fun penaltyPct(taker: Player, ai: Int): Int {
+            val gk = sides[1 - ai].ratings?.gk ?: 60.0
+            return (100 * (0.74 + (taker.ovr - 65) * 0.004 - (gk - 65) * 0.002).coerceIn(0.55, 0.92)).roundToInt()
+        }
+
+        private fun awardPenalty(ai: Int, m: Int) {
+            val s = sides[ai].sheet
+            val takers = s.xi.indices.filter { s.slots[it] != Pos.GK }.map { s.xi[it] }
+                .sortedByDescending { it.ovr + (if (it.pos == Pos.FWD) 2 else 0) }.take(5)
+            if (takers.isEmpty()) return
+            if (ai == interactiveSide && pending == null) {
+                pending = Moment(1, m, "¡PENAL a favor de ${s.club.name}! ¿Quién lo patea?", ai, takers, takers.map { penaltyPct(it, ai) })
+            } else penaltyOutcome(ai, m, takers[0])
+        }
+
+        private fun penaltyOutcome(ai: Int, m: Int, taker: Player) {
+            val s = sides[ai].sheet
+            val pr = penaltyPct(taker, ai) / 100.0
+            if (rng.nextDouble() < pr) {
+                score[ai]++
+                goals.add(GoalRec(taker.id, -1, ai == 0))
+                ev.add(MatchEvent(m, EventType.GOAL, ai == 0, "¡GOL de penal de ${s.club.name}! ${taker.name} — ${score[0]}-${score[1]}"))
+            } else {
+                ev.add(MatchEvent(m, EventType.PENALTY, ai == 0, "Penal fallado por ${taker.name} (${s.club.name})"))
+            }
+        }
+
+        /** Resuelve el momento clave pendiente con la opción elegida (0 = la primera / seguir igual). */
+        fun decide(choice: Int) {
+            val mo = pending ?: return
+            pending = null
+            when (mo.kind) {
+                1 -> penaltyOutcome(mo.side, mo.minute, mo.takers.getOrElse(choice) { mo.takers[0] })
+                2 -> mo.styles.getOrNull(choice)?.let { changeStyle(mo.side == 0, it) }
+            }
         }
 
         private fun step(m: Int) {
+            if (m == 75 && interactiveSide >= 0 && !tacticDone && pending == null && end == 90) {
+                tacticDone = true
+                val us = interactiveSide
+                val diff = score[us] - score[1 - us]
+                val opts = ArrayList<String>(); val sts = ArrayList<Style?>()
+                opts.add("Seguir igual"); sts.add(null)
+                val txt: String
+                if (diff < 0) { txt = "Minuto 75: vais perdiendo ${score[0]}-${score[1]}. ¿Qué haces?"; opts.add("Todo al ataque"); sts.add(Style.ATTACKING) }
+                else if (diff == 0) { txt = "Minuto 75: el partido sigue ${score[0]}-${score[1]}. ¿Qué haces?"; opts.add("Buscar el gol"); sts.add(Style.ATTACKING); opts.add("Cerrar el empate"); sts.add(Style.DEFENSIVE) }
+                else { txt = "Minuto 75: vais ganando ${score[0]}-${score[1]}. ¿Qué haces?"; opts.add("Cerrar el partido"); sts.add(Style.DEFENSIVE) }
+                pending = Moment(2, m, txt.replace("vais", "vas"), us, options = opts, styles = sts)
+            }
             if (m == 1 || m == 46 || m == 61 || m == 76 || m == 91) {
                 if (m == 61 || m == 76) {
                     for (side in sides) {
@@ -237,7 +302,8 @@ object Sim {
             val pChance = (0.105 * (att.att * mul / dfn.def).pow(2.0)).coerceIn(0.02, 0.40)
             if (rng.nextDouble() < pChance) {
                 shots[ai]++
-                val pGoal = (0.26 * (att.att * mul / dfn.gk).pow(1.1)).coerceIn(0.05, 0.60)
+                if (rng.nextDouble() < 0.03 && sides[ai].sheet.xi.size >= 8) awardPenalty(ai, m) else {
+                val pGoal = (0.245 * (att.att * mul / dfn.gk).pow(1.1)).coerceIn(0.05, 0.60)
                 if (rng.nextDouble() < pGoal) {
                     val s = sides[ai].sheet
                     val w = DoubleArray(s.xi.size) { i ->
@@ -261,6 +327,7 @@ object Sim {
                         "¡GOL de ${s.club.name}! ${scorer.name}" +
                             (if (assist != null) " (asistencia de ${assist.name})" else "") +
                             " — ${score[0]}-${score[1]}"))
+                }
                 }
             }
 
@@ -317,7 +384,11 @@ object Sim {
 
         fun finish(): MatchResult {
             result?.let { return it }
-            runTo(Int.MAX_VALUE)
+            while (true) {
+                runTo(Int.MAX_VALUE)
+                val mo = pending ?: break
+                if (mo.kind == 1) decide(0) else pending = null
+            }
             var penH = -1
             var penA = -1
             if (needWinner && score[0] == score[1]) {

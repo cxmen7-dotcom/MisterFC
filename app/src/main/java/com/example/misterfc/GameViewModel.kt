@@ -259,6 +259,21 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun finishLive() {
         val g = game ?: return
         if (!g.liveActive()) return
+        g.liveSecondHalf()
+        liveContinue()
+    }
+
+    /** Decisión del usuario en un momento clave (pateador del penal o táctica del minuto 75). */
+    fun liveDecide(choice: Int) {
+        val g = game ?: return
+        g.liveDecide(choice)
+        liveContinue()
+    }
+
+    private fun liveContinue() {
+        val g = game ?: return
+        if (g.liveRun()) { tick++; return }          // otro momento clave
+        if (!g.liveInSecond()) { tick++; return }    // llegamos al descanso
         val w = g.advanceNow()
         reportStart = 45
         report = w.userMatch

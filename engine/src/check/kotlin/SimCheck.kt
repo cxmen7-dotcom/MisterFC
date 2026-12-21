@@ -752,6 +752,7 @@ fun matchCalibrationSafe() {
     extrasCheck4()
     spotsCheck()
     extrasCheck5()
+    momentsCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1141,4 +1142,40 @@ fun extrasCheck5() {
     while (g.season == sn && guard++ < 200) { g.advance(); uc.players.forEach { it.fitness = 100; it.injured = 0 } }
     check(g.legends().isNotEmpty(), "los veteranos se retiran con homenaje (${g.legends().size})")
     check(g.press().any { it.title.startsWith("Adiós a una leyenda") }, "la prensa despide a la leyenda")
+}
+
+
+fun momentsCheck() {
+    println("== Momentos clave del partido ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(77L); g.startOwnClub("Mom", 3, "Momentos FC", t0)
+    var pens = 0; var tact = 0; var games = 0; var goalsPen = 0; var finishedOk = true
+    var guard = 0
+    while (g.season < 3 && guard++ < 400) {
+        g.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }
+        val w = try { g.advance(startLive = true) } catch (e: Throwable) { finishedOk = false; break }
+        if (w.liveStarted) {
+            games++
+            var rounds = 0
+            while (g.liveActive() && rounds++ < 20) {
+                val mo = g.liveMoment()
+                if (mo == null) {
+                    if (!g.liveInSecond()) { g.liveSecondHalf() }
+                    if (!g.liveRun()) break
+                    continue
+                }
+                if (mo.kind == 1) { pens++; check(mo.takers.isNotEmpty() && mo.takers.size == mo.pct.size, "penal con pateadores y probabilidades"); g.liveDecide(mo.takers.size - 1) }
+                else { tact++; check(mo.options.size >= 2, "decisión táctica con opciones"); g.liveDecide(mo.options.size - 1) }
+                g.liveRun()
+            }
+            val r = g.advance()
+            if (r.userMatch == null) finishedOk = false
+            else goalsPen += r.userMatch!!.result.events.count { it.type == EventType.GOAL && it.text.contains("penal") }
+        }
+    }
+    println("  partidos en vivo=$games  momentos de penal=$pens  decisiones tácticas=$tact  goles de penal=$goalsPen")
+    check(finishedOk, "todos los partidos en vivo terminan con informe")
+    check(games >= 20, "se jugaron partidos en vivo ($games)")
+    check(tact >= games / 2, "casi todos los partidos ofrecen decisión táctica ($tact de $games)")
+    check(pens >= 1, "aparecen penales para el usuario ($pens)")
 }

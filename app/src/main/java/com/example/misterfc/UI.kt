@@ -51,9 +51,10 @@ object C {
 val Display = androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD))
 
 fun ratingColor(o: Int): Color = when {
-    o >= 70 -> Color(0xFF8A5A2B)
-    o >= 58 -> Color(0xFF6A47C9)
-    o >= 46 -> Color(0xFF2F6FDB)
+    o >= 80 -> Color(0xFFC98A10)
+    o >= 70 -> Color(0xFF18A06A)
+    o >= 58 -> Color(0xFF2F6FDB)
+    o >= 46 -> Color(0xFF6A47C9)
     else -> Color(0xFF50566A)
 }
 
@@ -327,7 +328,11 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
         }
 
         vm.report?.let { MatchDialog(it, g, vm.reportStart, onContinueAfterMatch) }
-        if (vm.report == null && g.liveActive()) HalftimeDialog(vm, g)
+        if (vm.report == null && g.liveActive()) {
+            val mo = g.liveMoment()
+            if (mo != null) key(System.identityHashCode(mo)) { MomentDialog(vm, g, mo) }
+            else if (!g.liveInSecond()) HalftimeDialog(vm, g)
+        }
         if (vm.report == null) vm.catchUp?.let { CatchUpDialog(it, onContinueAfterMatch) }
         val trophy = if (vm.report == null && vm.catchUp == null) g.pendingTrophy() else null
         if (trophy != null) key(System.identityHashCode(trophy)) { TrophyDialog(trophy, g) { vm.closeTrophy() } }
@@ -343,51 +348,83 @@ fun StartScreen(vm: GameViewModel, g: Game) {
     var country by rememberSaveable { mutableStateOf(0) }
     var club by rememberSaveable { mutableStateOf("") }
     val sel = com.example.misterfc.engine.Countries.get(country)
-    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Image(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.logo), contentDescription = null,
-            modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(24.dp)),
-            contentScale = ContentScale.Crop
-        )
-        Spacer(Modifier.height(12.dp))
-        Text("Crea tu club", fontSize = 32.sp, fontWeight = FontWeight.Black, color = C.Accent)
-        Text("Empiezas en la última división de la liga que elijas, con una plantilla aleatoria de jugadores de ese país. Sin internet.", color = C.Dim)
-        Spacer(Modifier.height(12.dp))
-        RestoreBackupButton(vm)
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(name, { name = it.take(24) }, label = { Text("Tu nombre de entrenador") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-        SectionTitle("1. Elige el país de tu liga")
-        for (c in com.example.misterfc.engine.Countries.all) {
-            val on = country == c.id
-            Panel(onClick = { country = c.id }, color = if (on) Color(0xFF173B2D) else C.Card) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(c.flag, fontSize = 34.sp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(c.name + " · " + c.league, fontWeight = FontWeight.Bold)
-                        Text(c.tagline + " · " + c.divisions.joinToString(" › "), color = C.Dim, fontSize = 12.sp)
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(320.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(C.Glow.copy(alpha = 0.6f), Color.Transparent))))
+        Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
+            Image(
+                painter = androidx.compose.ui.res.painterResource(R.drawable.logo), contentDescription = null,
+                modifier = Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(24.dp))
+                    .border(1.dp, Color(0xFF2C3A57), RoundedCornerShape(24.dp)),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(Modifier.height(14.dp))
+            Text("CREA TU CLUB", fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display, color = C.Text)
+            Text("Empiezas en la última división de la liga que elijas, con una plantilla aleatoria de jugadores de ese país. Sin internet.", color = C.Dim, fontSize = 14.sp)
+            Spacer(Modifier.height(12.dp))
+            RestoreBackupButton(vm)
+            Spacer(Modifier.height(18.dp))
+            StepHeader(1, "Tu nombre de entrenador")
+            OutlinedTextField(name, { name = it.take(24) }, placeholder = { Text("Cómo te llamas") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+            Spacer(Modifier.height(18.dp))
+            StepHeader(2, "Elige el país de tu liga")
+            for (c in com.example.misterfc.engine.Countries.all) {
+                val on = country == c.id
+                Surface(
+                    onClick = { country = c.id }, shape = RoundedCornerShape(18.dp),
+                    color = if (on) Color(0xFF123B2E) else C.Card,
+                    border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) C.Accent else C.Line),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                ) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(C.CardHi), contentAlignment = Alignment.Center) {
+                            Text(c.flag, fontSize = 30.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(c.name, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, fontFamily = Display)
+                            Text(c.league, color = if (on) C.Accent else C.Dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(c.tagline + " · " + c.divisions.joinToString(" › "), color = C.Dim, fontSize = 11.sp, maxLines = 2)
+                        }
+                        if (on) Box(Modifier.size(26.dp).clip(CircleShape).background(C.Accent), contentAlignment = Alignment.Center) {
+                            Text("✓", color = Color(0xFF04130C), fontWeight = FontWeight.Black)
+                        }
                     }
-                    if (on) Text("✓", color = C.Accent, fontWeight = FontWeight.Black, fontSize = 20.sp)
                 }
             }
+            Spacer(Modifier.height(18.dp))
+            StepHeader(3, "Nombre de tu club")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(club, { club = it.take(26) }, placeholder = { Text("Nombre del club") }, singleLine = true,
+                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(C.CardHi).border(1.dp, C.Line, RoundedCornerShape(14.dp))
+                        .clickable { club = g.suggestClubName(if (country == 0) 1 else country) },
+                    contentAlignment = Alignment.Center
+                ) { Text("🎲", fontSize = 22.sp) }
+            }
+            Text("Usa un nombre inventado. Tu escudo propio lo eliges después en Más → Escudo del club.", color = C.Dim, fontSize = 12.sp,
+                modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(18.dp))
+            Button(
+                onClick = { vm.startOwnClub(name, country, club) },
+                enabled = country != 0 && club.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(16.dp)
+            ) { Text(if (sel == null) "Elige un país" else "Crear mi club en ${sel.name}", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp) }
+            Spacer(Modifier.height(24.dp))
         }
-        SectionTitle("2. Nombre de tu club")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(club, { club = it.take(26) }, label = { Text("Nombre del club") }, singleLine = true,
-                modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp))
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { club = g.suggestClubName(if (country == 0) 1 else country) }) { Text("🎲") }
+    }
+}
+
+@Composable
+private fun StepHeader(n: Int, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(C.Accent), contentAlignment = Alignment.Center) {
+            Text("$n", color = Color(0xFF04130C), fontWeight = FontWeight.Black, fontSize = 14.sp)
         }
-        Text("Usa un nombre inventado. Tu escudo propio lo eliges después en Más → Escudo del club.", color = C.Dim, fontSize = 12.sp,
-            modifier = Modifier.padding(top = 4.dp))
-        Spacer(Modifier.height(16.dp))
-        Button(
-            onClick = { vm.startOwnClub(name, country, club) },
-            enabled = country != 0 && club.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().height(54.dp)
-        ) { Text(if (sel == null) "Elige un país" else "Crear mi club en ${sel.name}", fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display)
     }
 }
 
@@ -395,7 +432,7 @@ fun StartScreen(vm: GameViewModel, g: Game) {
 fun FiredScreen(vm: GameViewModel, g: Game) {
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Has sido despedido", fontSize = 28.sp, fontWeight = FontWeight.Black)
+        Text("HAS SIDO DESPEDIDO", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display)
         Spacer(Modifier.height(8.dp))
         Text("La directiva perdió la confianza en ti tras ${g.history.size} temporada(s).", color = C.Dim)
         Spacer(Modifier.height(20.dp))

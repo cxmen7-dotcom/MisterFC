@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -164,8 +165,8 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("⏸ Pausa en el descanso", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Al jugar con la app abierta, para en el minuto 45 y puedes hacer cambios y cambiar la táctica.", color = C.Dim, fontSize = 11.sp)
+                        Text("⏸ Pausa en el descanso y momentos clave", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Al jugar con la app abierta, el partido se detiene en el descanso (cambios y táctica) y en momentos clave: tus penales (eliges al pateador) y el minuto 75 (decides cómo cerrar el partido).", color = C.Dim, fontSize = 11.sp)
                     }
                     Switch(checked = vm.liveHalftime, onCheckedChange = { vm.toggleLiveHalftime(it) })
                 }
@@ -404,11 +405,16 @@ fun SquadScreen(vm: GameViewModel, g: Game, subState: MutableState<Int>) {
 private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
     Panel(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FaceAvatar(p, Kits.of(g.userClub), 52.dp)
+            Box(Modifier.size(66.dp)) {
+                Box(Modifier.align(Alignment.BottomStart).size(58.dp).clip(CircleShape).border(2.dp, if (inXI) C.Accent else posColor(p.pos), CircleShape)) { FaceAvatar(p, Kits.of(g.userClub), 58.dp) }
+                Box(Modifier.align(Alignment.TopEnd).size(28.dp).clip(CircleShape).background(ratingColor(p.ovr)).border(2.dp, C.Card, CircleShape), contentAlignment = Alignment.Center) {
+                    Text("${p.ovr}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                }
+            }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${if (p.number > 0) "${p.number} · " else ""}${if (g.captain()?.id == p.id) "© " else ""}${flagOf(p.nat)} ${p.name}${if (p.caps > 0) " 🎖" else ""}", fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1,
+                    Text("${if (p.number > 0) "${p.number} · " else ""}${if (g.captain()?.id == p.id) "© " else ""}${flagOf(p.nat)} ${p.name}${if (p.caps > 0) " 🎖" else ""}", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (inXI) { Spacer(Modifier.width(6.dp)); Tag("XI", C.Text, C.Bg) }
                     if (p.listedPrice > 0) { Spacer(Modifier.width(6.dp)); Tag("EN VENTA", Color(0x33F5B83D), C.Gold) }
@@ -421,9 +427,9 @@ private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                RatingBadge(p.ovr)
+                Text("POT ${p.pot}", color = C.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
-                Text("💰 ${g.money(Economy.value(p))}", color = C.Dim, fontSize = 12.sp)
+                Text(g.money(Economy.value(p)), color = C.Accent, fontWeight = FontWeight.ExtraBold, fontFamily = Display, fontSize = 18.sp)
             }
         }
         Spacer(Modifier.height(10.dp))

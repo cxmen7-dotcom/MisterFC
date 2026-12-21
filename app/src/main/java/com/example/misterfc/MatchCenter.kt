@@ -144,7 +144,7 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
                     for (e in shownEvents.reversed()) {
                         val dotColor = when (e.type) {
                             EventType.GOAL -> C.Accent; EventType.YELLOW -> C.Gold; EventType.RED -> C.Red
-                            EventType.INJURY -> C.Blue; EventType.SUB -> C.Dim; EventType.SHOOTOUT -> C.Gold
+                            EventType.INJURY -> C.Blue; EventType.SUB -> C.Dim; EventType.SHOOTOUT -> C.Gold; EventType.PENALTY -> C.Gold
                         }
                         val big = e.type == EventType.GOAL
                         Surface(shape = RoundedCornerShape(14.dp), color = if (big) Color(0xFF123B2E) else C.Card, border = BorderStroke(1.dp, if (big) C.Accent.copy(alpha = 0.4f) else C.Line),

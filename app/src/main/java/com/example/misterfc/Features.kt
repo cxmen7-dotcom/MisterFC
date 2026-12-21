@@ -482,14 +482,19 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
         confirmButton = { TextButton(onClick = onClose) { Text("Cerrar") } },
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FaceAvatar(p, Kits.of(g.userClub), 60.dp)
-                Spacer(Modifier.width(10.dp))
-                RatingBadge(p.ovr, 46.dp)
+                Box(Modifier.size(86.dp)) {
+                    Box(Modifier.align(Alignment.BottomStart).size(76.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .border(3.dp, posColor(p.pos), androidx.compose.foundation.shape.CircleShape)) { FaceAvatar(p, Kits.of(g.userClub), 76.dp) }
+                    Box(Modifier.align(Alignment.TopEnd).size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(ratingColor(p.ovr))
+                        .border(2.dp, C.Card, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                        Text("${p.ovr}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                    }
+                }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("${if (p.number > 0) "#${p.number} " else ""}${flagOf(p.nat)} ${p.name}", fontSize = 19.sp, maxLines = 2)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SpotChip(p); Spacer(Modifier.width(8.dp)); Text("${p.age} años", color = C.Dim, fontSize = 13.sp)
+                    Text("${if (p.number > 0) "#${p.number} " else ""}${p.name}", fontSize = 26.sp, fontFamily = Display, fontWeight = FontWeight.ExtraBold, maxLines = 2, lineHeight = 28.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        SpotChip(p); Spacer(Modifier.width(8.dp)); Text("${flagOf(p.nat)} ${p.age} años · POT ${p.pot}", color = C.Dim, fontSize = 13.sp)
                     }
                 }
             }
