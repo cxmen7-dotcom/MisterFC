@@ -225,7 +225,7 @@ fun TacticsScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
                 }
             }
         }
-        item { SectionTitle("Once inicial (toca a un jugador para cambiarlo)") }
+        item { SectionTitle("Once inicial"); Text("Toca a un jugador para cambiarlo", color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp)) }
         item {
             TacticPitch(g, xi, spots, !locked) { i -> pickSlot = i }
             Text("Borde verde: en su posición · amarillo: en una posición secundaria · rojo: fuera de posición o lesionado. El % es lo que rinde en ese puesto.",

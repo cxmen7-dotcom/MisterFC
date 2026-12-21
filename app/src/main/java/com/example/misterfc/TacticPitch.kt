@@ -33,13 +33,13 @@ fun spotLayout(spots: List<Spot>): List<Pair<Float, Float>> {
     val res = arrayOfNulls<Pair<Float, Float>>(spots.size)
     val hasFwdWide = spots.any { it == Spot.EI || it == Spot.ED }
     fun rowY(s: Spot): Float = when (s) {
-        Spot.POR -> 0.915f
-        Spot.LTI, Spot.DFC, Spot.LTD -> 0.745f
-        Spot.MCD -> 0.585f
-        Spot.MI, Spot.MC, Spot.MD -> 0.47f
-        Spot.MCO -> 0.355f
+        Spot.POR -> 0.905f
+        Spot.LTI, Spot.DFC, Spot.LTD -> 0.755f
+        Spot.MCD -> 0.575f
+        Spot.MI, Spot.MC, Spot.MD -> 0.455f
+        Spot.MCO -> 0.34f
         Spot.EI, Spot.ED -> 0.2f
-        Spot.DC -> if (hasFwdWide) 0.115f else 0.14f
+        Spot.DC -> if (hasFwdWide) 0.105f else 0.13f
     }
     val groups = spots.indices.groupBy { rowY(spots[it]) }
     for ((y, idxs) in groups) {
@@ -72,7 +72,7 @@ fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, 
     val pos = remember(spots) { spotLayout(spots) }
     val cap = g.captain()
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF11221B))) {
-        val w = maxWidth; val h = w * 1.62f
+        val w = maxWidth; val h = w * 1.78f
         Box(Modifier.fillMaxWidth().height(h)) {
             Canvas(Modifier.fillMaxSize()) {
                 val line = Color(0x2EFFFFFF); val st = Stroke(width = 2f)
@@ -92,7 +92,7 @@ fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, 
                 val col = if (i == selected) Color(0xFFFFC83D) else if (!p.available) Color(0xFFEF4444) else fitColor(fit)
                 val fat = (p.fitness - tiredBy).coerceIn(0.0, 100.0)
                 Column(
-                    Modifier.offset(x = w * fx - 48.dp, y = h * fy - 46.dp).width(96.dp).clickable(enabled = enabled) { onPick(i) },
+                    Modifier.offset(x = w * fx - 46.dp, y = h * fy - 50.dp).width(92.dp).clickable(enabled = enabled) { onPick(i) },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFF2B3A34)).padding(horizontal = 8.dp, vertical = 1.dp)) {
@@ -100,7 +100,7 @@ fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, 
                     }
                     Spacer(Modifier.height(2.dp))
                     Box {
-                        Box(Modifier.size(54.dp).clip(CircleShape).border(3.dp, col, CircleShape)) { FaceAvatar(p, kit, 54.dp) }
+                        Box(Modifier.size(50.dp).clip(CircleShape).border(3.dp, col, CircleShape)) { FaceAvatar(p, kit, 50.dp) }
                         Box(
                             Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 2.dp).size(24.dp).clip(CircleShape).background(ratingColor(p.ovr)),
                             contentAlignment = Alignment.Center
@@ -113,8 +113,8 @@ fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, 
                             (if (cap?.id == p.id) "© " else "") + p.name.substringAfterLast(' '), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(start = 2.dp)
                         )
-                        Text(if (p.available) " ${(fit * 100).toInt()}%" else " 🩹", color = col, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
+                    Text(if (p.available) "${(fit * 100).toInt()}%" else "🩹 baja", color = col, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Box(Modifier.width(56.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF2B3A34))) {
                         val f = (fat / 100.0).toFloat().coerceIn(0f, 1f)
                         Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(if (fat >= 70) Color(0xFF3DDC97) else if (fat >= 40) Color(0xFFF2C230) else Color(0xFFEF4444)))
@@ -122,9 +122,9 @@ fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, 
                 }
             }
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(12.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xDD0B1410)).padding(horizontal = 14.dp, vertical = 8.dp)
+                Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xDD0B1410)).padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
-                Text("${xi.count { it.available }}/11 · Química ${g.chemistry()}", color = C.Accent, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                Text("${xi.count { it.available }}/11 · Química ${g.chemistry()}", color = C.Accent, fontWeight = FontWeight.Black, fontSize = 13.sp)
             }
         }
     }
