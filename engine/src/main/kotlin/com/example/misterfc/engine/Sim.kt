@@ -228,16 +228,16 @@ object Sim {
             val ra = sides[1].ratings!!
 
             val mh = rh.mid * 1.045
-            val pH = mh.pow(1.5) / (mh.pow(1.5) + ra.mid.pow(1.5))
+            val pH = mh.pow(2.0) / (mh.pow(2.0) + ra.mid.pow(2.0))
             val ai = if (rng.nextDouble() < pH) 0 else 1
             ctl[ai]++
             val att = if (ai == 0) rh else ra
             val dfn = if (ai == 0) ra else rh
             val mul = if (ai == 0) 1.06 else 1.0
-            val pChance = (0.105 * (att.att * mul / dfn.def).pow(1.4)).coerceIn(0.02, 0.40)
+            val pChance = (0.105 * (att.att * mul / dfn.def).pow(2.0)).coerceIn(0.02, 0.40)
             if (rng.nextDouble() < pChance) {
                 shots[ai]++
-                val pGoal = (0.26 * (att.att * mul / dfn.gk).pow(0.9)).coerceIn(0.05, 0.60)
+                val pGoal = (0.26 * (att.att * mul / dfn.gk).pow(1.1)).coerceIn(0.05, 0.60)
                 if (rng.nextDouble() < pGoal) {
                     val s = sides[ai].sheet
                     val w = DoubleArray(s.xi.size) { i ->
