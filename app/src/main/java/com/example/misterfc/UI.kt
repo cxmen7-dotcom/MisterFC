@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -229,7 +231,7 @@ fun FitnessBar(fitness: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** Escudo simple generado: círculo de color según el club con sus iniciales. */
+/** Escudo de cada club, dibujado por código: forma, colores, diseño y símbolo distintos según el club. */
 @Composable
 fun ClubBadge(name: String, id: Int, size: Dp = 56.dp, crest: ImageBitmap? = null) {
     if (crest != null) {
@@ -237,10 +239,61 @@ fun ClubBadge(name: String, id: Int, size: Dp = 56.dp, crest: ImageBitmap? = nul
             modifier = Modifier.size(size).clip(CircleShape))
         return
     }
-    val col = Color.hsv(((id * 47) % 360).toFloat(), 0.55f, 0.72f)
-    val ini = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
-    Box(Modifier.size(size).clip(CircleShape).background(col), contentAlignment = Alignment.Center) {
-        Text(ini, fontWeight = FontWeight.Black, fontSize = (size.value * 0.36f).sp, color = Color.White)
+    androidx.compose.foundation.Canvas(Modifier.size(size)) { drawClubCrest(id, name) }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawClubCrest(id: Int, name: String) {
+    val r = kotlin.random.Random(id * 7919L + name.hashCode())
+    val hue = r.nextInt(360).toFloat()
+    val c1 = Color.hsv(hue, 0.70f, 0.55f)
+    val c2 = if (r.nextBoolean()) Color.hsv((hue + 180f + r.nextInt(40)) % 360f, 0.22f, 0.97f)
+             else Color.hsv((hue + 30f + r.nextInt(40)) % 360f, 0.80f, 0.95f)
+    val shape = r.nextInt(4); val pat = r.nextInt(6); val sym = r.nextInt(5)
+    val w = size.width; val h = size.height
+    val sp = androidx.compose.ui.graphics.Path().apply {
+        when (shape) {
+            0 -> { moveTo(.08f * w, .06f * h); lineTo(.92f * w, .06f * h); lineTo(.92f * w, .52f * h)
+                cubicTo(.92f * w, .78f * h, .62f * w, .92f * h, .5f * w, .98f * h)
+                cubicTo(.38f * w, .92f * h, .08f * w, .78f * h, .08f * w, .52f * h); close() }
+            1 -> addOval(androidx.compose.ui.geometry.Rect(.04f * w, .04f * h, .96f * w, .96f * h))
+            2 -> { moveTo(.1f * w, .05f * h); lineTo(.9f * w, .05f * h); lineTo(.9f * w, .6f * h); lineTo(.5f * w, .98f * h); lineTo(.1f * w, .6f * h); close() }
+            else -> addRoundRect(androidx.compose.ui.geometry.RoundRect(.06f * w, .06f * h, .94f * w, .94f * h, .22f * w, .22f * w))
+        }
+    }
+    drawPath(sp, c1)
+    clipPath(sp) {
+        when (pat) {
+            1 -> drawRect(c2, Offset(w * .5f, 0f), androidx.compose.ui.geometry.Size(w * .5f, h))
+            2 -> for (i in 0..2) drawRect(c2, Offset(w * (i * .4f), 0f), androidx.compose.ui.geometry.Size(w * .2f, h))
+            3 -> drawRect(c2, Offset(0f, h * .38f), androidx.compose.ui.geometry.Size(w, h * .24f))
+            4 -> drawPath(androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, .2f * h); lineTo(.2f * w, 0f); lineTo(w, .8f * h); lineTo(.8f * w, h); close() }, c2)
+            5 -> { drawRect(c2, Offset(w * .42f, 0f), androidx.compose.ui.geometry.Size(w * .16f, h))
+                   drawRect(c2, Offset(0f, h * .42f), androidx.compose.ui.geometry.Size(w, h * .16f)) }
+            else -> {}
+        }
+    }
+    drawPath(sp, Color(0xFFF5F0E0), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.055f))
+    val cx = w * .5f; val cy = h * .47f; val u = w * .2f
+    drawCircle(Color(0x990A0F1C), radius = u * 1.3f, center = Offset(cx, cy))
+    val sc = Color(0xFFFFE08A)
+    when (sym) {
+        0 -> drawPath(androidx.compose.ui.graphics.Path().apply {
+            for (i in 0 until 10) {
+                val a = Math.toRadians(-90.0 + i * 36.0); val rad = if (i % 2 == 0) u else u * .45f
+                val x = cx + (rad * Math.cos(a)).toFloat(); val y = cy + (rad * Math.sin(a)).toFloat()
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }; close() }, sc)
+        1 -> drawPath(androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx + .2f * u, cy - u); lineTo(cx - .55f * u, cy + .1f * u); lineTo(cx - .05f * u, cy + .1f * u)
+            lineTo(cx - .25f * u, cy + u); lineTo(cx + .6f * u, cy - .15f * u); lineTo(cx + .08f * u, cy - .15f * u); close() }, sc)
+        2 -> drawPath(androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx - u, cy + .6f * u); lineTo(cx - u, cy - .5f * u); lineTo(cx - .5f * u, cy); lineTo(cx, cy - .8f * u)
+            lineTo(cx + .5f * u, cy); lineTo(cx + u, cy - .5f * u); lineTo(cx + u, cy + .6f * u); close() }, sc)
+        3 -> drawPath(androidx.compose.ui.graphics.Path().apply {
+            moveTo(cx, cy - u); lineTo(cx + .8f * u, cy); lineTo(cx, cy + u); lineTo(cx - .8f * u, cy); close() }, sc)
+        else -> { drawCircle(sc, radius = u * .85f, center = Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(u * .18f))
+                  drawCircle(sc, radius = u * .35f, center = Offset(cx, cy)) }
     }
 }
 
