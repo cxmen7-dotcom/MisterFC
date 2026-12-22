@@ -101,6 +101,11 @@ class Player(
     var learnSpot = 0
     var learnProg = 0
     var learnedMask = 0
+    /** Porterías a cero y goles encajados en la temporada (porteros). */
+    var cs = 0
+    var conc = 0
+    /** Premios individuales ganados en su carrera. */
+    var awards = 0
     val moral: Int get() = (70 + mood).coerceIn(0, 100)
     val available: Boolean get() = injured == 0 && suspended == 0
 
@@ -313,10 +318,26 @@ class NationsCup(val kind: Int, val season: Int) : Serializable {
     val myCallups = ArrayList<IntArray>()    // [playerId, nat, partidos]
     val myNames = ArrayList<String>()
     var bonus = 0L
+    /** Premios del torneo (nulo en partidas viejas). */
+    var awards: ArrayList<AwardEntry>? = null
     val title: String get() = if (kind == 1) "Mundial Legend" else "Copa de Naciones"
     companion object { private const val serialVersionUID = 1L }
 }
 
+
+/** Premio individual. kind 0 = premio, 1 = integrante de un equipo ideal. */
+class AwardEntry(
+    val kind: Int, val icon: String, val title: String, val scope: String, val winner: String,
+    val club: String, val nat: Int, val stat: String, val pid: Int, val mine: Boolean
+) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+/** Premios de una temporada: mundo, ligas y selecciones. */
+class SeasonAwards(val season: Int) : Serializable {
+    val entries = ArrayList<AwardEntry>()
+    companion object { private const val serialVersionUID = 1L }
+}
 
 /** Trofeo ganado por el club del usuario. kind: 0 liga 1ª, 1 liga inferior, 2 copa, 3 torneo Bronce, 4 Plata, 5 Oro. */
 class TrophyWin(val kind: Int, val title: String, val detail: String, val season: Int, val prize: Long) : Serializable {

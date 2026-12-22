@@ -753,6 +753,7 @@ fun matchCalibrationSafe() {
     spotsCheck()
     extrasCheck5()
     momentsCheck()
+    awardsCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1178,4 +1179,37 @@ fun momentsCheck() {
     check(games >= 20, "se jugaron partidos en vivo ($games)")
     check(tact >= games / 2, "casi todos los partidos ofrecen decisión táctica ($tact de $games)")
     check(pens >= 1, "aparecen penales para el usuario ($pens)")
+}
+
+
+fun awardsCheck() {
+    println("== Premios individuales ==")
+    val t0 = 1_700_000_000_000L
+    var real = 0; var total = 0; var mineBo = 0; var seasons = 0; var natCups = 0; var natAw = 0
+    for (seed in 1..4) {
+        val g = Game.create(900L + seed); g.startOwnClub("Pre", 1, "Premios FC", t0)
+        var guard = 0
+        while (g.season < 9 && guard++ < 1200) {
+            g.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }
+            g.advance()
+        }
+        val hist = g.awardHistory()
+        check(hist.size >= 6, "hay premios de varias temporadas (${hist.size})")
+        for (sa in hist) {
+            seasons++
+            val bo = sa.entries.firstOrNull { it.title == "Balón de Oro" }
+            check(bo != null, "Balón de Oro en T${sa.season}")
+            check(sa.entries.any { it.title.startsWith("Bota de Oro (") && it.scope == "Mundo" }, "Bota de Oro mundial")
+            check(sa.entries.any { it.title.startsWith("Guante de Oro") }, "Guante de Oro mundial")
+            check(sa.entries.any { it.title.startsWith("Pichichi") }, "Pichichi de liga")
+            check(sa.entries.any { it.title == "Mejor portero" }, "mejor portero de liga")
+            val xi = sa.entries.filter { it.kind == 1 && it.scope == "Mundo" }
+            check(xi.size == 11 && xi.map { it.pid }.toSet().size == 11, "equipo ideal mundial de 11 distintos (${xi.size})")
+            if (bo != null) { total++; if (bo.pid >= 0) real++; if (bo.mine) mineBo++ }
+        }
+        for (c in g.nationsCups()) { natCups++; natAw += (c.awards?.size ?: 0); check(c.awards?.any { it.title.startsWith("Bota") } == true, "bota de oro del torneo") }
+        check(g.nationsCups().any { it.kind == 1 && it.tables.size == 4 }, "Mundial con 4 grupos")
+    }
+    println("  temporadas=$seasons  Balón de Oro de jugador de la liga simulada=$real/$total  del usuario=$mineBo  copas=$natCups  premios de copa=$natAw")
+    check(real in 1 until total, "el Balón de Oro lo ganan tanto jugadores de la liga como del resto del mundo")
 }

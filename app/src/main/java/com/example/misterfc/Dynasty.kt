@@ -197,6 +197,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                     PassesPanel(vm, g)
                 }
                 "museum" -> MuseumPage(g)
+                "awards" -> AwardsPage(g)
                 "rivalry" -> RivalryPage(g)
                 "medical" -> MedicalPage(vm, g)
                 "locker" -> LockerPage(vm, g)
@@ -240,6 +241,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
         MenuGroup("Club", listOf(
             MenuItem("🏟", "Estadio", "Capacidad ${c.capacity} · entradas €${c.ticketPrice}") { page = "stadium" },
             MenuItem("🏆", "Museo del club", "${c.titles} ligas · ${c.cups} copas") { page = "museum" },
+            MenuItem("🏅", "Premios individuales", g.awardHistory().lastOrNull()?.entries?.firstOrNull { it.title == "Balón de Oro" }?.let { "Balón de Oro T${g.awardHistory().last().season}: ${it.winner}" } ?: "Balón de Oro, Bota, Guante y más", if (g.awardCount > 0) "${g.awardCount} tuyos" else "") { page = "awards" },
             MenuItem("🏥", "Parte médico", "${c.players.count { it.injured > 0 }} lesionados · plan ${Game.MED_PLAN_NAMES[g.medPlan]}") { page = "medical" },
             MenuItem("🗣", "Vestuario y capitán", "Química ${g.chemistry()} · © ${g.captain()?.name ?: "—"}", if (g.lockerEvent() != null) "Decidir" else "") { page = "locker" },
             MenuItem("🔥", "Rivalidad y clásicos", g.rival()?.let { "vs ${it.name} · ${g.classicW}G ${g.classicD}E ${g.classicL}P" } ?: "Tu rival histórico") { page = "rivalry" },
@@ -288,7 +290,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
 }
 
 private fun pageTitle(p: String) = when (p) {
-    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "youth" -> "Equipo juvenil Sub-20"; "press" -> "Prensa e hinchada"; "selector" -> "Seleccionador"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"
+    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "awards" -> "Premios individuales"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "youth" -> "Equipo juvenil Sub-20"; "press" -> "Prensa e hinchada"; "selector" -> "Seleccionador"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"
     "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinadores"; "staff" -> "Cuerpo técnico"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
     "calendar" -> "Calendario"; "academy" -> "Academia"; "training" -> "Entrenamiento"; "guide" -> "Guía del mánager"
     "account" -> "Código, copia y carrera"; else -> "Más"
@@ -1022,7 +1024,7 @@ fun NationsPanel(g: Game) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Copas de selecciones", fontWeight = FontWeight.Black, fontSize = 17.sp)
-                Text("Cada fin de temporada se juega la Copa de Naciones; cada 4 temporadas, el Mundial Legend. Se convoca a los mejores de cada país de todas las divisiones; tú eliges los de tu país en Más → Seleccionador.", color = C.Dim, fontSize = 12.sp)
+                Text("Cada fin de temporada se juega la Copa de Naciones (6 selecciones); cada 4 temporadas, el Mundial Legend (12 selecciones, con cuartos de final). Cada torneo da Bota de Oro, mejor jugador, mejor portero y mejor joven. Se convoca a los mejores de cada país de todas las divisiones; tú eliges los de tu país en Más → Seleccionador.", color = C.Dim, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -1052,6 +1054,7 @@ fun NationsPanel(g: Game) {
                 for (t in cup.tables) Text(t, fontSize = 12.sp, color = C.Dim, modifier = Modifier.padding(vertical = 2.dp))
                 Spacer(Modifier.height(4.dp))
                 for (l in cup.lines) Text(l, fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp))
+                cup.awards?.let { aw -> if (aw.isNotEmpty()) { Spacer(Modifier.height(6.dp)); Text("Premios del torneo", fontWeight = FontWeight.Bold, fontSize = 13.sp); for (e in aw) AwardRow(e) } }
                 if (cup.scorers.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp)); Text("Goleadores", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     for (s in cup.scorers) Text("⚽ $s", fontSize = 12.sp)

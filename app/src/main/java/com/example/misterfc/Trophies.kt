@@ -50,7 +50,7 @@ private val EMERALD = Metal(Color(0xFFC4F7DE), Color(0xFF2FBF86), Color(0xFF0C5E
 private fun metalOf(kind: Int) = when (kind) {
     6 -> PLATINUM
     7 -> EMERALD
-    0, 2, 5 -> GOLD
+    0, 2, 5, 8 -> GOLD
     1, 4 -> SILVER
     else -> BRONZE
 }
@@ -58,7 +58,7 @@ private fun metalOf(kind: Int) = when (kind) {
 fun trophyName(kind: Int) = when (kind) {
     0 -> "Copa de la Liga"; 1 -> "Trofeo de división"; 2 -> "Copa del país"
     3 -> "Balón de Bronce"; 4 -> "Balón de Plata"; 5 -> "Balón de Oro"
-    6 -> "Copa Élite Legend"; else -> "Copa Desafío Legend"
+    6 -> "Copa Élite Legend"; 8 -> "Premio individual"; else -> "Copa Desafío Legend"
 }
 
 private fun DrawScope.u(v: Float) = v * size.minDimension / 100f
@@ -215,7 +215,7 @@ private fun DrawScope.shieldTrophy(kind: Int) {
 
 @Composable
 fun TrophyArt(kind: Int, boxSize: Dp, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(boxSize)) { when (kind) { 3, 4, 5 -> ballTrophy(kind); 7 -> shieldTrophy(kind); else -> cup(kind) } }
+    Canvas(modifier.size(boxSize)) { when (kind) { 3, 4, 5, 8 -> ballTrophy(kind); 7 -> shieldTrophy(kind); else -> cup(kind) } }
 }
 
 // ---------------------------------------------------------------- ventana de celebración

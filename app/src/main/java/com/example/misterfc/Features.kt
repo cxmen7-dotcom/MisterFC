@@ -539,6 +539,7 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Tag("★ ${g.specialty(p)}", Color(0x33F5B83D), C.Gold)
+                    if (p.awards > 0) { Spacer(Modifier.width(8.dp)); Tag("🏅 ${p.awards} premio${if (p.awards > 1) "s" else ""}", Color(0x33F5B83D), C.Gold) }
                     if (p.caps > 0) { Spacer(Modifier.width(8.dp)); Tag("🎖 ${p.caps} part. con ${com.example.misterfc.engine.Countries.get(p.nat)?.name ?: "su selección"}", C.CardHi, C.Text) }
                 }
                 Spacer(Modifier.height(10.dp))
