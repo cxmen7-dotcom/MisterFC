@@ -336,6 +336,10 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
         if (vm.report == null) vm.catchUp?.let { CatchUpDialog(it, onContinueAfterMatch) }
         val trophy = if (vm.report == null && vm.catchUp == null) g.pendingTrophy() else null
         if (trophy != null) key(System.identityHashCode(trophy)) { TrophyDialog(trophy, g) { vm.closeTrophy() } }
+        if (vm.report == null && vm.catchUp == null && trophy == null && vm.summary == null && !g.liveActive()) {
+            val dr = g.cupDrawPending()
+            if (dr != null) key(g.season * 10 + g.cup.history.size) { CupDrawDialog(vm, g, dr) { vm.act { it.cupDrawSeen() } } }
+        }
         if (vm.report == null && vm.catchUp == null && trophy == null) vm.summary?.let { SeasonDialog(it, g) { vm.closeSummary() } }
     }
 }

@@ -329,7 +329,48 @@ class Game(seed: Long) : Serializable {
         }
         cup = Cup()
         cup.alive = ArrayList(chosen)
+        makeCupDraw()
     }
+
+    /** Sortea la siguiente ronda de copa y la deja guardada para mostrarla antes de jugarla. */
+    private fun makeCupDraw() {
+        if (cup.alive.size < 2 || cup.winnerId >= 0) { cup.drawn = null; return }
+        val alive = ArrayList(cup.alive); alive.shuffle(rnd)
+        val l = ArrayList<Fixture>()
+        var i = 0
+        while (i + 1 < alive.size) { l.add(Fixture(alive[i], alive[i + 1])); i += 2 }
+        cup.drawn = l
+        cup.drawSeen = userClubId < 0 || userClubId !in cup.alive
+    }
+
+    /** Sorteo pendiente de ver por el usuario (solo si su equipo sigue en la copa). */
+    fun cupDrawPending(): CupDraw? {
+        val d = cup.drawn ?: return null
+        if (cup.drawSeen || userClubId !in cup.alive) return null
+        val idx = d.indexOfFirst { it.home == userClubId || it.away == userClubId }
+        if (idx < 0) return null
+        return CupDraw(Cup.roundNames.getOrElse(cup.history.size) { "Copa" }, d.map { intArrayOf(it.home, it.away) }, idx)
+    }
+    fun cupDrawSeen() { cup.drawSeen = true }
+
+    /** Tu camino en la copa: una línea por ronda jugada y el próximo rival si ya está sorteado. */
+    fun cupPath(): List<String> {
+        val out = ArrayList<String>()
+        for ((i, rd) in cup.history.withIndex()) {
+            val f = rd.firstOrNull { it.home == userClubId || it.away == userClubId } ?: continue
+            val home = f.home == userClubId
+            val opp = clubs[if (home) f.away else f.home].name
+            val a = if (home) f.homeGoals else f.awayGoals; val b = if (home) f.awayGoals else f.homeGoals
+            val pen = if (f.penHome >= 0) " (pen. ${if (home) f.penHome else f.penAway}-${if (home) f.penAway else f.penHome})" else ""
+            out.add("${Cup.roundNames[i]}: ${if (f.winner == userClubId) "✅" else "❌"} $a-$b vs $opp$pen")
+        }
+        cup.drawn?.firstOrNull { it.home == userClubId || it.away == userClubId }?.let { f ->
+            val home = f.home == userClubId
+            out.add("${Cup.roundNames.getOrElse(cup.history.size) { "Copa" }}: ⏳ ${if (home) "en casa" else "de visitante"} vs ${clubs[if (home) f.away else f.home].name}")
+        }
+        return out
+    }
+
 
     private fun setupSeason() {
         fixtures.clear()
@@ -757,6 +798,7 @@ class Game(seed: Long) : Serializable {
         } else {
             val fxs = ArrayList<Fixture>()
             if (ls?.drawn != null) fxs.addAll(ls.drawn)
+            else if (cup.drawn != null) fxs.addAll(cup.drawn!!)
             else {
                 val alive = ArrayList(cup.alive)
                 alive.shuffle(rnd)
@@ -782,6 +824,7 @@ class Game(seed: Long) : Serializable {
             }
             cup.history.add(fxs)
             cup.alive = winners
+            cup.drawn = null
             if (slot.round == 4 && winners.size == 1) {
                 cup.winnerId = winners[0]
                 clubs[winners[0]].cups++
@@ -792,6 +835,7 @@ class Game(seed: Long) : Serializable {
                     awardTrophy(TrophyWin(2, "Campeón de Copa", "Premio de la final + bonus de la directiva", season, fin))
                 }
             }
+            if (cup.winnerId < 0 && cup.alive.size > 1) makeCupDraw()
         }
         if (!slot.isCup) resolveForecast(slot.round)
         checkAchievements()
@@ -3807,7 +3851,7 @@ class Game(seed: Long) : Serializable {
             val o = objState(t, st, true)
             if (o.status == 1) {
                 userClub.money += objReward(); userClub.seasonBonus += objReward().toInt()
-                boardConfidence = (boardConfidence + 4).coerceIn(0, 100)
+                if (boardConfidence > 0) boardConfidence = (boardConfidence + 4).coerceIn(0, 100)
                 notes.add("🎯 Objetivo cumplido: ${o.text} · +${money(objReward())}")
             } else notes.add("❌ Objetivo no cumplido: ${o.text}")
         }

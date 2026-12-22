@@ -216,6 +216,9 @@ class Cup : Serializable {
     var alive = ArrayList<Int>()
     val history = ArrayList<List<Fixture>>()
     var winnerId = -1
+    /** Sorteo ya hecho de la próxima ronda (nulo en partidas viejas y cuando no hay ronda pendiente). */
+    var drawn: ArrayList<Fixture>? = null
+    var drawSeen = false
 
     companion object {
         private const val serialVersionUID = 1L
@@ -331,6 +334,9 @@ class NationsCup(val kind: Int, val season: Int) : Serializable {
     companion object { private const val serialVersionUID = 1L }
 }
 
+
+/** Sorteo de copa para mostrar: pares de ids de club (local, visitante). */
+class CupDraw(val roundName: String, val pairs: List<IntArray>, val userIndex: Int)
 
 /** Objetivo extra de la directiva. status: 0 en curso, 1 cumplido, 2 fallado. */
 class ExtraObj(val icon: String, val text: String, val progress: String, val status: Int, val reward: String)

@@ -756,6 +756,7 @@ fun matchCalibrationSafe() {
     awardsCheck()
     objectivesCheck()
     negotiationCheck()
+    cupDrawCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1272,4 +1273,33 @@ fun negotiationCheck() {
     check(g.negotiate(w.id, 2, 999999).status == 3 || w.contract > 2, "no renueva si quiere irse")
     g.userClub.money = 10_000_000
     check(g.persuade(w.id).accepted && !w.wantsOut, "se le puede convencer con primas")
+}
+
+
+fun cupDrawCheck() {
+    println("== Sorteo de copa ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(808L); g.startOwnClub("Sor", 1, "Sorteo FC", t0)
+    var draws = 0; var guard = 0; var lastRound = -1
+    while (g.season < 3 && guard++ < 1200) {
+        g.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }
+        val d = g.cupDrawPending()
+        if (d != null) {
+            draws++
+            check(d.pairs.size == g.cup.alive.size / 2, "el sorteo cubre a todos los vivos")
+            check(d.pairs.flatMap { it.toList() }.toSet().size == g.cup.alive.size, "ningún equipo repetido en el sorteo")
+            check(d.pairs[d.userIndex].contains(g.userClubId), "el usuario está en su cruce")
+            val opp = d.pairs[d.userIndex].first { it != g.userClubId }
+            val before = g.cup.history.size
+            g.cupDrawSeen()
+            check(g.cupPath().last().contains(g.clubs[opp].name), "el camino muestra al rival sorteado")
+            // juega hasta que termine la ronda y comprueba que el rival fue el sorteado
+            var n = 0
+            while (g.cup.history.size == before && n++ < 60) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }; g.advance() }
+            val f = g.cup.history.getOrNull(before)?.firstOrNull { it.home == g.userClubId || it.away == g.userClubId }
+            check(f != null && (f.home == opp || f.away == opp), "se juega contra el rival sorteado")
+        } else g.advance()
+    }
+    println("  sorteos vistos=$draws")
+    check(draws >= 2, "se ven varios sorteos ($draws)")
 }

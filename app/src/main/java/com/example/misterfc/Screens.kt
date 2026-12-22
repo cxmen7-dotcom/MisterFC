@@ -826,6 +826,11 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
                             Text(if (g.userClubId in g.cup.alive) "Tu equipo sigue en la copa" else "Tu equipo está eliminado", color = C.Dim)
                         }
                     }
+                    val path = g.cupPath()
+                    if (path.isNotEmpty()) item {
+                        SectionTitle("Tu camino")
+                        Panel { for (l in path) Text(l, fontSize = 13.sp, modifier = Modifier.padding(vertical = 3.dp), color = if (l.contains("⏳")) C.Gold else C.Text) }
+                    }
                     g.cup.history.forEachIndexed { r, round ->
                         item { SectionTitle(Cup.roundNames[r]) }
                         item {
