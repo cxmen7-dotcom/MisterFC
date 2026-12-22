@@ -70,12 +70,12 @@ fun CupDrawDialog(vm: GameViewModel, g: Game, d: CupDraw, onClose: () -> Unit) {
     val inf = rememberInfiniteTransition(label = "bombo")
     val ang by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "ang")
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
-        Surface(Modifier.fillMaxSize().padding(10.dp), color = C.Bg, shape = RoundedCornerShape(26.dp)) {
+        Surface(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(10.dp), color = C.Bg, shape = RoundedCornerShape(26.dp)) {
             Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("SORTEO DE COPA", fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, color = C.Gold)
                 Text(d.roundName, color = C.Dim, fontSize = 14.sp)
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.size(110.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) {
                         val r = size.minDimension / 2f
                         drawCircle(C.Glow, radius = r)
