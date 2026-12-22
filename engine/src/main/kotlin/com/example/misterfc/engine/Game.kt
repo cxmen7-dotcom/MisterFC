@@ -132,6 +132,14 @@ class Game(seed: Long) : Serializable {
     fun acknowledgeAd() { matchesSinceAd = 0 }
 
     companion object {
+        val SKILLS = listOf(
+            SkillDef("🔭", "Ojeo", "Informes de jugadores más baratos.", "−8% al coste de ojear por nivel"),
+            SkillDef("🌱", "Cantera", "Mejores promesas en tu academia.", "+1 de potencial a los juveniles nuevos por nivel"),
+            SkillDef("🤝", "Negociación", "Renovaciones y primas más baratas.", "−2% al sueldo que piden y −10% al coste de convencer por nivel"),
+            SkillDef("📋", "Táctica", "Tu equipo rinde un poco más en el campo.", "+0,2% de rendimiento por nivel"),
+            SkillDef("💪", "Preparación física", "Menos lesiones y más cortas.", "−6% de lesiones por nivel; desde el nivel 3, una semana menos en las graves"),
+            SkillDef("💰", "Finanzas", "Más ingresos por entradas y mejor gestión.", "+3% de ingresos de taquilla por nivel")
+        )
         val COACH_TRAITS = listOf("Táctico", "Motivador", "Pragmático", "Amante de la cantera", "Conservador")
         val INJ_NAMES = listOf("Golpe", "Sobrecarga muscular", "Esguince de tobillo", "Desgarro muscular", "Lesión de rodilla", "Rotura de ligamentos", "Fractura", "Rotura de cruzado y menisco")
         val MED_PLAN_NAMES = listOf("Sin plan", "Preventivo", "Intensivo")
@@ -558,6 +566,8 @@ class Game(seed: Long) : Serializable {
         f *= (1.0 + (avg - 70.0) * 0.0006).coerceIn(0.985, 1.012)
         f *= 1.0 + 0.003 * c.staffAnalyst
         f *= chemistryFactor() * captainFactor(xi)
+        f *= 1.0 + 0.002 * skillLevel(3)
+        if (preSharp > 0) { f *= 1.006; preSharp-- }
         when (c.talk) {
             1 -> for (p in xi) p.mood = (p.mood + 1).coerceIn(-50, 30)
             2 -> { f *= 1.006; for (p in xi) p.mood = (p.mood + 2).coerceIn(-50, 30) }
@@ -684,6 +694,8 @@ class Game(seed: Long) : Serializable {
             val lost = if (home.isUser) res.awayWon else res.homeWon
             if (won) wWins++
             ensureObj()
+            recordStats(res, home.isUser, cup, won, lost)
+            addCoachXp(if (won) 10 else if (lost) 1 else 4)
             if (!cup && comp == "Liga" && home.isUser && lost) objHomeLoss++
             run {
                 val gf = if (home.isUser) res.homeGoals else res.awayGoals
@@ -1182,6 +1194,7 @@ class Game(seed: Long) : Serializable {
              else if (p.age >= 31) when (y) { 1 -> 0.95; 2 -> 1.0; 3 -> 1.06; else -> 1.12 }
              else 1.0
         if (userClub.players.sortedByDescending { it.ovr }.take(3).contains(p)) d *= 1.08
+        d *= 1.0 - 0.02 * skillLevel(2)
         return d.toInt()
     }
 
@@ -1217,7 +1230,7 @@ class Game(seed: Long) : Serializable {
     }
 
     /** Cuánto cuesta convencer a un jugador que quiere irse (primas y promesas). */
-    fun persuadeCost(p: Player): Long = p.wage * 8L
+    fun persuadeCost(p: Player): Long = (p.wage * 8L * (1.0 - 0.1 * skillLevel(2))).toLong()
 
     fun persuade(playerId: Int): OfferResult {
         val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
@@ -2053,7 +2066,7 @@ class Game(seed: Long) : Serializable {
         val newOnes = ArrayList<String>()
         repeat(n) {
             if (ac.size >= academyCap()) return@repeat
-            val p = newProspect(rnd.nextInt(15, 18)); ac.add(p)
+            val p = newProspect(rnd.nextInt(15, 18)); p.pot = min(99, p.pot + skillLevel(1)); ac.add(p)
             newOnes.add("${p.name} (${p.pos.label}, ${p.ovr})")
         }
         notes.add(if (newOnes.isEmpty()) "Cantera llena: sube de nivel las instalaciones para más cupos." else "Cantera: " + newOnes.joinToString())
@@ -2298,7 +2311,7 @@ class Game(seed: Long) : Serializable {
     fun toggleFav(id: Int) { val s = favSet(); if (!s.remove(id)) s.add(id) }
     fun favoritePlayers(): List<Player> = favSet().mapNotNull { findPlayer(it) }.sortedByDescending { it.ovr }
     fun isScouted(p: Player) = p.clubId == userClubId || p.id in scoutedSet()
-    fun scoutCost(): Int = (3000 * Economy.scale[userClub.tier - 1]).toInt()
+    fun scoutCost(): Int = (3000 * Economy.scale[userClub.tier - 1] * (1.0 - 0.08 * skillLevel(0))).toInt()
     fun recentFinds(): List<Player> = (finds ?: ArrayList<Int>()).mapNotNull { findPlayer(it) }
     fun scoutedCount() = scoutedSet().size
 
@@ -2742,7 +2755,7 @@ class Game(seed: Long) : Serializable {
     }
     fun foodIncome(c: Club, att: Int): Int = (att * c.ticketPrice * 0.10 * c.foodLevel).toInt()
     fun passesActive(c: Club): Int = if (c.passSeason == season) c.passHolders else 0
-    fun gateIncome(c: Club, att: Int): Int = max(0, att - passesActive(c)) * c.ticketPrice + vipIncome(c, att) + foodIncome(c, att)
+    fun gateIncome(c: Club, att: Int): Int = ((max(0, att - passesActive(c)) * c.ticketPrice + vipIncome(c, att) + foodIncome(c, att)) * (if (c.isUser) 1.0 + 0.03 * skillLevel(5) else 1.0)).toInt()
     fun homeGames(c: Club): Int = max(1, clubs.count { it.tier == c.tier } - 1)
     fun passPrice(c: Club, discount: Int): Int = (c.ticketPrice * homeGames(c) * (1.0 - discount / 100.0)).toInt()
     fun passHoldersFor(c: Club, discount: Int): Int =
@@ -2960,7 +2973,8 @@ class Game(seed: Long) : Serializable {
     private fun hurt(p: Player, weeks: Int) {
         if (weeks <= p.injured) return
         if (p.clubId == userClubId && medPlan > 0 && rnd.nextDouble() < (if (medPlan == 1) 0.15 else 0.30)) return
-        val w = min(weeks, 12)
+        if (p.clubId == userClubId && rnd.nextDouble() < 0.06 * skillLevel(4)) return
+        val w = min(if (p.clubId == userClubId && skillLevel(4) >= 3 && weeks >= 4) weeks - 1 else weeks, 12)
         val lo: Int; val hi: Int
         when { w <= 1 -> { lo = 0; hi = 1 }; w <= 3 -> { lo = 1; hi = 3 }; w <= 5 -> { lo = 2; hi = 4 }; else -> { lo = 4; hi = 6 } }
         p.injType = lo + rnd.nextInt(hi - lo + 1) + 1
@@ -3469,6 +3483,7 @@ class Game(seed: Long) : Serializable {
         (trophiesF!!).add(t)
         val q = trophyQueueF ?: ArrayList<TrophyWin>().also { trophyQueueF = it }
         q.add(t)
+        addCoachXp(if (t.kind <= 2) 150 else 60)
         log("🏆 ¡${t.title}! Premio: ${money(t.prize)}.")
     }
 
@@ -3789,6 +3804,119 @@ class Game(seed: Long) : Serializable {
             (if (cup.myCallups.isNotEmpty()) " Tus convocados: ${cup.myNames.joinToString(", ")} (+${money(bonus)} de cesión)." else " Ningún jugador de tu club fue convocado."))
     }
 
+    // ------------------------------------------------------------------ árbol de habilidades del técnico
+
+    var coachXp = 0L; private set
+    private var skillsF: IntArray? = null
+    private fun skills(): IntArray { var s = skillsF; if (s == null) { s = IntArray(6); skillsF = s }; return s }
+    fun skillLevel(i: Int): Int = skills().getOrElse(i) { 0 }
+    private fun skillSpent(): Int = skills().sumOf { it * (it + 1) / 2 }
+    fun skillPoints(): Int = (coachXp / 100).toInt() - skillSpent()
+    fun skillCost(i: Int): Int = skillLevel(i) + 1
+    fun skillXpToNext(): Int = (100 - coachXp % 100).toInt()
+    fun skillMaxed(i: Int) = skillLevel(i) >= 5
+    fun addCoachXp(n: Int) { if (careerStarted) coachXp += n }
+    fun upgradeSkill(i: Int): OfferResult {
+        if (i !in 0..5) return OfferResult(false, "Habilidad inválida")
+        if (skillMaxed(i)) return OfferResult(false, "Ya está al máximo.")
+        val c = skillCost(i)
+        if (skillPoints() < c) return OfferResult(false, "Necesitas $c punto${if (c > 1) "s" else ""} de técnico.")
+        skills()[i]++
+        return OfferResult(true, "${SKILLS[i].name} sube al nivel ${skills()[i]}.")
+    }
+
+    // ------------------------------------------------------------------ estadísticas del equipo
+
+    private var statLogF: ArrayList<IntArray>? = null
+    private fun statLog(): ArrayList<IntArray> { var l = statLogF; if (l == null) { l = ArrayList(); statLogF = l }; return l }
+
+    private fun recordStats(res: MatchResult, userHome: Boolean, cup: Boolean, won: Boolean, lost: Boolean) {
+        val gf = if (userHome) res.homeGoals else res.awayGoals; val ga = if (userHome) res.awayGoals else res.homeGoals
+        val sf = if (userHome) res.homeShots else res.awayShots; val sa = if (userHome) res.awayShots else res.homeShots
+        val poss = if (userHome) res.homePossession else 100 - res.homePossession
+        val l = statLog()
+        l.add(intArrayOf(season, if (userHome) 1 else 0, gf, ga, sf, sa, poss, if (cup) 1 else 0, if (won) 1 else if (lost) 2 else 0))
+        while (l.size > 40) l.removeAt(0)
+    }
+
+    /** Promedios de tus últimos `last` partidos (home: 1 casa, 0 fuera, -1 todos). */
+    fun teamStats(last: Int = 10, home: Int = -1): TeamStats? {
+        val l = statLog().filter { home < 0 || it[1] == home }.takeLast(last)
+        if (l.isEmpty()) return null
+        val n = l.size.toDouble()
+        return TeamStats(l.size, l.count { it[8] == 1 }, l.count { it[8] == 0 }, l.count { it[8] == 2 },
+            l.sumOf { it[2] } / n, l.sumOf { it[3] } / n, l.sumOf { it[4] } / n, l.sumOf { it[5] } / n, l.sumOf { it[6] } / n, l.count { it[3] == 0 })
+    }
+    fun statMatches(): Int = statLog().size
+
+    // ------------------------------------------------------------------ gira de pretemporada
+
+    private var preSeason = 0
+    private var preSharp = 0
+    private var preLogF: ArrayList<String>? = null
+    fun preseasonAvailable(): Boolean = careerStarted && !fired && preSeason != season && slotIndex == 0
+    fun preseasonLog(): List<String> = preLogF ?: emptyList()
+    fun preseasonSharp(): Int = preSharp
+
+    fun preseasonOptions(): List<PreOpt> {
+        val r = java.util.Random(season * 977L + userClubId)
+        val nats = Countries.all.map { it.id }.shuffled(r).take(3)
+        val diffs = listOf(-8, -3, 2)
+        val labels = listOf("Rivales asequibles", "Rivales parejos", "Rivales duros")
+        return nats.mapIndexed { i, n -> PreOpt(n, diffs[i], labels[i], (Economy.scale[userClub.tier - 1] * 3500 * (1 + i * 0.5)).toLong()) }
+    }
+
+    private fun friendlyClub(nat: Int, level: Double, r: java.util.Random, idx: Int): Club {
+        val c = Countries.get(nat)!!
+        val club = Club(-9000 - idx, Countries.clubName(c, c.places[r.nextInt(c.places.size)], c.prefixes[r.nextInt(c.prefixes.size)]), 1)
+        var vid = -700000 - idx * 100
+        for ((pos, n) in listOf(Pos.GK to 2, Pos.DEF to 6, Pos.MID to 6, Pos.FWD to 4)) repeat(n) {
+            val ovr = (level + r.nextGaussian() * 3.5).roundToInt().coerceIn(35, 92)
+            val p = Player(vid--, c.first[r.nextInt(c.first.size)] + " " + c.last[r.nextInt(c.last.size)], 21 + r.nextInt(12), pos, ovr, ovr, 0, 1, club.id)
+            p.nat = nat
+            club.players.add(p)
+        }
+        club.formation = Formation.values()[r.nextInt(Formation.values().size)]
+        return club
+    }
+
+    fun playPreseason(idx: Int): OfferResult {
+        if (!preseasonAvailable()) return OfferResult(false, "La gira solo se puede hacer antes del primer partido de la temporada.")
+        val opt = preseasonOptions().getOrNull(idx) ?: return OfferResult(false, "Destino no válido")
+        if (userClub.money - blockedMoney() < opt.cost) return OfferResult(false, "No tienes fondos (${money(opt.cost)}).")
+        userClub.money -= opt.cost
+        val level = userClub.players.sortedByDescending { it.ovr }.take(11).map { it.ovr }.average() + opt.level
+        val r = java.util.Random(season * 31L + idx)
+        val lines = ArrayList<String>()
+        var w = 0; var d = 0; var income = 0L
+        for (k in 0 until 3) {
+            val opp = friendlyClub(opt.nat, level, r, k)
+            val res = Sim.play(sheet(userClub), sheet(opp), rnd, false)
+            val won = res.homeWon; val draw = res.isDraw
+            if (won) w++ else if (draw) d++
+            lines.add("${Countries.flag(opt.nat)} ${opp.name}: ${res.homeGoals}-${res.awayGoals}" + if (won) " ✅" else if (draw) " 🤝" else " ❌")
+            for ((pid, mins) in res.minutes) userClub.players.firstOrNull { it.id == pid }?.let { p ->
+                if (mins > 0) {
+                    p.xp += 12
+                    while (p.xp >= 100 && p.ovr < p.pot) { p.xp -= 100; p.ovr += 1 }
+                    if (p.ovr >= p.pot) p.xp = min(p.xp, 99)
+                    p.mood = (p.mood + (if (won) 4 else if (draw) 2 else 0)).coerceIn(-50, 30)
+                }
+            }
+            for ((pid, weeks) in res.injuries) userClub.players.firstOrNull { it.id == pid }?.let { if (rnd.nextDouble() < 0.5) hurt(it, min(3, weeks + 1)) }
+            income += (expectedGate() * 0.6).toLong()
+        }
+        userClub.money += income
+        preSeason = season
+        preSharp = (w * 2 + d).coerceAtMost(6)
+        val log = ArrayList<String>(lines)
+        log.add("Balance: $w G ${d} E ${3 - w - d} P · gastos ${money(opt.cost)}, taquilla ${money(income)}")
+        preLogF = log
+        log("🌍 Gira de pretemporada por ${Countries.get(opt.nat)?.name}: $w G $d E ${3 - w - d} P")
+        addCoachXp(10 + w * 5)
+        return OfferResult(true, "Gira terminada: $w victorias, $d empates." + if (preSharp > 0) " Tu equipo llega afinado a los primeros $preSharp partidos." else "")
+    }
+
     // ------------------------------------------------------------------ objetivos extra de la directiva
 
     private var objSeason = 0
@@ -3853,6 +3981,7 @@ class Game(seed: Long) : Serializable {
                 userClub.money += objReward(); userClub.seasonBonus += objReward().toInt()
                 if (boardConfidence > 0) boardConfidence = (boardConfidence + 4).coerceIn(0, 100)
                 notes.add("🎯 Objetivo cumplido: ${o.text} · +${money(objReward())}")
+                addCoachXp(60)
             } else notes.add("❌ Objetivo no cumplido: ${o.text}")
         }
     }
@@ -3925,6 +4054,7 @@ class Game(seed: Long) : Serializable {
         if (p.ovr >= p.pot) p.xp = min(p.xp, 99)
         if (level >= 2) userClub.reputation = (userClub.reputation + (if (level == 3) 2 else 1)).coerceIn(1, 100)
         awardCount++
+        addCoachXp(if (level >= 2) 40 else 15)
         notes.add("🏅 ${p.name}: ${e.title} (${e.scope}) · +${money(prize)}")
         pushPress("🏅", "${p.name}: ${e.title}", "${e.scope}. ${e.stat}. Premio para el club: ${money(prize)}.")
         if (level == 3) awardTrophy(TrophyWin(8, "${e.title}: ${p.name}", e.scope, season, prize))

@@ -182,6 +182,8 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             SubHeader(pageTitle(page), back)
             when (page) {
                 "stadium" -> {
+                    StadiumView(c, g)
+                    Spacer(Modifier.height(8.dp))
                     Panel {
                         Text(g.stadiumName(c), fontWeight = FontWeight.Black, fontSize = 17.sp)
                         if (c.sponsor3 == null) Text("Firma un patrocinador en el hueco Estadio para vender el nombre.", color = C.Dim, fontSize = 12.sp)
@@ -198,6 +200,9 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 }
                 "museum" -> MuseumPage(g)
                 "awards" -> AwardsPage(g)
+                "skills" -> SkillsPage(vm, g)
+                "stats" -> StatsPage(g)
+                "preseason" -> PreseasonPage(vm, g)
                 "rivalry" -> RivalryPage(g)
                 "medical" -> MedicalPage(vm, g)
                 "locker" -> LockerPage(vm, g)
@@ -255,6 +260,9 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             MenuItem("🔁", "Mis transferencias", "${g.transferHistory().size} movimientos") { page = "transfers" },
             MenuItem("🤝", "Patrocinadores", "${listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).size}/3 huecos · ${g.money((c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0))}/sem", if (c.sponsor == null) "Elegir" else "") { page = "sponsor" },
             MenuItem("🧑‍🏫", "Cuerpo técnico", "Entrenador, físico, analista, cantera") { page = "staff" },
+            MenuItem("🧠", "Árbol del técnico", "Nivel de habilidades · ${g.skillPoints()} puntos", if (g.skillPoints() > 0) "Mejorar" else "") { page = "skills" },
+            MenuItem("📊", "Estadísticas y comparador", "Tiros, posesión y comparación de jugadores") { page = "stats" },
+            MenuItem("🌍", "Gira de pretemporada", if (g.preseasonAvailable()) "3 amistosos antes de la temporada" else "Ya hecha esta temporada", if (g.preseasonAvailable()) "Disponible" else "") { page = "preseason" },
         ))
         MenuGroup("Plantilla", listOf(
             MenuItem("👥", "Plantilla", "${c.players.size} jugadores") { go(1, 0) },
@@ -290,7 +298,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
 }
 
 private fun pageTitle(p: String) = when (p) {
-    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "awards" -> "Premios individuales"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "youth" -> "Equipo juvenil Sub-20"; "press" -> "Prensa e hinchada"; "selector" -> "Seleccionador"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"
+    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "awards" -> "Premios individuales"; "skills" -> "Árbol del técnico"; "stats" -> "Estadísticas y comparador"; "preseason" -> "Gira de pretemporada"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "youth" -> "Equipo juvenil Sub-20"; "press" -> "Prensa e hinchada"; "selector" -> "Seleccionador"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"
     "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinadores"; "staff" -> "Cuerpo técnico"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
     "calendar" -> "Calendario"; "academy" -> "Academia"; "training" -> "Entrenamiento"; "guide" -> "Guía del mánager"
     "account" -> "Código, copia y carrera"; else -> "Más"

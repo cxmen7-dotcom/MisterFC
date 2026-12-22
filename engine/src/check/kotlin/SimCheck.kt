@@ -757,6 +757,7 @@ fun matchCalibrationSafe() {
     objectivesCheck()
     negotiationCheck()
     cupDrawCheck()
+    coachSkillsCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1302,4 +1303,35 @@ fun cupDrawCheck() {
     }
     println("  sorteos vistos=$draws")
     check(draws >= 2, "se ven varios sorteos ($draws)")
+}
+
+
+fun coachSkillsCheck() {
+    println("== Técnico: habilidades, estadísticas y pretemporada ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(4242L); g.startOwnClub("Tec", 1, "Tecnicos FC", t0)
+    check(g.preseasonAvailable(), "pretemporada disponible al empezar")
+    val opts = g.preseasonOptions()
+    check(opts.size == 3 && opts.map { it.nat }.distinct().size == 3, "3 destinos distintos")
+    g.userClub.money = 50_000_000
+    val before = g.userClub.money
+    val r = g.playPreseason(1)
+    check(r.accepted && !g.preseasonAvailable() && g.preseasonLog().size == 4, "gira jugada: ${r.message}")
+    check(g.playPreseason(0).accepted.not(), "solo una gira por temporada")
+    check(g.preseasonSharp() in 0..6, "afinación en rango (${g.preseasonSharp()})")
+    // habilidades
+    check(g.skillPoints() == 0 && !g.upgradeSkill(0).accepted, "sin puntos no se mejora")
+    g.addCoachXp(1000)
+    check(g.skillPoints() == 10, "1000 xp = 10 puntos (${g.skillPoints()})")
+    val c0 = g.scoutCost()
+    check(g.upgradeSkill(0).accepted && g.skillLevel(0) == 1 && g.scoutCost() < c0, "Ojeo baja el coste de ojear")
+    check(g.upgradeSkill(0).accepted && g.skillLevel(0) == 2 && g.skillPoints() == 7, "nivel 2 cuesta 2 puntos (${g.skillPoints()})")
+    for (i in 1..5) g.upgradeSkill(i)
+    check((0..5).all { g.skillLevel(it) >= 1 }, "todas las habilidades suben")
+    // temporada con estadísticas
+    var guard = 0
+    while (g.statMatches() < 8 && guard++ < 400) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }; g.advance() }
+    val ts = g.teamStats(10)
+    check(ts != null && ts.matches in 1..10 && ts.poss in 20.0..80.0 && ts.shotsFor > 0, "estadísticas del equipo (${ts?.matches})")
+    check(g.coachXp > 1000, "los partidos dan xp de técnico (${g.coachXp})")
 }

@@ -335,6 +335,18 @@ class NationsCup(val kind: Int, val season: Int) : Serializable {
 }
 
 
+/** Promedios del equipo en tus últimos partidos. */
+class TeamStats(
+    val matches: Int, val w: Int, val d: Int, val l: Int, val gf: Double, val ga: Double,
+    val shotsFor: Double, val shotsAg: Double, val poss: Double, val cleanSheets: Int
+) { val conversion: Double get() = if (shotsFor <= 0) 0.0 else gf / shotsFor * 100.0 }
+
+/** Habilidad del árbol del técnico. */
+class SkillDef(val icon: String, val name: String, val desc: String, val perLevel: String)
+
+/** Destino de la gira de pretemporada. */
+class PreOpt(val nat: Int, val level: Int, val label: String, val cost: Long)
+
 /** Sorteo de copa para mostrar: pares de ids de club (local, visitante). */
 class CupDraw(val roundName: String, val pairs: List<IntArray>, val userIndex: Int)
 

@@ -111,6 +111,15 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
         for (e in vm.events.filter { it.type != Events.GIFT && it.start > clock && it.start - clock < 48 * 3_600_000L }.sortedBy { it.start }.take(2))
             EventBanner(e, clock, true)
 
+        if (g.preseasonAvailable()) Panel {
+            Text("🌍 Gira de pretemporada disponible", fontWeight = FontWeight.Black)
+            Text("Juega 3 amistosos antes del primer partido. Más → Club → Gira de pretemporada.", color = C.Dim, fontSize = 12.sp)
+        }
+        if (g.skillPoints() > 0) Panel {
+            Text("🧠 Tienes ${g.skillPoints()} punto${if (g.skillPoints() > 1) "s" else ""} de técnico", fontWeight = FontWeight.Black)
+            Text("Gástalos en Más → Club → Árbol del técnico.", color = C.Dim, fontSize = 12.sp)
+        }
+
         // Próximo partido
         Box(
             Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(28.dp))
