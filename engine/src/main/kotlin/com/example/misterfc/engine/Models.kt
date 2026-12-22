@@ -104,6 +104,10 @@ class Player(
     /** Porterías a cero y goles encajados en la temporada (porteros). */
     var cs = 0
     var conc = 0
+    /** Negociación de contrato: intentos en la semana (negStamp) y si pide salir del club. */
+    var negTries = 0
+    var negStamp = 0
+    var wantsOut = false
     /** Premios individuales ganados en su carrera. */
     var awards = 0
     val moral: Int get() = (70 + mood).coerceIn(0, 100)
@@ -234,6 +238,9 @@ class Standing(val clubId: Int) {
     val gd: Int get() = gf - ga
 }
 
+/** Respuesta de un jugador en una negociación. status: 0 rechaza, 1 contraoferta, 2 acepta, 3 no negocia. */
+class NegResult(val status: Int, val message: String, val counterWage: Int = 0)
+
 class OfferResult(val accepted: Boolean, val message: String, val counter: Int = 0)
 
 class SeasonSummary(
@@ -324,6 +331,9 @@ class NationsCup(val kind: Int, val season: Int) : Serializable {
     companion object { private const val serialVersionUID = 1L }
 }
 
+
+/** Objetivo extra de la directiva. status: 0 en curso, 1 cumplido, 2 fallado. */
+class ExtraObj(val icon: String, val text: String, val progress: String, val status: Int, val reward: String)
 
 /** Premio individual. kind 0 = premio, 1 = integrante de un equipo ideal. */
 class AwardEntry(

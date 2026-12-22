@@ -361,6 +361,7 @@ private fun ContractsPage(g: Game) {
                 Text(p.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años · ${g.money(p.wage)}/sem", color = C.Dim, fontSize = 12.sp)
             }
+            if (p.wantsOut) { Tag("😠 Quiere salir", Color(0x33FF5A5A), C.Red); Spacer(Modifier.width(6.dp)) }
             Tag(if (p.contract <= 1) "Último año" else "${p.contract} años", if (p.contract <= 1) Color(0x33FF5A5A) else C.CardHi, if (p.contract <= 1) C.Red else C.Text)
         }
     }

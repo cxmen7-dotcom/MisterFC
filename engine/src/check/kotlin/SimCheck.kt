@@ -754,6 +754,8 @@ fun matchCalibrationSafe() {
     extrasCheck5()
     momentsCheck()
     awardsCheck()
+    objectivesCheck()
+    negotiationCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1212,4 +1214,62 @@ fun awardsCheck() {
     }
     println("  temporadas=$seasons  Balón de Oro de jugador de la liga simulada=$real/$total  del usuario=$mineBo  copas=$natCups  premios de copa=$natAw")
     check(real in 1 until total, "el Balón de Oro lo ganan tanto jugadores de la liga como del resto del mundo")
+}
+
+
+fun objectivesCheck() {
+    println("== Objetivos extra de la directiva ==")
+    val t0 = 1_700_000_000_000L
+    var met = 0; var failed = 0; var seasons = 0
+    for (seed in 1..4) {
+        val g = Game.create(1200L + seed); g.startOwnClub("Obj", 2, "Objetivos FC", t0)
+        check(g.extraObjectives().size == 2, "dos objetivos extra por temporada")
+        check(g.extraObjectives().map { it.text }.distinct().size == 2, "objetivos distintos")
+        var guard = 0; var lastSeason = g.season
+        while (g.season < 6 && guard++ < 1200) {
+            g.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }
+            val w = g.advance()
+            w.seasonSummary?.let { s ->
+                seasons++
+                val n = s.notes.count { it.startsWith("🎯") }; val f = s.notes.count { it.startsWith("❌") }
+                met += n; failed += f
+                check(n + f == 2, "cada temporada se evalúan 2 objetivos (${n + f})")
+            }
+        }
+    }
+    println("  temporadas=$seasons  cumplidos=$met  fallados=$failed")
+    check(met > 0 && failed > 0, "hay objetivos cumplibles y también difíciles")
+}
+
+
+fun negotiationCheck() {
+    println("== Negociación de contratos ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(555L); g.startOwnClub("Neg", 2, "Negocia FC", t0)
+    val p = g.userClub.players.first { it.pos != Pos.GK }
+    p.contract = 1
+    val d = g.contractDemand(p, 3)
+    check(d > 0, "demanda positiva")
+    val low = g.negotiate(p.id, 3, (d * 0.6).toInt())
+    check(low.status == 0, "oferta muy baja rechazada")
+    val d2 = g.contractDemand(p, 3)
+    val near = g.negotiate(p.id, 3, (d2 * 0.95).toInt())
+    check(near.status == 1 && near.counterWage >= d2, "oferta cercana da contraoferta")
+    g.negotiate(p.id, 3, 1)
+    val blocked = g.negotiate(p.id, 3, g.contractDemand(p, 3))
+    check(blocked.status == 3, "tras 3 intentos se corta la negociación esta semana")
+    // otra semana
+    repeat(1) { g.advance() }
+    val ok = g.negotiate(p.id, 3, g.contractDemand(p, 3))
+    check(ok.status == 2 && p.contract == 3, "oferta suficiente aceptada")
+    // descontento
+    val q = g.userClub.players.filter { it.pos != Pos.GK }[3]
+    q.mood = -45; q.contract = 1
+    var asked = false; var guard = 0
+    while (!asked && guard++ < 120) { g.userClub.players.forEach { if (it !== q) { it.fitness = 100 } }; q.mood = -45; g.advance(); asked = g.userClub.players.any { it.wantsOut } }
+    check(asked, "un jugador descontento acaba pidiendo salir")
+    val w = g.userClub.players.first { it.wantsOut }
+    check(g.negotiate(w.id, 2, 999999).status == 3 || w.contract > 2, "no renueva si quiere irse")
+    g.userClub.money = 10_000_000
+    check(g.persuade(w.id).accepted && !w.wantsOut, "se le puede convencer con primas")
 }

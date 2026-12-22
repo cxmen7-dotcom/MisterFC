@@ -599,9 +599,11 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
                 Text("Si alguien la paga, el jugador se va sin negociar. Súbela para protegerlo.", color = C.Dim, fontSize = 11.sp)
 
                 Spacer(Modifier.height(10.dp))
-                if (p.contract <= 2) OutlinedButton(onClick = {
-                    vm.doAction { it.renew(id, 3) }; onClose()
-                }, modifier = Modifier.fillMaxWidth()) { Text("Renovar 3 temp. (${g.money(g.renewalWage(p))}/sem)") }
+                if (p.wantsOut) {
+                    Text("😠 ${p.name} ha pedido salir del club.", color = C.Red, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    OutlinedButton(onClick = { vm.doAction { it.persuade(id) } }, modifier = Modifier.fillMaxWidth()) { Text("Convencerlo con primas (${g.money(g.persuadeCost(p))})") }
+                }
+                if (p.contract <= 2) OutlinedButton(onClick = { confirm = "negotiate" }, modifier = Modifier.fillMaxWidth()) { Text("Negociar renovación") }
                 OutlinedButton(onClick = {
                     vm.act { if (p.listedPrice > 0) it.listPlayer(id, 0) else it.listPlayer(id, (value * 1.1).toInt()) }
                     onClose()
@@ -617,6 +619,7 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
             }
         }
     )
+    if (confirm == "negotiate") NegotiationDialog(vm, g, id) { confirm = ""; onClose() }
     if (confirm == "sell") ConfirmDialog("Vender a ${p.name}", "Se vende al mercado por ${g.money(g.sellNowValue(p))}.", "Vender",
         { vm.doAction { it.sellNow(id) } }, { confirm = ""; onClose() })
     if (confirm == "release") ConfirmDialog("Ceder a ${p.name}", "Pagas ${g.money(g.releaseCost(p))} y queda libre.", "Ceder",

@@ -98,6 +98,10 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
                 Pill("🏆 ${rank}º en ${g.divName(c.tier)}")
                 Spacer(Modifier.height(8.dp))
                 Text("Objetivo: ${g.objectiveText()}", color = C.Dim, fontSize = 13.sp)
+                for (o in g.extraObjectives()) Text(
+                    "${if (o.status == 1) "✅" else if (o.status == 2) "❌" else o.icon} ${o.text} · ${o.progress}",
+                    color = if (o.status == 1) C.Accent else if (o.status == 2) C.Red else C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
+                )
             }
         }
 

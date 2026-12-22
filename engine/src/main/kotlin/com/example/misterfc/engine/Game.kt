@@ -642,6 +642,8 @@ class Game(seed: Long) : Serializable {
             val won = if (home.isUser) res.homeWon else res.awayWon
             val lost = if (home.isUser) res.awayWon else res.homeWon
             if (won) wWins++
+            ensureObj()
+            if (!cup && comp == "Liga" && home.isUser && lost) objHomeLoss++
             run {
                 val gf = if (home.isUser) res.homeGoals else res.awayGoals
                 val ga = if (home.isUser) res.awayGoals else res.homeGoals
@@ -809,6 +811,7 @@ class Game(seed: Long) : Serializable {
     // ------------------------------------------------------------------ semana: finanzas, entrenamiento, mercado
 
     private fun weeklyUpdate() {
+        unrestWeek()
         if (careerStarted && medPlan > 0) { val mc = medPlanCost(); userClub.money -= mc }
         if (careerStarted) {
             val le = lockerF
@@ -1122,6 +1125,79 @@ class Game(seed: Long) : Serializable {
         return OfferResult(true, "${p.name} renueva ${p.contract} temporadas (${money(p.wage)}/sem).")
     }
 
+    // ------------------------------------------------------------------ renovaciones con negociación
+
+    private fun negStamp() = season * 1000 + slotIndex
+
+    /** Sueldo semanal que exige para firmar `years` años. */
+    fun contractDemand(p: Player, years: Int): Int {
+        var d = renewalWage(p).toDouble()
+        d *= when { p.moral < 50 -> 1.15; p.moral < 70 -> 1.05; p.moral >= 85 -> 0.95; else -> 1.0 }
+        val y = years.coerceIn(1, 4)
+        d *= if (p.age <= 24) when (y) { 1 -> 1.08; 2 -> 1.03; 3 -> 1.0; else -> 0.94 }
+             else if (p.age >= 31) when (y) { 1 -> 0.95; 2 -> 1.0; 3 -> 1.06; else -> 1.12 }
+             else 1.0
+        if (userClub.players.sortedByDescending { it.ovr }.take(3).contains(p)) d *= 1.08
+        return d.toInt()
+    }
+
+    /** Rango orientativo que se le adivina antes de negociar. */
+    fun demandRange(p: Player, years: Int): Pair<Int, Int> { val d = contractDemand(p, years); return (d * 0.9).toInt() to (d * 1.1).toInt() }
+
+    fun contractMood(p: Player): String = when {
+        p.wantsOut -> "😠 Quiere irse del club"
+        p.moral >= 85 -> "😄 Muy contento: negocia fácil"
+        p.moral >= 65 -> "🙂 Contento"
+        p.moral >= 45 -> "😐 Algo molesto: pedirá más"
+        else -> "😠 Descontento: pedirá mucho más"
+    }
+
+    fun negotiate(playerId: Int, years: Int, wage: Int): NegResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return NegResult(3, "Jugador no encontrado")
+        if (p.contract > 2) return NegResult(3, "Solo se renueva cuando le quedan 2 temporadas o menos.")
+        if (p.wantsOut) return NegResult(3, "${p.name} quiere salir del club y no quiere hablar de renovar. Convéncelo primero o véndelo.")
+        if (p.negStamp != negStamp()) { p.negStamp = negStamp(); p.negTries = 0 }
+        if (p.negTries >= 3) return NegResult(3, "${p.name} está cansado de negociar. Vuelve la próxima semana.")
+        val demand = contractDemand(p, years)
+        val r = wage.toDouble() / max(1, demand)
+        p.negTries++
+        if (r >= 1.0) {
+            p.wage = wage; p.contract = years.coerceIn(1, 4)
+            p.mood = (p.mood + 4).coerceIn(-50, 30)
+            log("✍️ ${p.name} renueva ${p.contract} temporadas por ${money(wage)}/sem.")
+            return NegResult(2, "¡Trato hecho! ${p.name} firma ${p.contract} temporada${if (p.contract > 1) "s" else ""} por ${money(wage)}/sem.")
+        }
+        if (r >= 0.92) return NegResult(1, "${p.name}: \"Estamos cerca. Por ${money(demand)}/sem firmo.\"", demand)
+        p.mood = (p.mood - (if (r < 0.75) 3 else 1)).coerceIn(-50, 30)
+        return NegResult(0, if (r < 0.75) "${p.name} se ofendió con la oferta." else "${p.name} rechaza la oferta: pide bastante más.")
+    }
+
+    /** Cuánto cuesta convencer a un jugador que quiere irse (primas y promesas). */
+    fun persuadeCost(p: Player): Long = p.wage * 8L
+
+    fun persuade(playerId: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
+        if (!p.wantsOut) return OfferResult(false, "No ha pedido salir.")
+        val cost = persuadeCost(p)
+        if (userClub.money < cost) return OfferResult(false, "Necesitas ${money(cost)} para convencerlo.")
+        userClub.money -= cost
+        p.wantsOut = false; p.mood = (p.mood + 25).coerceIn(-50, 30)
+        return OfferResult(true, "${p.name} acepta quedarse tras recibir ${money(cost)} en primas.")
+    }
+
+    /** Jugadores descontentos piden salir (máx. uno por semana); se calman si vuelve la moral. */
+    private fun unrestWeek() {
+        if (!careerStarted) return
+        for (p in userClub.players) if (p.wantsOut && p.moral >= 55) p.wantsOut = false
+        if (userClub.players.count { it.wantsOut } >= 2) return
+        val c = userClub.players.filter { !it.wantsOut && it.moral <= 38 && it.id != captain()?.id }.maxByOrNull { it.ovr } ?: return
+        if (rnd.nextDouble() < 0.3) {
+            c.wantsOut = true
+            pushPress("😠", "${c.name} pide salir", "Está descontento y quiere cambiar de aires. Puedes convencerlo con primas, venderlo o ignorarlo.")
+            log("😠 ${c.name} ha pedido salir del club.")
+        }
+    }
+
     // ------------------------------------------------------------------ club: instalaciones, finanzas
 
     fun canUpgrade(f: Facility): Boolean = Economy.level(userClub, f) < f.maxLevel
@@ -1225,6 +1301,7 @@ class Game(seed: Long) : Serializable {
         delta = delta.coerceIn(-35, 25)
         boardConfidence = (boardConfidence + delta).coerceIn(0, 100)
         if (boardConfidence >= 70) boardWarned = 0
+        evalObjectives(tables[oldTier]!!, notes)
         val cupRes = cupResultOfUser()
         if (cupRes.startsWith("¡Campeón")) {
             if (cupBonusSeason != season) { uc.money += 10_000; cupBonusSeason = season }
@@ -3099,6 +3176,7 @@ class Game(seed: Long) : Serializable {
         val opp = if (home.isUser) away else home
         var line = "T$season · ${if (home.isUser) "Local" else "Visitante"} $gf-$ga vs ${opp.name}"
         if (won) {
+            ensureObj(); objClassic++
             classicW++
             val prize = (rewardBase(false) * 1.5 * boosts.prize).toLong()
             uc.money += prize; uc.seasonBonus += prize.toInt()
@@ -3665,6 +3743,74 @@ class Game(seed: Long) : Serializable {
         val champName = Countries.get(champNat)?.name ?: ""
         log("🌍 ${cup.title}: campeón ${Countries.flag(champNat)} $champName." +
             (if (cup.myCallups.isNotEmpty()) " Tus convocados: ${cup.myNames.joinToString(", ")} (+${money(bonus)} de cesión)." else " Ningún jugador de tu club fue convocado."))
+    }
+
+    // ------------------------------------------------------------------ objetivos extra de la directiva
+
+    private var objSeason = 0
+    private var objA = 0
+    private var objB = 0
+    private var objHomeLoss = 0
+    private var objClassic = 0
+    private var objYouth0 = 0
+    private var objMoney0 = 0L
+
+    private fun ensureObj() {
+        if (objSeason == season || userClubId < 0 || !careerStarted) return
+        val r = java.util.Random(season * 131L + objectiveRank * 17L + userClubId)
+        val types = ArrayList<Int>(listOf(0, 1, 3, 4, 5, 6)); if (rival() != null) types.add(2)
+        types.shuffle(r)
+        objA = types[0]; objB = types[1]
+        objSeason = season; objHomeLoss = 0; objClassic = 0; objYouth0 = youthPromoted; objMoney0 = userClub.money
+    }
+
+    private fun objLimit() = if (objectiveRank <= 3) 0 else if (objectiveRank <= 6) 1 else 2
+    private fun objYouthN() = if (objectiveRank <= 3) 1 else 2
+    private fun objGoals() = (18 * (1.55 - 0.09 * objectiveRank)).roundToInt()
+    private fun objConc() = (18 * (0.7 + 0.09 * objectiveRank)).roundToInt()
+    private fun objWins() = (18 * (0.62 - 0.045 * objectiveRank)).roundToInt()
+    private fun objReward(): Long = awardBase() * 2
+
+    private fun objState(type: Int, st: Standing?, final: Boolean): ExtraObj {
+        val rw = "+${money(objReward())} y +4 de confianza"
+        return when (type) {
+            0 -> { val l = objLimit()
+                ExtraObj("🏠", if (l == 0) "No perder ningún partido de liga en casa" else "Perder como máximo $l partidos de liga en casa",
+                    "$objHomeLoss derrota${if (objHomeLoss == 1) "" else "s"} en casa", if (objHomeLoss > l) 2 else if (final) 1 else 0, rw) }
+            1 -> { val n = objYouthN(); val d = youthPromoted - objYouth0
+                ExtraObj("🌱", "Subir $n juvenil${if (n > 1) "es" else ""} de la cantera al primer equipo", "$d de $n", if (d >= n) 1 else if (final) 2 else 0, rw) }
+            2 -> ExtraObj("🔥", "Ganar el clásico", if (objClassic > 0) "¡Ganado!" else "Pendiente", if (objClassic > 0) 1 else if (final) 2 else 0, rw)
+            3 -> { val t = objGoals(); val v = st?.gf ?: 0
+                ExtraObj("⚽", "Marcar al menos $t goles en la liga", "$v de $t", if (v >= t) 1 else if (final) 2 else 0, rw) }
+            4 -> { val t = objConc(); val v = st?.ga ?: 0
+                ExtraObj("🧱", "Encajar como máximo $t goles en la liga", "$v de $t", if (v > t) 2 else if (final) 1 else 0, rw) }
+            5 -> { val t = objWins(); val v = st?.won ?: 0
+                ExtraObj("✅", "Ganar al menos $t partidos de liga", "$v de $t", if (v >= t) 1 else if (final) 2 else 0, rw) }
+            else -> { val d = userClub.money - objMoney0
+                ExtraObj("💰", "Terminar la temporada con más caja que al empezar", (if (d >= 0) "+" else "") + money(d), if (final) (if (d >= 0) 1 else 2) else 0, rw) }
+        }
+    }
+
+    /** Objetivos extra de esta temporada (la directiva los fija al empezar). */
+    fun extraObjectives(): List<ExtraObj> {
+        ensureObj()
+        if (objSeason != season) return emptyList()
+        val st = standings(userClub.tier).firstOrNull { it.clubId == userClubId }
+        return listOf(objState(objA, st, false), objState(objB, st, false))
+    }
+
+    private fun evalObjectives(tab: List<Standing>, notes: MutableList<String>) {
+        ensureObj()
+        if (objSeason != season) return
+        val st = tab.firstOrNull { it.clubId == userClubId }
+        for (t in listOf(objA, objB)) {
+            val o = objState(t, st, true)
+            if (o.status == 1) {
+                userClub.money += objReward(); userClub.seasonBonus += objReward().toInt()
+                boardConfidence = (boardConfidence + 4).coerceIn(0, 100)
+                notes.add("🎯 Objetivo cumplido: ${o.text} · +${money(objReward())}")
+            } else notes.add("❌ Objetivo no cumplido: ${o.text}")
+        }
     }
 
     // ------------------------------------------------------------------ premios individuales
