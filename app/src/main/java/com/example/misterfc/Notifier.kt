@@ -15,13 +15,18 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
+/** Un aviso programado: id 1 partido, 2 subasta, 3 recordatorio diario. */
+class Reminder(val id: Int, val at: Long, val title: String, val text: String)
+
 /**
- * Aviso local (sin internet) a la hora del próximo partido.
- * Solo avisa: el partido se juega al abrir la app. Se envía UN aviso por ausencia, para no saturar.
+ * Avisos locales (sin internet) que llegan aunque la app esté cerrada. Solo avisan: no cambian la partida.
+ * El texto se calcula al guardar y se deja guardado en la alarma.
  */
 object Notifier {
     private const val PREFS = "reminder"
     private const val CHANNEL = "matches"
+    private const val CHANNEL2 = "reminders"
+    val IDS = listOf(1, 2, 3)
 
     /** true mientras la app está en pantalla: entonces no hace falta avisar. */
     @Volatile var appVisible = false
@@ -30,6 +35,10 @@ object Notifier {
 
     fun enabled(c: Context): Boolean = prefs(c).getBoolean("enabled", true)
     fun setEnabled(c: Context, on: Boolean) { prefs(c).edit().putBoolean("enabled", on).apply() }
+    fun aucEnabled(c: Context): Boolean = prefs(c).getBoolean("auc", true)
+    fun setAuc(c: Context, on: Boolean) { prefs(c).edit().putBoolean("auc", on).apply() }
+    fun dailyEnabled(c: Context): Boolean = prefs(c).getBoolean("daily", true)
+    fun setDaily(c: Context, on: Boolean) { prefs(c).edit().putBoolean("daily", on).apply() }
     fun askedPermission(c: Context): Boolean = prefs(c).getBoolean("asked", false)
     fun markAsked(c: Context) { prefs(c).edit().putBoolean("asked", true).apply() }
 
@@ -37,60 +46,84 @@ object Notifier {
         Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun alarmIntent(c: Context): PendingIntent =
+    private fun alarmIntent(c: Context, r: Reminder?, id: Int): PendingIntent =
         PendingIntent.getBroadcast(
-            c, 1, Intent(c, MatchAlarmReceiver::class.java),
+            c, id,
+            Intent(c, MatchAlarmReceiver::class.java).setAction("rem$id").apply {
+                putExtra("id", id)
+                if (r != null) { putExtra("title", r.title); putExtra("text", r.text) }
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-    fun schedule(c: Context, at: Long) {
-        prefs(c).edit().putLong("at", at).apply()
+    private fun scheduleOne(c: Context, r: Reminder) {
+        prefs(c).edit().putLong("r${r.id}_at", r.at).putString("r${r.id}_t", r.title).putString("r${r.id}_x", r.text).apply()
         try {
             val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent(c))
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.at, alarmIntent(c, r, r.id))
         } catch (e: Exception) { }
     }
 
-    fun cancel(c: Context) {
-        prefs(c).edit().remove("at").apply()
+    private fun cancelOne(c: Context, id: Int) {
+        prefs(c).edit().remove("r${id}_at").remove("r${id}_t").remove("r${id}_x").apply()
         try {
             val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            am.cancel(alarmIntent(c))
+            am.cancel(alarmIntent(c, null, id))
         } catch (e: Exception) { }
     }
 
-    /** Tras reiniciar el teléfono las alarmas se pierden: se vuelve a programar la guardada. */
+    /** Deja programados exactamente estos avisos y cancela el resto. */
+    fun sync(c: Context, list: List<Reminder>) {
+        for (id in IDS) {
+            val r = list.firstOrNull { it.id == id }
+            if (r == null) cancelOne(c, id) else scheduleOne(c, r)
+        }
+    }
+
+    fun cancelAll(c: Context) { for (id in IDS) cancelOne(c, id) }
+
+    /** Tras reiniciar el teléfono las alarmas se pierden: se vuelven a programar las guardadas. */
     fun rescheduleFromPrefs(c: Context) {
-        val at = prefs(c).getLong("at", 0L)
-        if (enabled(c) && at > System.currentTimeMillis()) schedule(c, at)
+        val p = prefs(c)
+        for (id in IDS) {
+            val at = p.getLong("r${id}_at", 0L)
+            if (at > System.currentTimeMillis()) scheduleOne(c, Reminder(id, at, p.getString("r${id}_t", "") ?: "", p.getString("r${id}_x", "") ?: ""))
+        }
     }
 
     @SuppressLint("MissingPermission")
-    fun show(c: Context) {
-        if (!enabled(c) || appVisible || !hasPermission(c)) return
+    fun show(c: Context, id: Int, title: String?, text: String?) {
+        if (appVisible || !hasPermission(c)) return
+        val on = when (id) { 2 -> aucEnabled(c); 3 -> dailyEnabled(c); else -> enabled(c) }
+        if (!on) return
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Partidos", NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL2, "Subastas y recordatorios", NotificationManager.IMPORTANCE_DEFAULT))
         }
         val open = PendingIntent.getActivity(
-            c, 2,
+            c, 20 + id,
             Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val n = NotificationCompat.Builder(c, CHANNEL)
+        val t = text?.takeIf { it.isNotBlank() } ?: "⚽ Ya toca tu partido. Abre la app para ver el resultado."
+        val n = NotificationCompat.Builder(c, if (id == 1) CHANNEL else CHANNEL2)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("Next Legend")
-            .setContentText("⚽ Ya toca tu partido. Abre la app para ver el resultado.")
+            .setContentTitle(title?.takeIf { it.isNotBlank() } ?: "Next Legend")
+            .setContentText(t)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(t))
             .setAutoCancel(true)
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        try { NotificationManagerCompat.from(c).notify(1001, n) } catch (e: Exception) { }
+        try { NotificationManagerCompat.from(c).notify(1000 + id, n) } catch (e: Exception) { }
     }
 }
 
 class MatchAlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) { Notifier.show(context) }
+    override fun onReceive(context: Context, intent: Intent) {
+        Notifier.show(context, intent.getIntExtra("id", 1), intent.getStringExtra("title"), intent.getStringExtra("text"))
+    }
 }
 
 class BootReceiver : BroadcastReceiver() {

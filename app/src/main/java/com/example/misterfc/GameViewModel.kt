@@ -224,15 +224,48 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         save()
     }
 
-    /** Programa (o cancela) el aviso de la hora del próximo partido. */
+    /** Programa los avisos (partido, subasta, recordatorio diario) según el estado de la partida. */
     fun refreshReminder() {
         val g = game ?: return
         val app = getApplication<Application>()
-        if (g.careerStarted && !g.fired && g.autoMode && g.nextSlotAt > System.currentTimeMillis() && Notifier.enabled(app)) {
-            Notifier.schedule(app, g.nextSlotAt)
-        } else {
-            Notifier.cancel(app)
+        if (!g.careerStarted || g.fired) { Notifier.cancelAll(app); return }
+        val now = System.currentTimeMillis()
+        val list = ArrayList<Reminder>()
+        if (Notifier.enabled(app) && g.autoMode && g.nextSlotAt > now) {
+            val ni = g.nextInfo()
+            val rival = ni?.opponentId?.takeIf { it >= 0 }?.let { g.clubs[it].name }
+            val text = when {
+                ni == null -> "⚽ Ya toca tu partido. Abre la app para ver el resultado."
+                rival != null -> "⚽ ${ni.label}: ${if (ni.home) "recibes a" else "visitas a"} $rival. Revisa tu alineación y mira el resultado."
+                ni.playing -> "🏆 ${ni.label}: te toca jugar la copa. Mira tu sorteo y tu alineación."
+                else -> "⚽ Ya toca la jornada. Abre la app para seguirla."
+            }
+            list.add(Reminder(1, g.nextSlotAt, "⚽ Toca tu partido", text))
         }
+        if (Notifier.aucEnabled(app)) {
+            val a = g.myAuctions().firstOrNull { it.endsAt > now + 60_000L }
+            if (a != null) {
+                val nm = g.auctionPlayer(a)?.name ?: "un jugador"
+                val at = maxOf(now + 30_000L, a.endsAt - 10 * 60_000L)
+                val lead = a.bidderId == g.userClubId && !a.outbid
+                list.add(Reminder(2, at, "🔨 Subasta por terminar",
+                    if (lead) "Vas ganando la puja por $nm, pero termina en unos minutos. ¿Subes la oferta para asegurarlo?"
+                    else "Te superaron en la puja por $nm y termina en unos minutos. ¡Todavía puedes responder!"))
+            }
+        }
+        if (Notifier.dailyEnabled(app)) {
+            val tz = java.util.Calendar.getInstance()
+            tz.timeInMillis = now
+            tz.set(java.util.Calendar.HOUR_OF_DAY, 19); tz.set(java.util.Calendar.MINUTE, 0); tz.set(java.util.Calendar.SECOND, 0); tz.set(java.util.Calendar.MILLISECOND, 0)
+            val day = today()
+            val pending = g.dailyClaimable(day) || !g.trainedToday(day)
+            if (tz.timeInMillis <= now || !pending) tz.add(java.util.Calendar.DAY_OF_YEAR, 1)
+            val streak = g.loginStreak
+            val text = if (streak >= 2) "🔥 Llevas $streak días seguidos. Entra para reclamar tu premio diario, entrenar y mantener la racha."
+                else "🎁 Tu premio diario, el entrenamiento y las misiones de hoy te esperan."
+            list.add(Reminder(3, tz.timeInMillis, "🎁 Tu club te espera", text))
+        }
+        Notifier.sync(app, list)
     }
 
     /** Número del día local (para el entrenamiento diario). */

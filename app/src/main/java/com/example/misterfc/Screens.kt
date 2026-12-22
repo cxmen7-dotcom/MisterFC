@@ -931,6 +931,28 @@ fun CalendarPanel(vm: GameViewModel, g: Game) {
     var notify by remember { mutableStateOf(Notifier.enabled(ctx)) }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshReminder() }
     Column {
+        SectionTitle("🔔 Avisos (llegan con la app cerrada)")
+        Panel {
+            @Composable
+            fun Opt(title: String, hint: String, on: Boolean, set: (Boolean) -> Unit) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(title); Text(hint, color = C.Dim, fontSize = 12.sp) }
+                    Switch(checked = on, onCheckedChange = { v ->
+                        set(v)
+                        if (v && Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        ) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        vm.refreshReminder()
+                    })
+                }
+            }
+            var nAuc by remember { mutableStateOf(Notifier.aucEnabled(ctx)) }
+            var nDaily by remember { mutableStateOf(Notifier.dailyEnabled(ctx)) }
+            Opt("Partidos", "Con tu rival, a la hora del partido (con partidos automáticos)", notify) { notify = it; Notifier.setEnabled(ctx, it) }
+            Opt("Subastas por terminar", "10 minutos antes de que acabe una puja tuya", nAuc) { nAuc = it; Notifier.setAuc(ctx, it) }
+            Opt("Recordatorio diario", "A las 7 pm si falta el premio diario o el entrenamiento", nDaily) { nDaily = it; Notifier.setDaily(ctx, it) }
+            Text("Solo avisan: nada se juega ni se gasta hasta que abras la app. Un aviso por ausencia.", color = C.Dim, fontSize = 11.sp)
+        }
         SectionTitle("Calendario de partidos")
         Panel {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -944,21 +966,6 @@ fun CalendarPanel(vm: GameViewModel, g: Game) {
                 Spacer(Modifier.height(10.dp))
                 Text("Un partido cada…", color = C.Dim, fontSize = 13.sp)
                 ChipRow(listOf(1, 3, 7, 12, 24), g.intervalHours(), { "$it h" }) { h -> vm.act { it.setAuto(true, h) } }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Avisarme cuando toque un partido")
-                        Text("Notificación a la hora del partido (un aviso por ausencia)", color = C.Dim, fontSize = 12.sp)
-                    }
-                    Switch(checked = notify, onCheckedChange = { on ->
-                        notify = on
-                        Notifier.setEnabled(ctx, on)
-                        if (on && Build.VERSION.SDK_INT >= 33 &&
-                            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                        ) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        vm.refreshReminder()
-                    })
-                }
                 val seasonHours = 23 * g.intervalHours()
                 Text(
                     "Una temporada (23 jornadas) dura ≈ " +
