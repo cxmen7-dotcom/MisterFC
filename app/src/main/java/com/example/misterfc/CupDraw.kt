@@ -95,10 +95,6 @@ fun CupDrawDialog(vm: GameViewModel, g: Game, d: CupDraw, onClose: () -> Unit) {
                     Text(if (done) "Todos los cruces" else "Sale el cruce ${shown}", color = C.Dim, fontSize = 12.sp)
                     DrawPair(vm, g, d.pairs[shown - 1], big = true)
                 }
-                Spacer(Modifier.height(6.dp))
-                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                    items((shown - 2 downTo 0).toList()) { i -> DrawPair(vm, g, d.pairs[i], big = false) }
-                }
                 if (done) {
                     val p = d.pairs[d.userIndex]
                     val home = p[0] == g.userClubId
@@ -107,6 +103,10 @@ fun CupDrawDialog(vm: GameViewModel, g: Game, d: CupDraw, onClose: () -> Unit) {
                     Button(onClick = onClose, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Continuar", fontWeight = FontWeight.Bold) }
                 } else {
                     TextButton(onClick = { fast = true }) { Text("Saltar animación") }
+                }
+                Spacer(Modifier.height(6.dp))
+                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                    items((shown - 2 downTo 0).toList()) { i -> DrawPair(vm, g, d.pairs[i], big = false) }
                 }
             }
         }
