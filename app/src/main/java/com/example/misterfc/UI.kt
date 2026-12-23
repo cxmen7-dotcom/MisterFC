@@ -394,6 +394,7 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
         if (vm.report == null && vm.catchUp == null && trophy == null && vm.summary == null && !g.liveActive()) {
             val dr = g.cupDrawPending()
             if (dr != null) key(g.season * 10 + g.cup.history.size) { CupDrawDialog(vm, g, dr) { vm.act { it.cupDrawSeen() } } }
+            else g.worldDrawPending()?.let { wc -> key(wc.season) { WorldDrawDialog(g, wc) { vm.act { it.worldDrawSeen() } } } }
         }
         if (vm.report == null && vm.catchUp == null && trophy == null) vm.summary?.let { SeasonDialog(it, g) { vm.closeSummary() } }
     }

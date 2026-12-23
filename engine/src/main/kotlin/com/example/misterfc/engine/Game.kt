@@ -180,6 +180,7 @@ class Game(seed: Long) : Serializable {
             Ach(31, "🎖", "Rey de torneos", "Gana 5 torneos especiales", 5, 15) { it.tournTitles },
             Ach(32, "🌐", "Campeón internacional", "Gana una copa internacional de clubes", 1, 12) { it.intlTitles },
             Ach(33, "🌍", "Leyenda mundial", "Gana 3 copas internacionales", 3, 30) { it.intlTitles },
+            Ach(37, "🏆", "Rey del mundo", "Gana la Copa Mundial de Campeones", 1, 40) { it.worldTitles },
             Ach(34, "🔥", "Rey del clásico", "Gana 3 clásicos", 3, 6) { it.classicW },
             Ach(35, "🏙", "Dueño de la ciudad", "Gana 10 clásicos", 10, 20) { it.classicW },
             Ach(36, "🔁", "Buen ojo", "Haz 3 cesiones (enviadas o recibidas)", 3, 4) { it.loanTotal },
@@ -3535,6 +3536,121 @@ class Game(seed: Long) : Serializable {
     fun playIntl() {
         if (!careerStarted) return
         for (k in 0..1) playIntlCup(k)
+        playWorldCup()
+    }
+
+    // ------------------------------------------------------------------ Copa Mundial de Campeones
+
+    var worldTitles = 0; private set
+
+    /** ¿Con la tabla de hoy serías campeón de liga (clasificado directo a la Copa Mundial de Campeones)? */
+    fun worldProjected(): Boolean {
+        if (!careerStarted || fired || userClub.tier != 1) return false
+        return standings(1).firstOrNull()?.clubId == userClubId
+    }
+
+    fun worldCups(): List<IntlCup> = intlCups().filter { it.kind == 2 }
+
+    /** Sorteo pendiente de mostrar (solo si juegas la copa). */
+    fun worldDrawPending(): IntlCup? = intlCups().lastOrNull { it.kind == 2 && it.userIn && !it.drawSeen }
+    fun worldDrawSeen() { intlCups().filter { it.kind == 2 }.forEach { it.drawSeen = true } }
+
+    /** Cruce de octavos del usuario: [rival, "casa"/"fuera"]; null si no juega. */
+    fun worldUserPair(cup: IntlCup): Pair<String, String>? {
+        val me = userClub.name
+        for (s in cup.teams) {
+            val a = s.substringBefore("|"); val b = s.substringAfter("|")
+            if (a.endsWith(" $me")) return b to "casa"
+            if (b.endsWith(" $me")) return a to "fuera"
+        }
+        return null
+    }
+
+    /** Copa Mundial de Campeones: 14 campeones de liga (el tuyo, real) + campeones de la Élite y del Desafío. Eliminatoria directa desde octavos. */
+    private fun playWorldCup() {
+        val cup = IntlCup(2, season)
+        val r = java.util.Random(season * 130363L + clubs.size * 31L)
+        val flagHome = Countries.flag(country)
+        val me = userClub
+        val t1 = standings(1).map { clubs[it.clubId] }
+        val champ = t1.first()
+        val viaElite = intlCups().lastOrNull { it.kind == 0 && it.season == season }?.userFinish == "Campeón"
+        val viaChal = intlCups().lastOrNull { it.kind == 1 && it.season == season }?.userFinish == "Campeón"
+        val base = t1.take(4).map { teamStrength(it) }.average().let { if (it.isNaN()) Economy.tierMean[0] else it }
+        val used = HashSet<String>(clubs.map { it.name })
+        val teams = ArrayList<IT>()
+        teams.add(IT(champ, flagHome))
+        val others = Countries.all.filter { it.id != country }
+        for ((i, c) in others.withIndex()) {
+            val offset = java.util.Random(c.id * 7919L + 2).nextGaussian() * 2.0
+            teams.add(IT(intlClub(c.id, 40 + i, base + 1.0 + offset + r.nextGaussian() * 1.5, r, used), Countries.flag(c.id)))
+        }
+        var wild = 0
+        fun wildcard(userIn: Boolean) {
+            if (userIn && !champ.isUser && teams.none { it.club.isUser }) teams.add(IT(me, flagHome))
+            else {
+                val c = others[r.nextInt(others.size)]
+                teams.add(IT(intlClub(c.id, 60 + wild, base - 0.5 + r.nextGaussian() * 1.5, r, used), Countries.flag(c.id)))
+            }
+            wild++
+        }
+        wildcard(viaElite); wildcard(viaChal)
+        cup.userIn = teams.any { it.club.isUser }
+
+        val byStr = teams.sortedByDescending { teamStrength(it.club) }
+        val seeds = byStr.take(8).shuffled(r); val rest = byStr.drop(8).shuffled(r)
+        val r16 = List(8) { seeds[it] to rest[it] }
+        fun nm(t: IT) = t.club.name
+        for ((a, c) in r16) cup.teams.add("${a.flag} ${nm(a)}|${c.flag} ${nm(c)}")
+
+        val scorers = HashMap<String, Int>()
+        val myIds = me.players.map { it.id }.toSet()
+        val b = rewardBase(false)
+        var stage = 0; var prize = 0.0
+        if (cup.userIn) prize += b * 1.0
+        fun match(a: IT, c: IT, tag: String): IT {
+            val res = Sim.play(sheet(a.club), sheet(c.club), rnd, true)
+            val all = HashMap<Int, Player>(); for (p in a.club.players + c.club.players) all[p.id] = p
+            for ((pid, mins) in res.minutes) if (mins > 0 && pid in myIds) all[pid]?.let { p ->
+                p.xp += 6
+                if (p.xp >= 100 && p.ovr < p.pot) { p.xp -= 100; p.ovr += 1 }
+                if (p.ovr >= p.pot) p.xp = min(p.xp, 99)
+            }
+            for (gl in res.goals) all[gl.scorerId]?.let { p -> val key = "${p.name} (${if (p.clubId == a.club.id) nm(a) else nm(c)})"; scorers[key] = (scorers[key] ?: 0) + 1 }
+            val pen = if (res.penHome >= 0) " (pen. ${res.penHome}-${res.penAway})" else ""
+            cup.lines.add("$tag: ${a.flag} ${nm(a)} ${res.homeGoals}-${res.awayGoals} ${nm(c)} ${c.flag}$pen")
+            if (a.club.isUser || c.club.isUser) cup.userMatches++
+            return if (res.homeWon) a else c
+        }
+        val w16 = r16.map { (a, c) -> match(a, c, "Octavos") }
+        if (w16.any { it.club.isUser }) { stage = 1; prize += b * 2.0 }
+        val wq = List(4) { match(w16[it * 2], w16[it * 2 + 1], "Cuartos") }
+        if (wq.any { it.club.isUser }) { stage = 2; prize += b * 4.0 }
+        val s1 = match(wq[0], wq[1], "Semifinal"); val s2 = match(wq[2], wq[3], "Semifinal")
+        if (s1.club.isUser || s2.club.isUser) { stage = 3; prize += b * 6.0 }
+        val fin = match(s1, s2, "Final")
+        val runner = if (fin === s1) s2 else s1
+        if (fin.club.isUser) { stage = 4; prize += b * 20.0 }
+        cup.champion = "${fin.flag} ${nm(fin)}"; cup.runnerUp = "${runner.flag} ${nm(runner)}"
+        cup.tables.add("Octavos: " + r16.joinToString(" · ") { "${nm(it.first)}-${nm(it.second)}" })
+        cup.scorers.addAll(scorers.entries.sortedByDescending { it.value }.take(6).map { "${it.key}: ${it.value}" })
+        cup.userFinish = if (!cup.userIn) "No participó" else when (stage) {
+            4 -> "Campeón"; 3 -> "Finalista"; 2 -> "Semifinales"; 1 -> "Cuartos de final"; else -> "Octavos de final"
+        }
+        if (cup.userIn) {
+            val total = (prize * boosts.prize).toLong()
+            cup.prize = total
+            me.money += total; me.seasonPrize += total.toInt()
+            addCoachXp(20 + stage * 15)
+            if (stage == 4) {
+                worldTitles++
+                awardTrophy(TrophyWin(9, "Campeón de la Copa Mundial de Campeones", "Los mejores clubes del planeta", season, total))
+            }
+        }
+        val lst = ArrayList(intlCups()); lst.add(cup); while (lst.size > 24) lst.removeAt(0)
+        intlF = lst
+        log("🌍 ${cup.title}: campeón ${cup.champion}." + (if (cup.userIn) " Tu club: ${cup.userFinish} (+${money(cup.prize)})." else ""))
+        if (cup.userIn) intlNoteF = (intlNoteF?.let { "$it · " } ?: "") + "${cup.title}: ${cup.userFinish} (+${money(cup.prize)})"
     }
 
     private fun playIntlCup(kind: Int) {
@@ -3640,7 +3756,7 @@ class Game(seed: Long) : Serializable {
                 awardTrophy(TrophyWin(6 + kind, "Campeón de la ${cup.title}", "Copa internacional de clubes", season, total))
             }
         }
-        val lst = ArrayList(intlCups()); lst.add(cup); while (lst.size > 8) lst.removeAt(0)
+        val lst = ArrayList(intlCups()); lst.add(cup); while (lst.size > 24) lst.removeAt(0)
         intlF = lst
         log("🌐 ${cup.title}: campeón ${cup.champion}." + (if (cup.userIn) " Tu club: ${cup.userFinish} (+${money(cup.prize)})." else ""))
         if (cup.userIn) intlNoteF = (intlNoteF?.let { "$it · " } ?: "") + "${cup.title}: ${cup.userFinish} (+${money(cup.prize)})"
@@ -4153,7 +4269,7 @@ class Game(seed: Long) : Serializable {
             (bg?.let { " Bota de Oro: ${it.winner} (${it.stat})." } ?: "") + (gl?.let { " Guante de Oro: ${it.winner}." } ?: ""))
         if (bt != null) notes.add("🌍 Balón de Oro $season: ${bt.winner} (${bt.club})" + (if (bt.mine) " — ¡de tu club!" else ""))
         val lst = awardsF ?: ArrayList<SeasonAwards>().also { awardsF = it }
-        lst.add(sa); while (lst.size > 12) lst.removeAt(0)
+        lst.add(sa); while (lst.size > 24) lst.removeAt(0)
         natBoostF = null
     }
 }

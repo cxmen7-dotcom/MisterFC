@@ -1086,11 +1086,11 @@ fun IntlPanel(g: Game) {
     val proj = g.intlProjected()
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TrophyArt(if (proj == 0) 6 else 7, 64.dp)
+            TrophyArt(if (g.worldProjected()) 9 else if (proj == 0) 6 else 7, 64.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Copas internacionales de clubes", fontWeight = FontWeight.Black, fontSize = 17.sp)
-                Text("Cada fin de temporada se juegan dos copas con clubes de otros países: la Élite (los 4 mejores de la 1ª división) y el Desafío (equipos de 2ª a 4ª y tú si no entras en la Élite). Son 16 equipos: grupos, cuartos, semifinal y final.", color = C.Dim, fontSize = 12.sp)
+                Text("Cada fin de temporada se juegan tres copas con clubes de otros países: la Élite (los 4 mejores de la 1ª división), el Desafío (equipos de 2ª a 4ª y tú si no entras en la Élite) y la 🌍 Copa Mundial de Campeones, para los campeones de liga de los 14 países.", color = C.Dim, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -1100,21 +1100,28 @@ fun IntlPanel(g: Game) {
             fontSize = 13.sp, color = C.Accent
         )
         Text("Premios: ${if (proj == 0) "hasta 20 veces" else "hasta 10 veces"} la base de tu división para el campeón, más dinero por cada victoria y ronda alcanzada.", color = C.Dim, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (g.worldProjected()) "🌍 Con la tabla de hoy eres campeón de liga: jugarías la Copa Mundial de Campeones."
+            else "🌍 Copa Mundial de Campeones: entras como campeón de tu liga o ganando la Élite o el Desafío. Octavos con sorteo, cuartos, semifinal y final; el campeón cobra 33 veces la base.",
+            fontSize = 13.sp, color = if (g.worldProjected()) C.Gold else C.Dim
+        )
         Text("Los partidos se simulan solos al terminar la temporada; aquí ves todos los resultados.", color = C.Dim, fontSize = 12.sp)
     }
     if (cups.isEmpty()) { Text("Aún no se ha jugado ninguna copa internacional. ¡Termina la temporada!", color = C.Dim, modifier = Modifier.padding(8.dp)); return }
     for (cup in cups) Panel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("${if (cup.kind == 0) "🔷" else "🟢"} ${cup.title} · T${cup.season}", fontWeight = FontWeight.Black)
+            Text("${when (cup.kind) { 0 -> "🔷"; 1 -> "🟢"; else -> "🌍" }} ${cup.title} · T${cup.season}", fontWeight = FontWeight.Black)
             Tag(cup.userFinish, if (cup.userFinish == "Campeón") C.Gold else C.CardHi, if (cup.userFinish == "Campeón") C.Bg else C.Dim)
         }
         Text("Campeón: ${cup.champion}", fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         Text("Subcampeón: ${cup.runnerUp}", fontSize = 13.sp)
         if (cup.userIn) Text("Tu club: ${cup.userFinish} · ${cup.userMatches} partidos · premio +${g.money(cup.prize)}", color = C.Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         var open by rememberSaveable(cup.season, cup.kind, "i") { mutableStateOf(false) }
-        TextButton(onClick = { open = !open }) { Text(if (open) "Ocultar detalle" else "Ver grupos y resultados") }
+        TextButton(onClick = { open = !open }) { Text(if (open) "Ocultar detalle" else if (cup.kind == 2) "Ver cruces y resultados" else "Ver grupos y resultados") }
         if (open) {
-            for (t in cup.tables) Text(t, fontSize = 12.sp, color = C.Dim, modifier = Modifier.padding(vertical = 2.dp))
+            if (cup.kind == 2) { Text("Sorteo de octavos", fontWeight = FontWeight.Bold, fontSize = 13.sp); for (p in cup.teams) Text(p.replace("|", "  vs  "), fontSize = 12.sp, color = C.Dim, modifier = Modifier.padding(vertical = 1.dp)); Spacer(Modifier.height(4.dp)) }
+            else for (t in cup.tables) Text(t, fontSize = 12.sp, color = C.Dim, modifier = Modifier.padding(vertical = 2.dp))
             Spacer(Modifier.height(4.dp))
             for (l in cup.lines) Text(l, fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp))
             if (cup.scorers.isNotEmpty()) {

@@ -385,7 +385,9 @@ class IntlCup(val kind: Int, val season: Int) : Serializable {
     var userFinish = ""
     var userMatches = 0
     var prize = 0L
-    val title: String get() = if (kind == 1) "Copa Desafío Legend" else "Copa Élite Legend"
+    /** Solo Copa Mundial de Campeones: el sorteo de octavos ya se mostró al usuario. */
+    var drawSeen = false
+    val title: String get() = when (kind) { 1 -> "Copa Desafío Legend"; 2 -> "Copa Mundial de Campeones"; else -> "Copa Élite Legend" }
     companion object { private const val serialVersionUID = 1L }
 }
 

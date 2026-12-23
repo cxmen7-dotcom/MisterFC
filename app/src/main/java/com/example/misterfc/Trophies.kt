@@ -45,11 +45,13 @@ private val SILVER = Metal(Color(0xFFF7F9FC), Color(0xFFB9C1CE), Color(0xFF626C7
 private val BRONZE = Metal(Color(0xFFF2B98A), Color(0xFFCD7F32), Color(0xFF6E3F14))
 
 private val PLATINUM = Metal(Color(0xFFEAF2FF), Color(0xFF8FB4F5), Color(0xFF2B4F9E))
+private val VIOLET = Metal(Color(0xFFE9D9FF), Color(0xFF9B6BFF), Color(0xFF3B1E8F))
 private val EMERALD = Metal(Color(0xFFC4F7DE), Color(0xFF2FBF86), Color(0xFF0C5E40))
 
 private fun metalOf(kind: Int) = when (kind) {
     6 -> PLATINUM
     7 -> EMERALD
+    9 -> VIOLET
     0, 2, 5, 8 -> GOLD
     1, 4 -> SILVER
     else -> BRONZE
@@ -58,7 +60,7 @@ private fun metalOf(kind: Int) = when (kind) {
 fun trophyName(kind: Int) = when (kind) {
     0 -> "Copa de la Liga"; 1 -> "Trofeo de división"; 2 -> "Copa del país"
     3 -> "Balón de Bronce"; 4 -> "Balón de Plata"; 5 -> "Balón de Oro"
-    6 -> "Copa Élite Legend"; 8 -> "Premio individual"; else -> "Copa Desafío Legend"
+    6 -> "Copa Élite Legend"; 8 -> "Premio individual"; 9 -> "Copa Mundial de Campeones"; else -> "Copa Desafío Legend"
 }
 
 private fun DrawScope.u(v: Float) = v * size.minDimension / 100f
@@ -107,7 +109,7 @@ private fun DrawScope.cup(kind: Int) {
     plinth(m)
     stem(m, 64f)
     // asas
-    val big = kind == 6
+    val big = kind == 6 || kind == 9
     val ex = if (big) 14f else 21f      // orejas grandes en la Copa Élite
     val handle = Stroke(width = u(if (big) 7f else 5.5f), cap = StrokeCap.Round)
     val hl = Path().apply { moveTo(u(25f), u(top + 6f)); cubicTo(u(ex - 14f), u(top - 4f), u(ex - 14f), u(top + 42f), u(31f), u(top + 38f)) }
@@ -143,6 +145,19 @@ private fun DrawScope.cup(kind: Int) {
         drawRoundRect(Color(0xFFB02A2F), pt(81f, top + 34f), Size(u(7f), u(16f)), CornerRadius(u(2f)))
         drawPath(star(50f, top + 24f, 10f), Color(0xFFE5484D))
         drawPath(star(50f, top + 24f, 5.5f), Color(0xFFFFE680))
+    } else if (kind == 9) {
+        // globo con meridianos
+        val c = pt(50f, top + 22f)
+        drawCircle(m.dark, u(14f), c)
+        drawCircle(Color(0xFFEAF2FF), u(12f), c)
+        val ln = Stroke(width = u(1.4f))
+        drawCircle(m.mid, u(12f), c, style = ln)
+        drawOval(m.mid, pt(44f, top + 10f), Size(u(12f), u(24f)), style = ln)
+        drawLine(m.mid, pt(38f, top + 22f), pt(62f, top + 22f), strokeWidth = u(1.4f))
+        drawLine(m.mid, pt(40f, top + 15f), pt(60f, top + 15f), strokeWidth = u(1.2f))
+        drawLine(m.mid, pt(40f, top + 29f), pt(60f, top + 29f), strokeWidth = u(1.2f))
+        drawPath(star(50f, top - 4f, 5f), m.light)
+        drawPath(star(33f, top + 37f, 3.5f), m.light); drawPath(star(67f, top + 37f, 3.5f), m.light)
     } else if (kind == 6) {
         drawPath(star(50f, top + 22f, 11f), m.dark)
         drawPath(star(50f, top + 22f, 7.5f), Color.White)

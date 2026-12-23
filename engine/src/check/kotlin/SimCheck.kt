@@ -644,7 +644,7 @@ fun achCheck() {
     val t0 = 1_700_000_000_000L
     val g = Game.create(91); g.startOwnClub("Ach", 4, "Logro FC", t0)
     val uc = g.userClub
-    check(g.achList().size == 37 && g.achList().map { it.id }.distinct().size == 37 && g.achList().all { it.id in 0..62 }, "37 logros con ids únicos")
+    check(g.achList().size == 38 && g.achList().map { it.id }.distinct().size == 38 && g.achList().all { it.id in 0..62 }, "38 logros con ids únicos")
     check(g.achUnlockedCount() == 0, "empieza sin logros")
     repeat(6) { g.advance() }
     g.checkAchievements()
@@ -758,6 +758,7 @@ fun matchCalibrationSafe() {
     negotiationCheck()
     cupDrawCheck()
     coachSkillsCheck()
+    worldCupCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -766,6 +767,38 @@ fun matchCalibrationSafe() {
     println("TODO OK")
 }
 
+
+fun worldCupCheck() {
+    println("== Copa Mundial de Campeones ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(777L); g.startOwnClub("Wld", 5, "Campeones FC", t0)
+    g.userClub.players.forEach { it.ovr = 95; it.pot = 97 }
+    var guard = 0
+    while (g.season < 8 && guard++ < 700) { g.advance(); g.userClub.players.forEach { it.ovr = 95; it.fitness = 100; it.injured = 0; it.suspended = 0 } }
+    val ws = g.worldCups()
+    check(ws.size >= 3, "una copa mundial por temporada (${ws.size})")
+    for (c in ws) {
+        check(c.teams.size == 8 && c.lines.size == 15, "${c.season}: 8 cruces de octavos y 15 partidos (${c.teams.size}/${c.lines.size})")
+        check(c.champion.isNotEmpty() && c.runnerUp.isNotEmpty() && c.champion != c.runnerUp, "${c.season}: campeón y subcampeón")
+        val names = c.teams.flatMap { it.split("|") }.map { it.substringAfter(" ") }
+        check(names.distinct().size == 16, "${c.season}: 16 clubes distintos (${names.distinct().size})")
+        if (c.userIn) { check(g.worldUserPair(c) != null, "${c.season}: cruce del usuario encontrable"); check(c.prize > 0, "premio positivo") }
+    }
+    val mine = ws.count { it.userIn }
+    check(mine >= ws.size - 1, "equipo campeón de liga participa casi siempre ($mine/${ws.size})")
+    val champs = ws.count { it.userFinish == "Campeón" }
+    check(champs == g.worldTitles && g.trophies().count { it.kind == 9 } == g.worldTitles, "trofeos = títulos mundiales (cups=$champs titles=${g.worldTitles} trof=${g.trophies().count { it.kind == 9 }})")
+    check(g.worldTitles >= 1, "equipo máximo gana la copa mundial alguna vez (${g.worldTitles})")
+    check(g.worldDrawPending().let { it == null || it.userIn }, "sorteo pendiente coherente")
+    g.worldDrawSeen(); check(g.worldDrawPending() == null, "sorteo visto")
+    println("  info: participó $mine, títulos ${g.worldTitles}")
+    // equipo normal: casi nunca participa
+    val h = Game.create(778L); h.startOwnClub("Wld2", 5, "Normal FC", t0)
+    var gd = 0
+    while (h.season < 4 && gd++ < 400) { h.advance(); h.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 } }
+    check(h.worldCups().size >= 3 && h.worldCups().all { it.lines.size == 15 }, "equipo normal: copa mundial se juega igualmente")
+    println("  info: equipo normal participó ${h.worldCups().count { it.userIn }}/${h.worldCups().size}")
+}
 
 fun intlCheck() {
     println("== Copas internacionales de clubes ==")
@@ -776,14 +809,14 @@ fun intlCheck() {
         var guard = 0
         while (g.season < 2 && guard++ < 200) { g.advance(); g.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 } }
         val cups = g.intlCups()
-        check(cups.size == 2 && cups[0].kind == 0 && cups[1].kind == 1, "dos copas internacionales por temporada (${cups.size})")
-        for (c in cups) {
+        check(cups.size == 3 && cups[0].kind == 0 && cups[1].kind == 1 && cups[2].kind == 2, "tres copas internacionales por temporada (${cups.size})")
+        for (c in cups.filter { it.kind < 2 }) {
             check(c.lines.size == 31, "${c.title}: 31 partidos (${c.lines.size})")
             check(c.teams.size == 16 && c.tables.size == 4 && c.champion.isNotEmpty() && c.runnerUp.isNotEmpty(), "${c.title}: 16 equipos, 4 grupos, campeón")
             check(c.teams.map { it.substringAfter(": ") }.distinct().size == 16, "${c.title}: nombres de club únicos")
         }
-        check(cups.count { it.userIn } >= 1, "el usuario juega al menos una copa internacional")
-        val mine = cups.filter { it.userIn }
+        check(cups.count { it.userIn && it.kind < 2 } >= 1, "el usuario juega al menos una copa internacional")
+        val mine = cups.filter { it.userIn && it.kind < 2 }
         check(mine.all { it.userFinish.isNotEmpty() && it.userMatches >= 3 && it.prize >= 0 }, "usuario con resultado y ≥3 partidos")
         val tr = g.trophies().count { it.kind == 6 || it.kind == 7 }
         check(tr == g.intlTitles, "trofeos internacionales = títulos ($tr)")
