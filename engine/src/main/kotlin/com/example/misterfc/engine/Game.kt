@@ -1143,8 +1143,17 @@ class Game(seed: Long) : Serializable {
         freeAgents.filter { (pos == null || it.pos == pos) && it.ovr >= minOvr && it.age <= maxAge && (!promisesOnly || isPromising(it)) }
             .sortedByDescending { it.ovr + (if (promisesOnly) it.pot / 2 else 0) }.take(60)
 
+    private fun careerAdd(p: Player, line: String) {
+        val l = (p.career?.split("\n")?.filter { it.isNotEmpty() } ?: emptyList()) + line
+        p.career = l.takeLast(16).joinToString("\n")
+    }
+
+    /** Trayectoria guardada del jugador (temporadas en tu club y traspasos). */
+    fun playerCareer(p: Player): List<String> = p.career?.split("\n")?.filter { it.isNotEmpty() } ?: emptyList()
+
     private fun transfer(p: Player, to: Club, fee: Int, contract: Int) {
         val from = if (p.clubId >= 0) clubs[p.clubId] else null
+        if (to.isUser || from?.isUser == true) careerAdd(p, "T|$season|${from?.name ?: "Agente libre"} → ${to.name} · ${if (fee > 0) money(fee) else "traspaso libre"}")
         if (from != null) {
             from.players.remove(p)
             from.money += fee
@@ -1198,6 +1207,7 @@ class Game(seed: Long) : Serializable {
         val uc = userClub
         if (uc.players.size >= 30) return OfferResult(false, "Plantilla llena (máx. 30).")
         freeAgents.remove(p)
+        careerAdd(p, "T|$season|Agente libre → ${uc.name} · gratis")
         val yrs = years.coerceIn(1, 3)
         p.clubId = uc.id; p.contract = yrs
         p.wage = (Economy.wageFor(p) * (when (yrs) { 1 -> 1.10; 3 -> 0.92; else -> 1.0 })).toInt()
@@ -1466,6 +1476,8 @@ class Game(seed: Long) : Serializable {
         intlNoteF?.let { notes.add("🌐 Copas internacionales: $it"); intlNoteF = null }
         settleLoans(notes)
         clausesEndSeason(notes)
+
+        for (p in uc.players) careerAdd(p, "S|$season|${p.age}|${p.ovr}|${p.goals}|${p.assists}|${p.apps}")
 
         // envejecimiento, progresión, contratos y retiros
         val allPlayers = ArrayList<Player>()

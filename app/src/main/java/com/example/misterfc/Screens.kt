@@ -789,6 +789,19 @@ fun OfferDialog(vm: GameViewModel, g: Game, p: Player, onClose: () -> Unit) {
                 Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años · nivel ${p.ovr} · pot ${pr.first}-${pr.last}")
                 Text("Club: ${g.clubs[p.clubId].name}", color = C.Dim)
                 Text("Precio orientativo: ${g.money(g.askingPrice(p))}", color = C.Dim)
+                run {
+                    val sk = g.skills(p); val skn = g.skillNames(p)
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SkillRadar(sk, posColor(p.pos), Modifier.size(110.dp), ghost = IntArray(sk.size) { i -> (sk[i] + (pr.last - p.ovr)).coerceAtMost(99) })
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            for (i in sk.indices) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(skn[i], color = C.Dim, fontSize = 11.sp); Text("${sk[i]}", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    Text("Contorno punteado = potencial estimado.", color = C.Dim, fontSize = 10.sp)
+                }
                 if (!g.isScouted(p)) OutlinedButton(onClick = { vm.doAction { it.scout(p.id) } }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
                     Text("🔍 Ojear potencial real (${g.money(g.scoutCost())})")
                 }

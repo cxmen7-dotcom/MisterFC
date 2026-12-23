@@ -110,6 +110,8 @@ class Player(
     var wantsOut = false
     /** Premios individuales ganados en su carrera. */
     var awards = 0
+    /** Trayectoria en tu club: líneas "S|temporada|edad|media|goles|asist|partidos" y "T|temporada|texto de traspaso". */
+    var career: String? = null
     val moral: Int get() = (70 + mood).coerceIn(0, 100)
     val available: Boolean get() = injured == 0 && suspended == 0
 

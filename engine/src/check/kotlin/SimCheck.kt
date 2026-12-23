@@ -760,6 +760,7 @@ fun matchCalibrationSafe() {
     coachSkillsCheck()
     worldCupCheck()
     offersCheck()
+    careerCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1441,4 +1442,25 @@ fun offersCheck() {
     var seen = 0; var gd = 0
     while (gd++ < 260) { h.advance(); if (h.offers.any { it.swapRef > 0 }) { seen++; h.offers.removeAll { it.swapRef > 0 } } }
     check(seen >= 1, "la IA propone intercambios con el tiempo ($seen)")
+}
+
+
+fun careerCheck() {
+    println("== Trayectoria del jugador ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(555L); g.startOwnClub("Car", 5, "Trayectoria FC", t0)
+    val uc = g.userClub
+    uc.money = 900_000_000; uc.reputation = 100
+    val tgt = g.clubs.first { !it.isUser }.players.maxByOrNull { it.ovr }!!
+    val r = g.makeOffer(tgt.id, g.askingPrice(tgt) * 2)
+    check(r.accepted && g.playerCareer(tgt).any { it.startsWith("T|") && it.contains("→ Trayectoria FC") }, "el fichaje queda en la trayectoria (${r.message})")
+    val s0 = g.season; var n = 0
+    while (g.season == s0 && n++ < 400) { uc.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }; g.advance() }
+    val ps = uc.players.filter { g.playerCareer(it).any { l -> l.startsWith("S|") } }
+    check(ps.size >= uc.players.size - 3, "cada jugador guarda su temporada (${ps.size}/${uc.players.size})")
+    val line = g.playerCareer(tgt).firstOrNull { it.startsWith("S|") }?.split("|")
+    check(line != null && line.size == 7 && line[1].toInt() == s0, "formato de la línea de temporada")
+    var m = 0; val s1 = g.season
+    while (g.season < s1 + 20 && !g.fired && m++ < 5000) { uc.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }; g.advance() }
+    check(uc.players.all { g.playerCareer(it).size <= 16 }, "trayectoria acotada a 16 líneas")
 }

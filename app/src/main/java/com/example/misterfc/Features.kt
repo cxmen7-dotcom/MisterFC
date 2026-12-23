@@ -68,7 +68,7 @@ fun SmallBar(fraction: Float, color: Color, modifier: Modifier = Modifier, heigh
 }
 
 @Composable
-fun SkillRadar(values: IntArray, color: Color, modifier: Modifier = Modifier) {
+fun SkillRadar(values: IntArray, color: Color, modifier: Modifier = Modifier, ghost: IntArray? = null) {
     Canvas(modifier) {
         val cx = size.width / 2f
         val cy = size.height / 2f
@@ -86,6 +86,12 @@ fun SkillRadar(values: IntArray, color: Color, modifier: Modifier = Modifier) {
             }
             path.close()
             drawPath(path, C.Line, style = Stroke(width = 2f))
+        }
+        if (ghost != null && ghost.size == n) {
+            val gp = Path()
+            for (i in 0 until n) { val o = pt(i, ghost[i] / 100f); if (i == 0) gp.moveTo(o.x, o.y) else gp.lineTo(o.x, o.y) }
+            gp.close()
+            drawPath(gp, Color.White.copy(alpha = 0.55f), style = Stroke(width = 3f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
         }
         val poly = Path()
         for (i in 0 until n) {
@@ -577,7 +583,7 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
 
                 SectionTitle("Habilidades")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SkillRadar(sk, posColor(p.pos), Modifier.size(140.dp))
+                    SkillRadar(sk, posColor(p.pos), Modifier.size(140.dp), ghost = IntArray(sk.size) { i -> (sk[i] + (p.pot - p.ovr)).coerceAtMost(99) })
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         for (i in sk.indices) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -586,6 +592,10 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
                         }
                     }
                 }
+
+                Text("Contorno punteado = potencial (${p.pot}).", color = C.Dim, fontSize = 11.sp)
+                SectionTitle("Trayectoria")
+                CareerPanel(g, p)
 
                 SectionTitle("Cláusula de rescisión")
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
