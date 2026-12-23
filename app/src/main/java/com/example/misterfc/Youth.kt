@@ -22,24 +22,7 @@ fun YouthPage(vm: GameViewModel, g: Game) {
     val list = g.academy()
     val kit = Kits.of(uc)
     var pendingRelease by rememberSaveable { mutableIntStateOf(-1) }
-    Panel {
-        Text("🌱 Equipo juvenil Sub-20", fontWeight = FontWeight.Black, fontSize = 17.sp)
-        Text("Cada vez que juega tu primer equipo, la Sub-20 juega su propio partido y las promesas crecen. A los 20 años dejan la cantera: asciéndelas antes.", color = C.Dim, fontSize = 12.sp)
-        Spacer(Modifier.height(8.dp))
-        KeyValue("Plazas de cantera", "${list.size}/${g.academyCap()}")
-        KeyValue("Fuerza de la Sub-20", if (list.isEmpty()) "—" else "%.1f".format(g.academyStrength()))
-        KeyValue("Ascendidos en tu carrera", "${g.youthPromoted}")
-        Text("Más plazas y mejor crecimiento: sube la Cantera en Instalaciones y contrata un técnico de cantera.", color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
-    }
-    Panel {
-        Text("Esta temporada", color = C.Dim, fontSize = 12.sp)
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceAround) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("${g.youthW}", fontSize = 26.sp, fontWeight = FontWeight.Black, color = C.Accent); Text("Victorias", color = C.Dim, fontSize = 12.sp) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("${g.youthD}", fontSize = 26.sp, fontWeight = FontWeight.Black); Text("Empates", color = C.Dim, fontSize = 12.sp) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("${g.youthL}", fontSize = 26.sp, fontWeight = FontWeight.Black, color = C.Red); Text("Derrotas", color = C.Dim, fontSize = 12.sp) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("${g.youthGF}-${g.youthGA}", fontSize = 26.sp, fontWeight = FontWeight.Black); Text("Goles", color = C.Dim, fontSize = 12.sp) }
-        }
-    }
+    YouthHero(g, list.size)
     SectionTitle("Plantel Sub-20")
     if (list.isEmpty()) Text("No hay juveniles ahora mismo. Cada fin de temporada llegan nuevas promesas.", color = C.Dim, modifier = Modifier.padding(8.dp))
     for (p in list) {

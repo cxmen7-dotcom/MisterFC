@@ -970,23 +970,6 @@ fun CodePanel(vm: GameViewModel, g: Game) {
 }
 
 @Composable
-fun FinancePanel(vm: GameViewModel, g: Game) {
-    val c = g.userClub
-    Column {
-        Panel {
-            KeyValue("Caja", g.money(c.money), true)
-            KeyValue("Ingresos semanales (patrocinio + TV + tienda)", g.money(c.lastIncome))
-            KeyValue("Sueldos semanales", g.money(c.lastWages))
-            KeyValue("Mantenimiento semanal", g.money(c.lastUpkeep))
-            KeyValue("Taquilla esta temporada", g.money(c.seasonGate))
-            KeyValue("Premios esta temporada", g.money(c.seasonPrize))
-            KeyValue("Bonos de patrocinador", g.money(c.seasonBonus))
-        }
-
-    }
-}
-
-@Composable
 fun CalendarPanel(vm: GameViewModel, g: Game) {
     val c = g.userClub
     val ctx = LocalContext.current
