@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": 1798029844315,
+  "updated": 1798030163581,
   "events": [
     {
       "id": "ev1798029837680",
@@ -13,6 +13,22 @@
       "target": "VER9E7",
       "pname": "Lucumi",
       "nat": 1,
+      "pos": "DEF",
+      "age": 15,
+      "ovr": 86,
+      "pot": 98
+    },
+    {
+      "id": "ev1798030162755",
+      "type": "gift_player",
+      "title": "Jugador especial",
+      "message": "¡Un jugador especial se une a tu club!",
+      "multiplier": 1,
+      "start": 1798029840000,
+      "end": 1798634640000,
+      "target": "VER9E7",
+      "pname": "Chielinni",
+      "nat": 12,
       "pos": "DEF",
       "age": 15,
       "ovr": 86,
