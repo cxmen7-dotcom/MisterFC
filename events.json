@@ -1,5 +1,22 @@
 {
   "version": 1,
-  "updated": 1798029308074,
-  "events": []
+  "updated": 1798029556117,
+  "events": [
+    {
+      "id": "ev1798029554755",
+      "type": "gift_player",
+      "title": "Un mejor defensa",
+      "message": "",
+      "multiplier": 1,
+      "start": 1798029060000,
+      "end": 1798633860000,
+      "target": "VER9E7",
+      "pname": "Santiago Arias",
+      "nat": 1,
+      "pos": "DEF",
+      "age": 15,
+      "ovr": 86,
+      "pot": 98
+    }
+  ]
 }
