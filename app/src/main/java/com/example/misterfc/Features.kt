@@ -654,14 +654,14 @@ fun AuctionCard(vm: GameViewModel, g: Game, a: Auction, now: Long, onBid: () -> 
 fun BidDialog(vm: GameViewModel, g: Game, a: Auction, onClose: () -> Unit) {
     val p = g.auctionPlayer(a)
     if (p == null) { onClose(); return }
-    var text by remember { mutableStateOf(g.minNextBid(a).toString()) }
+    var text by remember { mutableStateOf((g.minNextBid(a).toLong() * com.example.misterfc.engine.Economy.UNIT).toString()) }
     var msg by remember { mutableStateOf("") }
     val free = g.userClub.money - g.blockedMoney() + (if (a.bidderId == g.userClubId) a.bid else 0)
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = {
             Button(onClick = {
-                val r = vm.doAction { it.placeBid(a.id, text.toIntOrNull() ?: 0) }
+                val r = vm.doAction { it.placeBid(a.id, ((text.toLongOrNull() ?: 0L) / com.example.misterfc.engine.Economy.UNIT).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) }
                 if (r != null) { if (r.accepted) onClose() else msg = r.message }
             }) { Text("Pujar") }
         },

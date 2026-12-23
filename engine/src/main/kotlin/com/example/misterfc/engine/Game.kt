@@ -1012,9 +1012,10 @@ class Game(seed: Long) : Serializable {
     // ------------------------------------------------------------------ mercado (acciones del usuario)
 
     fun money(v: Number): String {
-        val x = v.toLong()
+        val x = v.toLong() * Economy.UNIT
         val a = Math.abs(x)
         val s = when {
+            a >= 1_000_000_000 -> String.format("%.2fB", a / 1_000_000_000.0)
             a >= 1_000_000 -> String.format("%.2fM", a / 1_000_000.0)
             a >= 10_000 -> String.format("%.1fk", a / 1000.0)
             else -> a.toString()
@@ -1362,7 +1363,7 @@ class Game(seed: Long) : Serializable {
         val cupRes = cupResultOfUser()
         if (cupRes.startsWith("¡Campeón")) {
             if (cupBonusSeason != season) { uc.money += 10_000; cupBonusSeason = season }
-            notes.add("Bonus de la directiva por ganar la copa: €10k")
+            notes.add("Bonus de la directiva por ganar la copa: ${money(10_000)}")
         }
 
         computeAwards(tables, oldTier, notes)

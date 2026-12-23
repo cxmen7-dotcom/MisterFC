@@ -6,6 +6,8 @@ import kotlin.math.roundToInt
 
 /** Constantes económicas y de nivel por división (índice 0 = división 1). */
 object Economy {
+    /** Todo el dinero que se muestra se multiplica por esto (el juego calcula con cifras pequeñas). */
+    const val UNIT = 100L
     val tierMean = doubleArrayOf(70.0, 61.0, 53.0, 46.0)
     val rep = intArrayOf(70, 50, 35, 20)
     val baseCap = intArrayOf(9000, 5000, 2800, 1500)

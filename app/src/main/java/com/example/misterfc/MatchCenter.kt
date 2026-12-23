@@ -137,7 +137,7 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
                         Stats(r, res.events, 1f)
                         Scorers(r)
                         Motm(r)
-                        Panel { KeyValue("Asistencia", "${r.attendance}"); if (r.userIsHome) KeyValue("Taquilla", "€${r.gate}") }
+                        Panel { KeyValue("Asistencia", "${r.attendance}"); if (r.userIsHome) KeyValue("Taquilla", g?.money(r.gate) ?: "€${r.gate}") }
                     }
                     SectionTitle(if (finished) "Cronología" else "En vivo")
                     if (shownEvents.isEmpty()) Text(if (finished) "Partido sin incidencias." else "Rueda el balón…", color = C.Dim)

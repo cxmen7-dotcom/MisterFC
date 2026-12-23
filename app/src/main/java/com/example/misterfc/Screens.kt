@@ -515,10 +515,13 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                             }
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("TODAS", "POR", "DEF", "MED", "DEL").forEachIndexed { i, l -> SegChip(l, lineIdx == i, Modifier.weight(1f)) { lineIdx = i } }
+                                listOf("TODAS", "POR", "DEF", "MED", "DEL").forEachIndexed { i, l -> SegChip(l, lineIdx == i, Modifier.weight(1f)) { lineIdx = i; pos = null } }
                             }
                             Spacer(Modifier.height(8.dp))
-                            ChipRow(listOf<Spot?>(null) + Spot.values().toList(), pos, { it?.label ?: "Cualquier puesto" }) { pos = it }
+                            if (lineIdx >= 2) {
+                                val lp = when (lineIdx) { 2 -> Pos.DEF; 3 -> Pos.MID; else -> Pos.FWD }
+                                ChipRow(listOf<Spot?>(null) + Spot.values().filter { it.line == lp }, pos, { it?.label ?: "Todos" }) { pos = it }
+                            }
                             TextButton(onClick = { moreF = !moreF }) { Text(if (moreF) "Menos filtros ▴" else "Más filtros ▾", color = C.Accent) }
                             if (moreF) {
                                 if (src == 1 && query.isBlank()) {
@@ -755,16 +758,16 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
 
 @Composable
 fun OfferDialog(vm: GameViewModel, g: Game, p: Player, onClose: () -> Unit) {
-    var text by remember { mutableStateOf(g.askingPrice(p).toString()) }
+    var text by remember { mutableStateOf((g.askingPrice(p).toLong() * com.example.misterfc.engine.Economy.UNIT).toString()) }
     var msg by remember { mutableStateOf("") }
     val pr = g.scoutedPotential(p)
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = {
             Button(onClick = {
-                val fee = text.toIntOrNull() ?: 0
+                val fee = ((text.toLongOrNull() ?: 0L) / com.example.misterfc.engine.Economy.UNIT).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 val r = vm.doAction { it.makeOffer(p.id, fee) }
-                if (r != null) { if (r.accepted) onClose() else { msg = r.message; if (r.counter > 0) text = r.counter.toString() } }
+                if (r != null) { if (r.accepted) onClose() else { msg = r.message; if (r.counter > 0) text = (r.counter.toLong() * com.example.misterfc.engine.Economy.UNIT).toString() } }
             }) { Text("Ofertar") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } },
