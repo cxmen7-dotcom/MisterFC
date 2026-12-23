@@ -1,15 +1,15 @@
 {
   "version": 1,
-  "updated": 1798029624392,
+  "updated": 1798029703768,
   "events": [
     {
-      "id": "ev1798029623771",
+      "id": "ev1798029703177",
       "type": "gift_player",
       "title": "Jugador especial",
       "message": "¡Un jugador especial se une a tu club!",
       "multiplier": 1,
-      "start": 1798029600000,
-      "end": 1798634400000,
+      "start": 1798029660000,
+      "end": 1798634460000,
       "target": "VER9E7",
       "pname": "Santiago Arias",
       "nat": 1,
