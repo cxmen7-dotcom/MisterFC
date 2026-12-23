@@ -984,6 +984,7 @@ class Game(seed: Long) : Serializable {
         }
         clauseTriggers(uc)
         if (offers.size >= 6) return
+        swapProposal(uc)
         for (p in uc.players.toList()) {
             if (offers.any { it.playerId == p.id }) continue
             val v = Economy.value(p)
@@ -1007,6 +1008,92 @@ class Game(seed: Long) : Serializable {
                     log("${b.name} ofrece ${money(fee)} por ${p.name}")
                 }
             }
+        }
+    }
+
+    /** Un club de la IA propone un intercambio: uno de sus jugadores (+ dinero si hace falta) por uno tuyo. */
+    private fun swapProposal(uc: Club) {
+        if (rnd.nextDouble() > 0.10 || offers.size >= 5) return
+        val mine = uc.players.filter { p -> offers.none { it.playerId == p.id } && p.ovr >= 45 }
+        if (mine.isEmpty()) return
+        val p = mine[rnd.nextInt(mine.size)]
+        val v = Economy.value(p)
+        val buyers = clubs.filter { !it.isUser && it.players.size >= 18 }.shuffled(rnd)
+        for (b in buyers.take(8)) {
+            val cands = b.players.filter { s ->
+                val sv = Economy.value(s)
+                sv in (v * 0.45).toInt()..(v * 0.92).toInt() && offers.none { it.swapRef == s.id + 1 } &&
+                    (s.pos == p.pos || rnd.nextDouble() < 0.3)
+            }
+            if (cands.isEmpty()) continue
+            val s = cands[rnd.nextInt(cands.size)]
+            val cash = max(0, (v * 1.06 - Economy.value(s)).toInt())
+            if (b.money < cash) continue
+            val o = Offer(nextOfferId++, p.id, b.id, cash, 3)
+            o.swapRef = s.id + 1
+            offers.add(o)
+            log("🔄 ${b.name} propone un intercambio: ${s.name} (${s.ovr})" + (if (cash > 0) " + ${money(cash)}" else "") + " por ${p.name}")
+            return
+        }
+    }
+
+    /** Jugador que el club ofrece a cambio (null si la oferta es solo en dinero o ya no está). */
+    fun offerSwapPlayer(o: Offer): Player? = if (o.swapRef > 0) clubs.getOrNull(o.fromClubId)?.players?.firstOrNull { it.id == o.swapRef - 1 } else null
+
+    /** Tope de lo que el comprador pagaría de más en efectivo. */
+    private fun offerCap(o: Offer, p: Player): Int {
+        if (o.cap > 0) return o.cap
+        val v = Economy.value(p)
+        o.cap = if (o.swapRef > 0) o.fee + (v * (0.06 + (o.id % 10) * 0.01)).toInt()
+                else max(o.fee, (max(v, o.fee) * (1.06 + (o.id % 14) * 0.01)).toInt())
+        return o.cap
+    }
+
+    /** Contraoferta del usuario a una oferta recibida: el club acepta, sube un poco o se retira (máx. 2 rondas). */
+    fun counterOffer(offerId: Int, newFee: Int): OfferResult {
+        val o = offers.firstOrNull { it.id == offerId } ?: return OfferResult(false, "La oferta ya no está vigente")
+        val p = userClub.players.firstOrNull { it.id == o.playerId } ?: run { offers.remove(o); return OfferResult(false, "El jugador ya no está") }
+        val buyer = clubs[o.fromClubId]
+        if (newFee <= o.fee) return OfferResult(false, "Tu contraoferta debe superar la oferta actual (${money(o.fee)}).")
+        val cap = min(offerCap(o, p).toLong(), buyer.money).toInt()
+        if (newFee <= cap) {
+            o.fee = newFee; o.weeksLeft = max(o.weeksLeft, 2)
+            return OfferResult(true, "${buyer.name} acepta tu contraoferta de ${money(newFee)}. Confirma la venta con Aceptar.", newFee)
+        }
+        if (o.rounds >= 1 || cap <= o.fee) {
+            offers.remove(o)
+            log("${buyer.name} se retira de la negociación por ${p.name}.")
+            return OfferResult(false, "${buyer.name} se retira: pedías demasiado.")
+        }
+        o.rounds++
+        val mid = (o.fee + (cap - o.fee) * 0.6).toInt().coerceIn(o.fee + 1, cap)
+        o.fee = mid; o.weeksLeft = max(o.weeksLeft, 2)
+        return OfferResult(false, "${buyer.name} no llega a tanto, pero sube su oferta a ${money(mid)}. Última oportunidad para contraofertar.", mid)
+    }
+
+    /** Valor que la IA da a un jugador tuyo en un intercambio (algo menos que su valor de mercado). */
+    fun swapValue(p: Player): Int = (Economy.value(p) * 0.9).toInt()
+
+    /** Intercambio propuesto por el usuario: su jugador + dinero por un jugador de otro club. */
+    fun makeSwapOffer(targetId: Int, myPlayerId: Int, cash: Int): OfferResult {
+        val t = findPlayer(targetId) ?: return OfferResult(false, "Jugador no encontrado")
+        if (t.clubId < 0 || t.clubId == userClubId) return OfferResult(false, "No disponible para intercambio")
+        val uc = userClub
+        val mine = uc.players.firstOrNull { it.id == myPlayerId } ?: return OfferResult(false, "Elige un jugador tuyo")
+        val seller = clubs[t.clubId]
+        if (cash < 0 || uc.money < cash) return OfferResult(false, "No tienes fondos suficientes.")
+        if (uc.reputation + 30 < seller.reputation) return OfferResult(false, "${t.name} rechaza: prefiere un club de más prestigio.")
+        val ask = askingPrice(t)
+        val total = swapValue(mine) + cash
+        return when {
+            total >= ask -> {
+                transfer(t, uc, cash, 3)
+                transfer(mine, seller, 0, 3)
+                log("🔄 Intercambio: ${mine.name} (${mine.ovr}) + ${money(cash)} por ${t.name} (${t.ovr}) con ${seller.name}.")
+                OfferResult(true, "¡Intercambio cerrado! ${t.name} llega a tu club.")
+            }
+            total >= ask * 0.85 -> OfferResult(false, "${seller.name} pide ${money(ask - swapValue(mine))} en efectivo junto a ${mine.name}.", ask - swapValue(mine))
+            else -> OfferResult(false, "${seller.name} rechaza el intercambio: ${mine.name} vale muy poco para ellos.")
         }
     }
 
@@ -1133,6 +1220,14 @@ class Game(seed: Long) : Serializable {
         val cl = clause.coerceIn(0, 2)
         val fee = (o.fee * clauseDiscount(cl)).toInt()
         if (buyer.money < fee) { offers.remove(o); return OfferResult(false, "El comprador ya no tiene fondos") }
+        if (o.swapRef > 0) {
+            val s = offerSwapPlayer(o) ?: run { offers.remove(o); return OfferResult(false, "El jugador ofrecido ya no está en ${buyer.name}") }
+            if (uc.players.size >= 31) return OfferResult(false, "Plantilla llena.")
+            transfer(p, buyer, o.fee, 3)
+            transfer(s, uc, 0, 3)
+            log("🔄 Intercambiaste a ${p.name} por ${s.name} (${s.ovr})" + (if (o.fee > 0) " + ${money(o.fee)}" else "") + " con ${buyer.name}")
+            return OfferResult(true, "Intercambio cerrado: ${s.name} llega a tu club" + (if (o.fee > 0) " y cobras ${money(o.fee)}." else "."))
+        }
         transfer(p, buyer, fee, 3)
         if (cl > 0) clauseList().add(SaleClause(p.id, buyer.id, fee, cl, season + (if (cl == 1) 2 else 4), season))
         log("Vendiste a ${p.name} a ${buyer.name} por ${money(fee)}" + (when (cl) { 1 -> " con cláusula de recompra"; 2 -> " con 20% de la futura venta"; else -> "" }))
@@ -3379,6 +3474,22 @@ class Game(seed: Long) : Serializable {
         loanOffersF = ArrayList(loanOffers().filter { it.playerId != p.id })
         log("🔁 Llega cedido ${p.name} (${p.ovr}) desde ${from.name} hasta fin de temporada.")
         return OfferResult(true, "${p.name} llega cedido. Puedes ficharlo por ${money(o.buyPrice)} antes de que acabe la temporada.")
+    }
+
+    /** El usuario pide una cuota de cesión más baja: el club acepta, rebaja un poco o retira la cesión (1 intento de rebaja). */
+    fun counterLoan(playerId: Int, newFee: Long): OfferResult {
+        val o = loanOffers().firstOrNull { it.playerId == playerId } ?: return OfferResult(false, "La oferta ya no está disponible.")
+        val club = clubs[o.clubId]
+        if (newFee >= o.fee) return OfferResult(false, "Pide una cuota menor que ${money(o.fee)}.")
+        if (o.floorFee == 0L) o.floorFee = min(max(500L, (o.fee * (0.72 + (playerId % 9) * 0.01) / 500.0).roundToInt() * 500L), max(500L, o.fee - 500L))
+        if (newFee >= o.floorFee) { o.fee = max(500L, newFee); return OfferResult(true, "${club.name} acepta una cuota de ${money(o.fee)}. Ya puedes pedir el cedido.", o.fee.toInt()) }
+        if (o.tried >= 1) {
+            loanOffersF = ArrayList(loanOffers().filter { it !== o })
+            return OfferResult(false, "${club.name} retira la oferta de cesión: no hay acuerdo.")
+        }
+        o.tried++
+        o.fee = max(o.floorFee, min(o.fee - 500L, ((o.fee + o.floorFee) / 2 / 500L) * 500L))
+        return OfferResult(false, "${club.name} rebaja la cuota a ${money(o.fee)}. No hay más margen.", o.fee.toInt())
     }
 
     fun buyLoan(playerId: Int): OfferResult {

@@ -656,25 +656,32 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
                 items(g.offers.toList(), key = { "o" + it.id }) { o ->
                     val pl = g.findPlayer(o.playerId)
                     Panel {
-                        Text("${g.clubs[o.fromClubId].name} ofrece 💰 ${g.money(o.fee)}", fontWeight = FontWeight.Bold, color = C.Gold)
-                        Text("por ${pl?.name ?: "?"} (${pl?.ovr ?: 0}) · vence en ${o.weeksLeft} sem.", fontSize = 13.sp, color = C.Dim)
+                        val sw = g.offerSwapPlayer(o)
+                        if (o.swapRef > 0) {
+                            Text("🔄 Intercambio · ${g.clubs[o.fromClubId].name}", fontWeight = FontWeight.Bold, color = C.Gold)
+                            Text(if (sw != null) "Ofrece a ${sw.name} (${sw.ovr}, ${com.example.misterfc.engine.Spots.primary(sw).label}, ${sw.age} años)" + (if (o.fee > 0) " + 💰 ${g.money(o.fee)}" else "") else "El jugador ofrecido ya no está", fontSize = 13.sp, color = C.Accent)
+                        } else Text("${g.clubs[o.fromClubId].name} ofrece 💰 ${g.money(o.fee)}", fontWeight = FontWeight.Bold, color = C.Gold)
+                        Text("por ${pl?.name ?: "?"} (${pl?.ovr ?: 0}) · vence en ${o.weeksLeft} sem." + (if (o.rounds > 0) " · negociando" else ""), fontSize = 13.sp, color = C.Dim)
                         Spacer(Modifier.height(8.dp))
                         var cl by remember(o.id) { mutableIntStateOf(0) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (o.swapRef == 0) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             for ((i, t) in listOf("Sin cláusula", "🔙 Recompra", "💶 20% futuro").withIndex())
                                 OutlinedButton(
                                     onClick = { cl = i }, contentPadding = PaddingValues(horizontal = 8.dp),
                                     colors = if (cl == i) ButtonDefaults.outlinedButtonColors(containerColor = C.Accent, contentColor = C.Bg) else ButtonDefaults.outlinedButtonColors()
                                 ) { Text(t, fontSize = 11.sp) }
                         }
-                        Text(when (cl) {
+                        if (o.swapRef == 0) Text(when (cl) {
                             1 -> "Cobras ${g.money((o.fee * 0.92).toInt())} (−8%) y podrás recomprarlo por ${g.money((o.fee * 0.92 * 1.3).toInt())} durante 2 temporadas."
                             2 -> "Cobras ${g.money((o.fee * 0.95).toInt())} (−5%) y el 20% de la ganancia si el club lo revende (4 temporadas)."
                             else -> "Cobras ${g.money(o.fee)}."
                         }, color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(vertical = 4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { vm.doAction { it.respondOffer(o.id, true, cl) } }) { Text("Aceptar") }
+                            var counter by remember(o.id) { mutableStateOf(false) }
+                            OutlinedButton(onClick = { counter = true }) { Text("Contraofertar") }
                             OutlinedButton(onClick = { vm.doAction { it.respondOffer(o.id, false) } }) { Text("Rechazar") }
+                            if (counter) CounterOfferDialog(vm, g, o) { counter = false }
                         }
                     }
                 }
@@ -758,31 +765,86 @@ fun MarketScreen(vm: GameViewModel, g: Game) {
 
 @Composable
 fun OfferDialog(vm: GameViewModel, g: Game, p: Player, onClose: () -> Unit) {
-    var text by remember { mutableStateOf((g.askingPrice(p).toLong() * com.example.misterfc.engine.Economy.UNIT).toString()) }
+    val unit = com.example.misterfc.engine.Economy.UNIT
+    var swap by remember { mutableStateOf(false) }
+    var mineId by remember { mutableIntStateOf(-1) }
+    var text by remember { mutableStateOf((g.askingPrice(p).toLong() * unit).toString()) }
     var msg by remember { mutableStateOf("") }
     val pr = g.scoutedPotential(p)
+    val mine = remember(swap) { g.userClub.players.sortedByDescending { it.ovr }.take(14) }
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = {
             Button(onClick = {
-                val fee = ((text.toLongOrNull() ?: 0L) / com.example.misterfc.engine.Economy.UNIT).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                val r = vm.doAction { it.makeOffer(p.id, fee) }
-                if (r != null) { if (r.accepted) onClose() else { msg = r.message; if (r.counter > 0) text = (r.counter.toLong() * com.example.misterfc.engine.Economy.UNIT).toString() } }
-            }) { Text("Ofertar") }
+                val amount = ((text.toLongOrNull() ?: 0L) / unit).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val r = if (swap) { if (mineId < 0) null else vm.doAction { it.makeSwapOffer(p.id, mineId, amount) } } else vm.doAction { it.makeOffer(p.id, amount) }
+                if (swap && mineId < 0) msg = "Elige a uno de tus jugadores para ofrecer."
+                if (r != null) { if (r.accepted) onClose() else { msg = r.message; if (r.counter > 0) text = (r.counter.toLong() * unit).toString() } }
+            }) { Text(if (swap) "Proponer cambio" else "Ofertar") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } },
         title = { Text(p.name) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años · nivel ${p.ovr} · pot ${pr.first}-${pr.last}")
                 Text("Club: ${g.clubs[p.clubId].name}", color = C.Dim)
                 Text("Precio orientativo: ${g.money(g.askingPrice(p))}", color = C.Dim)
                 if (!g.isScouted(p)) OutlinedButton(onClick = { vm.doAction { it.scout(p.id) } }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
                     Text("🔍 Ojear potencial real (${g.money(g.scoutCost())})")
                 }
-                OutlinedTextField(text, { text = it.filter(Char::isDigit) }, label = { Text("Tu oferta (€)") }, singleLine = true,
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { swap = false; msg = ""; text = (g.askingPrice(p).toLong() * unit).toString() },
+                        colors = if (!swap) ButtonDefaults.outlinedButtonColors(containerColor = C.Accent, contentColor = C.Bg) else ButtonDefaults.outlinedButtonColors()) { Text("💰 Dinero", fontSize = 12.sp) }
+                    OutlinedButton(onClick = { swap = true; msg = ""; text = "0" },
+                        colors = if (swap) ButtonDefaults.outlinedButtonColors(containerColor = C.Accent, contentColor = C.Bg) else ButtonDefaults.outlinedButtonColors()) { Text("🔄 Intercambio", fontSize = 12.sp) }
+                }
+                if (swap) {
+                    Text("Elige a quién ofreces (el club lo valora en ~90% de su precio):", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    for (m in mine) {
+                        val sel = m.id == mineId
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(10.dp))
+                                .background(if (sel) Color(0x332EE59D) else C.Card).clickable { mineId = m.id; msg = "" }.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("${m.name} · ${m.ovr}", fontSize = 13.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
+                            Text(g.money(g.swapValue(m)), fontSize = 12.sp, color = C.Gold)
+                        }
+                    }
+                }
+                OutlinedTextField(text, { text = it.filter(Char::isDigit) }, label = { Text(if (swap) "Dinero extra (€)" else "Tu oferta (€)") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 if (msg.isNotEmpty()) Text(msg, color = C.Red, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    )
+}
+
+/** Contraoferta a una oferta recibida (o a un intercambio): pides más dinero y el club responde. */
+@Composable
+fun CounterOfferDialog(vm: GameViewModel, g: Game, o: com.example.misterfc.engine.Offer, onClose: () -> Unit) {
+    val unit = com.example.misterfc.engine.Economy.UNIT
+    var text by remember { mutableStateOf(((o.fee * 1.12).toLong() * unit).toString()) }
+    var msg by remember { mutableStateOf("") }
+    val pl = g.findPlayer(o.playerId)
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            Button(onClick = {
+                val fee = ((text.toLongOrNull() ?: 0L) / unit).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val r = vm.doAction { it.counterOffer(o.id, fee) }
+                if (r != null) { if (r.accepted || g.offers.none { x -> x.id == o.id }) onClose() else { msg = r.message; if (r.counter > 0) text = (r.counter.toLong() * unit).toString() } }
+            }) { Text("Contraofertar") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } },
+        title = { Text("Contraoferta por ${pl?.name ?: "?"}") },
+        text = {
+            Column {
+                Text("${g.clubs[o.fromClubId].name} " + (if (o.swapRef > 0) "ofrece dinero extra: ${g.money(o.fee)}" else "ofrece ${g.money(o.fee)}"), color = C.Dim)
+                Text("Pide más, pero ojo: si te pasas se pueden retirar. Tienes ${2 - o.rounds} ronda(s).", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                OutlinedTextField(text, { text = it.filter(Char::isDigit) }, label = { Text(if (o.swapRef > 0) "Dinero extra que pides (€)" else "Tu precio (€)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                if (msg.isNotEmpty()) Text(msg, color = C.Gold, modifier = Modifier.padding(top = 6.dp))
             }
         }
     )

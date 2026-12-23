@@ -226,7 +226,12 @@ class Cup : Serializable {
     }
 }
 
-class Offer(val id: Int, val playerId: Int, val fromClubId: Int, val fee: Int, var weeksLeft: Int) : Serializable {
+class Offer(val id: Int, val playerId: Int, val fromClubId: Int, var fee: Int, var weeksLeft: Int) : Serializable {
+    /** Intercambio: id del jugador que ofrece el club + 1 (0 = oferta solo en dinero). */
+    var swapRef = 0
+    /** Rondas de contraoferta ya usadas y tope que el comprador pagaría (0 = aún sin calcular). */
+    var rounds = 0
+    var cap = 0
     companion object { private const val serialVersionUID = 1L }
 }
 
@@ -397,7 +402,9 @@ class Loan(val playerId: Int, val otherClubId: Int, val inbound: Boolean, val fe
     companion object { private const val serialVersionUID = 1L }
 }
 
-class LoanOffer(val playerId: Int, val clubId: Int, val fee: Long, val buyPrice: Long) : Serializable {
+class LoanOffer(val playerId: Int, val clubId: Int, var fee: Long, val buyPrice: Long) : Serializable {
+    var tried = 0
+    var floorFee = 0L
     companion object { private const val serialVersionUID = 1L }
 }
 

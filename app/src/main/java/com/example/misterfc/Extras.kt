@@ -115,7 +115,12 @@ fun LoansPage(vm: GameViewModel, g: Game) {
         Panel {
             Text("${flagOf(p.nat)} ${p.name} · ${p.ovr} (pot ${p.pot}) · ${com.example.misterfc.engine.Spots.primary(p).label} · ${p.age} años", fontWeight = FontWeight.Bold)
             Text("${g.clubs[o.clubId].name} · cuota ${g.money(o.fee)} · sueldo ${g.money(p.wage)}/sem · opción de compra ${g.money(o.buyPrice)}", color = C.Dim, fontSize = 12.sp)
-            Button(onClick = { vm.doAction { it.loanIn(p.id) } }, modifier = Modifier.padding(top = 4.dp)) { Text("Pedir cedido") }
+            var ask by remember(o.playerId, o.fee) { mutableStateOf(false) }
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.doAction { it.loanIn(p.id) } }) { Text("Pedir cedido") }
+                OutlinedButton(onClick = { ask = true }) { Text("Pedir rebaja", fontSize = 12.sp) }
+            }
+            if (ask) LoanCounterDialog(vm, g, o.playerId, o.fee) { ask = false }
         }
     }
     SectionTitle("Ceder a uno de tus jugadores")
@@ -131,4 +136,31 @@ fun LoansPage(vm: GameViewModel, g: Game) {
             Button(onClick = { vm.doAction { it.loanOut(p.id) } }) { Text("+${g.money(g.loanFeeOut(p))}", fontSize = 12.sp) }
         }
     }
+}
+
+
+@Composable
+fun LoanCounterDialog(vm: GameViewModel, g: Game, playerId: Int, fee: Long, onClose: () -> Unit) {
+    val unit = com.example.misterfc.engine.Economy.UNIT
+    var text by remember { mutableStateOf(((fee * 0.85).toLong() * unit).toString()) }
+    var msg by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = {
+            Button(onClick = {
+                val v = ((text.toLongOrNull() ?: 0L) / unit)
+                val r = vm.doAction { it.counterLoan(playerId, v) }
+                if (r != null) { if (r.accepted || g.loanOffers().none { x -> x.playerId == playerId }) onClose() else { msg = r.message; if (r.counter > 0) text = (r.counter.toLong() * unit).toString() } }
+            }) { Text("Proponer") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancelar") } },
+        title = { Text("Rebaja de la cuota") },
+        text = {
+            Column {
+                Text("Cuota actual: ${g.money(fee)}. El club puede aceptar, rebajar un poco o retirar la oferta si pides demasiado.", color = C.Dim, fontSize = 13.sp)
+                OutlinedTextField(text, { text = it.filter(Char::isDigit) }, label = { Text("Cuota que propones (€)") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                if (msg.isNotEmpty()) Text(msg, color = C.Gold, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    )
 }

@@ -759,6 +759,7 @@ fun matchCalibrationSafe() {
     cupDrawCheck()
     coachSkillsCheck()
     worldCupCheck()
+    offersCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1367,4 +1368,77 @@ fun coachSkillsCheck() {
     val ts = g.teamStats(10)
     check(ts != null && ts.matches in 1..10 && ts.poss in 20.0..80.0 && ts.shotsFor > 0, "estadísticas del equipo (${ts?.matches})")
     check(g.coachXp > 1000, "los partidos dan xp de técnico (${g.coachXp})")
+}
+
+
+fun offersCheck() {
+    println("== Ofertas vivas: contraofertas, intercambios y cesiones ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(4242L); g.startOwnClub("Of", 5, "Ofertas FC", t0)
+    val uc = g.userClub
+    val buyer = g.clubs.first { !it.isUser }
+    buyer.money = 500_000_000
+    // 1) contraoferta aceptada dentro del tope
+    val p1 = uc.players.first { it.pos == Pos.MID }
+    val o1 = Offer(9001, p1.id, buyer.id, 1000, 3)
+    g.offers.add(o1)
+    check(!g.counterOffer(9001, 900).accepted, "contraoferta menor que la actual se rechaza")
+    val r1 = g.counterOffer(9001, 1001)
+    check(r1.accepted && o1.fee == 1001, "contraoferta pequeña aceptada (fee ${o1.fee})")
+    val sold = g.respondOffer(9001, true, 0)
+    check(sold.accepted && g.findPlayer(p1.id)!!.clubId == buyer.id, "venta tras contraoferta")
+    // 2) contraoferta excesiva: sube una vez y luego se retira
+    val p2 = uc.players.first { it.pos == Pos.DEF }
+    val base2 = Economy.value(p2)
+    val o2 = Offer(9002, p2.id, buyer.id, base2, 3)
+    g.offers.add(o2)
+    val r2 = g.counterOffer(9002, base2 * 5)
+    check(!r2.accepted && r2.counter > base2 && o2.fee == r2.counter && o2.rounds == 1, "primera contraoferta excesiva: el club sube (${r2.counter} vs $base2)")
+    check(r2.counter < base2 * 2, "el club no sube más de la cuenta")
+    val r3 = g.counterOffer(9002, base2 * 5)
+    check(!r3.accepted && g.offers.none { it.id == 9002 }, "segunda contraoferta excesiva: el club se retira")
+    // 3) oferta de intercambio de la IA
+    val p3 = uc.players.first { it.pos == Pos.FWD }
+    val sp = buyer.players.first { it.pos == Pos.FWD }
+    val o3 = Offer(9003, p3.id, buyer.id, 1500, 3); o3.swapRef = sp.id + 1
+    g.offers.add(o3)
+    check(g.offerSwapPlayer(o3)?.id == sp.id, "jugador ofrecido en el intercambio")
+    val n0 = uc.players.size; val m0 = uc.money
+    val r4 = g.respondOffer(9003, true, 0)
+    check(r4.accepted && uc.players.size == n0 && g.findPlayer(sp.id)!!.clubId == uc.id && g.findPlayer(p3.id)!!.clubId == buyer.id, "intercambio de la IA ejecutado")
+    check(uc.money >= m0 + 1500 - 5, "cobras el dinero del intercambio")
+    // 4) intercambio propuesto por el usuario
+    val tgt = g.clubs.first { !it.isUser && it.id != buyer.id }.players.maxByOrNull { it.ovr }!!
+    val strong = uc.players.maxByOrNull { it.ovr }!!
+    strong.ovr = 99; uc.money = 900_000_000; uc.reputation = 100
+    val rs = g.makeSwapOffer(tgt.id, strong.id, 0)
+    check(rs.accepted && g.findPlayer(tgt.id)!!.clubId == uc.id, "intercambio por jugador inferior aceptado: ${rs.message}")
+    val weak = uc.players.minByOrNull { it.ovr }!!
+    val tgt2 = g.clubs.first { !it.isUser && it.id != buyer.id }.players.maxByOrNull { it.ovr }!!
+    val rw = g.makeSwapOffer(tgt2.id, weak.id, 0)
+    check(!rw.accepted, "intercambio con jugador muy flojo rechazado")
+    if (rw.counter > 0) {
+        val rw2 = g.makeSwapOffer(tgt2.id, weak.id, rw.counter)
+        check(rw2.accepted, "con el dinero que pide, el intercambio se cierra")
+    }
+    // 5) cesiones: contraoferta de cuota
+    var guard = 0
+    while (g.loanOffers().size < 2 && guard++ < 300) g.advance()
+    val lo = g.loanOffers()
+    check(lo.size >= 2, "hay ofertas de cesión (${lo.size})")
+    if (lo.size >= 2) {
+        val a = lo[0]; val f0 = a.fee
+        val ra = g.counterLoan(a.playerId, f0 - 500)
+        check(ra.accepted && a.fee < f0, "rebaja mínima de cesión aceptada")
+        val b = lo[1]; val fb = b.fee
+        val rb = g.counterLoan(b.playerId, 500L)
+        check(!rb.accepted && b.fee < fb && b.fee >= b.floorFee, "rebaja excesiva: el club baja algo (${b.fee} de $fb)")
+        val rc = g.counterLoan(b.playerId, 500L)
+        check(!rc.accepted && g.loanOffers().none { it.playerId == b.playerId }, "segunda rebaja excesiva: se retira la cesión")
+    }
+    // 6) la IA propone intercambios por sí sola
+    val h = Game.create(99L); h.startOwnClub("Of2", 5, "Mercado FC", t0)
+    var seen = 0; var gd = 0
+    while (gd++ < 260) { h.advance(); if (h.offers.any { it.swapRef > 0 }) { seen++; h.offers.removeAll { it.swapRef > 0 } } }
+    check(seen >= 1, "la IA propone intercambios con el tiempo ($seen)")
 }
