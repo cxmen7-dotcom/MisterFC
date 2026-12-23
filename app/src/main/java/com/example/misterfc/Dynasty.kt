@@ -146,27 +146,31 @@ private data class MenuItem(val icon: String, val label: String, val hint: Strin
 @Composable
 private fun MenuGroup(title: String, items: List<MenuItem>) {
     SectionTitle(title)
-    Surface(shape = RoundedCornerShape(22.dp), color = C.Card, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Column {
-            items.forEachIndexed { i, it ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { it.action() }.padding(horizontal = 14.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(C.CardHi), contentAlignment = Alignment.Center) {
-                        Text(it.icon, fontSize = 19.sp)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(it.label, fontWeight = FontWeight.SemiBold)
-                        if (it.hint.isNotEmpty()) Text(it.hint, color = C.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (it.badge.isNotEmpty()) { Tag(it.badge, Color(0x33F5B83D), C.Gold); Spacer(Modifier.width(8.dp)) }
-                    Text("›", fontSize = 24.sp, color = C.Dim)
-                }
-                if (i < items.size - 1) HorizontalDivider(color = C.Line, modifier = Modifier.padding(start = 64.dp))
-            }
+    for (row in items.chunked(3)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (m in row) MenuTile(m, Modifier.weight(1f))
+            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
+    }
+}
+
+@Composable
+private fun MenuTile(m: MenuItem, modifier: Modifier) {
+    val shape = RoundedCornerShape(20.dp)
+    val hot = m.badge.isNotEmpty()
+    Box(
+        modifier.height(122.dp).clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(C.CardHi, C.Card)))
+            .border(1.dp, if (hot) C.Gold.copy(alpha = 0.65f) else C.Line, shape)
+            .clickable { m.action() }.padding(horizontal = 6.dp, vertical = 10.dp)
+    ) {
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(C.Glow), contentAlignment = Alignment.Center) { Text(m.icon, fontSize = 22.sp) }
+            Spacer(Modifier.height(6.dp))
+            Text(m.label, fontWeight = FontWeight.Bold, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 14.sp)
+            if (m.hint.isNotEmpty()) Text(m.hint, color = C.Dim, fontSize = 9.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (hot) Box(Modifier.align(Alignment.TopEnd)) { Tag(m.badge, Color(0x44F5B83D), C.Gold) }
     }
 }
 
@@ -309,9 +313,11 @@ private fun MuseumPage(g: Game) {
     val c = g.userClub
     Panel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("🏆", fontSize = 36.sp); Text("${c.titles}", fontSize = 28.sp, fontWeight = FontWeight.Black, color = C.Gold); Text("Ligas", color = C.Dim) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("🥇", fontSize = 36.sp); Text("${c.cups}", fontSize = 28.sp, fontWeight = FontWeight.Black, color = C.Gold); Text("Copas", color = C.Dim) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("⬆️", fontSize = 36.sp); Text("${g.history.count { it.promoted }}", fontSize = 28.sp, fontWeight = FontWeight.Black, color = C.Accent); Text("Ascensos", color = C.Dim) }
+            @Composable fun Big(icon: String, n: Int, label: String, col: Color) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(icon, fontSize = 34.sp); Text("$n", fontSize = 34.sp, fontWeight = FontWeight.Black, fontFamily = Display, color = col); Text(label, color = C.Dim, fontSize = 12.sp)
+            }
+            Big("🏆", c.titles, "Ligas", C.Gold); Big("🥇", c.cups, "Copas", C.Gold)
+            Big("⬆️", g.history.count { it.promoted }, "Ascensos", C.Accent); Big("🏅", g.awardCount, "Premios", C.Blue)
         }
     }
     SectionTitle("Vitrina")

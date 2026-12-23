@@ -801,32 +801,7 @@ fun WorldScreen(vm: GameViewModel, g: Game) {
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             when (view) {
-                0 -> item {
-                    val tab = g.standings(tier)
-                    Panel {
-                        Row(Modifier.fillMaxWidth()) {
-                            Text("#  Club", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = C.Dim)
-                            Text("PJ  G  E  P   DG  Pts", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = C.Dim)
-                        }
-                        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = C.Line)
-                        tab.forEachIndexed { i, s ->
-                            val club = g.clubs[s.clubId]
-                            val color = when {
-                                club.isUser -> C.Accent
-                                tier > 1 && i < 2 -> Color(0xFF6FD08C)
-                                tier < 4 && i >= tab.size - 2 -> C.Red
-                                else -> C.Text
-                            }
-                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                                Text("${i + 1}  ${club.name}", Modifier.weight(1f), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (club.isUser) FontWeight.Bold else FontWeight.Normal, fontSize = 13.sp)
-                                Text("${s.played}  ${s.won}  ${s.drawn}  ${s.lost}  ${if (s.gd > 0) "+" else ""}${s.gd}  ${s.points}",
-                                    fontSize = 13.sp, color = color, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Text("Verde: ascenso · Rojo: descenso", fontSize = 11.sp, color = C.Dim, modifier = Modifier.padding(top = 6.dp))
-                    }
-                }
+                0 -> item { LeagueTable(vm, g, tier) }
                 1 -> {
                     item {
                         Panel {

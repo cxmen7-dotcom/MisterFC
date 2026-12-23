@@ -47,12 +47,12 @@ fun countdownText(ms: Long): String {
 
 @Composable
 fun SubHeader(title: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Surface(onClick = onBack, shape = RoundedCornerShape(14.dp), color = C.Card) {
-            Text("‹", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(onClick = onBack, shape = androidx.compose.foundation.shape.CircleShape, color = C.CardHi, border = androidx.compose.foundation.BorderStroke(1.dp, C.Line)) {
+            Text("‹", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = C.Accent, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
         }
         Spacer(Modifier.width(12.dp))
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Black, color = C.Text)
+        Text(title, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = C.Text, fontFamily = Display)
     }
 }
 
