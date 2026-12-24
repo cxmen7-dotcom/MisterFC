@@ -221,7 +221,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 "facilities" -> FacilitiesPanel(vm, g)
                 "sponsor" -> SponsorsPage(vm, g)
                 "staff" -> StaffPage(vm, g)
-                "contracts" -> ContractsPage(g)
+                "contracts" -> ContractsPage(vm, g)
                 "transfers" -> TransfersPage(vm, g)
                 "calendar" -> CalendarPage(vm, g)
                 "academy" -> AcademyPanel(vm, g)
@@ -363,8 +363,34 @@ private fun HistoryPage(g: Game) {
 }
 
 @Composable
-private fun ContractsPage(g: Game) {
+private fun ContractsPage(vm: GameViewModel, g: Game) {
     val list = g.userClub.players.sortedBy { it.contract }
+    var years by rememberSaveable { mutableIntStateOf(if (g.autoRenewYears > 0) g.autoRenewYears else 3) }
+    var skipOld by rememberSaveable { mutableStateOf(true) }
+    val cand = g.renewCandidates(skipOld)
+    Panel {
+        Text("✍️ Renovación rápida", fontWeight = FontWeight.Black, fontSize = 17.sp)
+        Text("Renueva sin regatear pagando lo que pide cada jugador. Años de contrato:", color = C.Dim, fontSize = 12.sp)
+        Spacer(Modifier.height(4.dp))
+        ChipRow(listOf(1, 2, 3, 4), years, { "$it ${if (it == 1) "año" else "años"}" }) { years = it }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("No renovar a mayores de 32", modifier = Modifier.weight(1f), fontSize = 13.sp)
+            Switch(checked = skipOld, onCheckedChange = { skipOld = it })
+        }
+        Button(onClick = { vm.doAction { it.renewAll(years, skipOld) } }, enabled = cand.isNotEmpty(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(if (cand.isEmpty()) "Nadie en su último año" else "Renovar a los ${cand.size} que acaban (${if (g.renewAllCost(years, skipOld) >= 0) "+" else "−"}${g.money(Math.abs(g.renewAllCost(years, skipOld)))}/sem)")
+        }
+        Text("Solo cuenta a quienes les queda 1 año o menos; los que piden salir se quedan fuera.", color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Renovar solos al acabar la temporada", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(if (g.autoRenewYears > 0) "Activado: ${g.autoRenewYears} ${if (g.autoRenewYears == 1) "año" else "años"} para quien termine contrato (menores de 33, sin pedir salida)." else "Desactivado: los que terminan se van libres.", color = C.Dim, fontSize = 12.sp)
+            }
+            Switch(checked = g.autoRenewYears > 0, onCheckedChange = { on -> vm.act { it.setAutoRenew(if (on) years else 0) } })
+        }
+        if (g.autoRenewYears > 0 && g.autoRenewYears != years) TextButton(onClick = { vm.act { it.setAutoRenew(years) } }) { Text("Usar ${years} ${if (years == 1) "año" else "años"} en la automática") }
+    }
     Panel {
         Text("Ordenados por tiempo restante de contrato. Renueva desde la ficha del jugador (Equipo → toca al jugador).", color = C.Dim, fontSize = 12.sp)
         Spacer(Modifier.height(6.dp))

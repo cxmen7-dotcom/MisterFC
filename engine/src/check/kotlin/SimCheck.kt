@@ -761,6 +761,7 @@ fun matchCalibrationSafe() {
     worldCupCheck()
     offersCheck()
     careerCheck()
+    autoRenewCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1463,4 +1464,37 @@ fun careerCheck() {
     var m = 0; val s1 = g.season
     while (g.season < s1 + 20 && !g.fired && m++ < 5000) { uc.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }; g.advance() }
     check(uc.players.all { g.playerCareer(it).size <= 16 }, "trayectoria acotada a 16 líneas")
+}
+
+
+fun autoRenewCheck() {
+    println("== Renovación automática ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(321L); g.startOwnClub("Ren", 5, "Renueva FC", t0)
+    val uc = g.userClub
+    val ps = uc.players.sortedBy { it.id }.take(6)
+    uc.players.forEach { it.contract = 3; it.wantsOut = false }
+    ps.forEach { it.contract = 1; it.age = 26; it.wantsOut = false }
+    ps[0].wantsOut = true; ps[1].age = 35
+    val cand = g.renewCandidates()
+    check(cand.size == 4 && ps[0] !in cand && ps[1] !in cand, "candidatos: sin descontentos ni veteranos (${cand.size})")
+    check(g.renewCandidates(false).size == 5, "sin filtro de edad entra el veterano")
+    val w0 = cand.map { it.wage }
+    val r = g.renewAll(3, true)
+    check(r.accepted && cand.all { it.contract == 3 && it.wage > 0 }, "renovación masiva a 3 años: ${r.message}")
+    check(ps[0].contract == 1 && ps[1].contract == 1, "descontento y veterano no se tocan")
+    check(!g.renewAll(3, true).accepted, "sin candidatos no hace nada")
+    // automática al final de la temporada
+    val h = Game.create(322L); h.startOwnClub("Ren2", 5, "Auto FC", t0)
+    val hs = h.userClub.players.sortedBy { it.id }.take(5)
+    h.userClub.players.forEach { it.contract = 3 }
+    hs.forEach { it.contract = 1; it.age = 25; it.wantsOut = false }
+    h.setAutoRenew(2)
+    val ids = hs.map { it.id }
+    val s0 = h.season; var n = 0
+    while (h.season == s0 && n++ < 400) { h.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }; h.advance() }
+    val stay = ids.count { id -> h.userClub.players.any { it.id == id && it.contract == 2 } }
+    check(stay == 5, "al cerrar la temporada los 5 renuevan solos 2 años ($stay)")
+    check(h.freeAgents.none { it.id in ids }, "ninguno se va libre")
+    h.setAutoRenew(9); check(h.autoRenewYears == 4, "años acotados a 4")
 }

@@ -1288,6 +1288,35 @@ class Game(seed: Long) : Serializable {
         return OfferResult(true, "${p.name} renueva ${p.contract} temporadas (${money(p.wage)}/sem).")
     }
 
+    // ------------------------------------------------------------------ renovación automática
+
+    /** Años con los que se renueva solo al acabar la temporada (0 = desactivado). */
+    var autoRenewYears = 0; private set
+    fun setAutoRenew(years: Int) { autoRenewYears = years.coerceIn(0, 4) }
+
+    /** Jugadores a los que se les acaba el contrato (último año) y que aceptarían renovar: no piden salir y no están por retirarse. */
+    fun renewCandidates(skipOld: Boolean = true): List<Player> =
+        userClub.players.filter { it.contract <= 1 && !it.wantsOut && (!skipOld || it.age < 33) }.sortedByDescending { it.ovr }
+
+    /** Aumento semanal total de sueldos si se renovaran todos con esos años. */
+    fun renewAllCost(years: Int, skipOld: Boolean = true): Int = renewCandidates(skipOld).sumOf { max(0, contractDemand(it, years) - it.wage) }
+
+    /** Renueva de golpe a todos los candidatos pagando lo que piden (sin regatear). */
+    fun renewAll(years: Int, skipOld: Boolean = true): OfferResult {
+        val list = renewCandidates(skipOld)
+        if (list.isEmpty()) return OfferResult(false, "Nadie necesita renovar ahora (solo cuenta a quienes les queda 1 año o menos).")
+        val y = years.coerceIn(1, 4)
+        var up = 0
+        for (p in list) {
+            val w = contractDemand(p, y)
+            up += w - p.wage
+            p.wage = w; p.contract = y
+            p.mood = (p.mood + 2).coerceIn(-50, 30)
+        }
+        log("✍️ Renovaste a ${list.size} jugadores por $y temporada${if (y > 1) "s" else ""}.")
+        return OfferResult(true, "Renovados ${list.size} jugadores por $y temporada${if (y > 1) "s" else ""}. Sueldos semanales: ${if (up >= 0) "+" else "−"}${money(Math.abs(up))}.")
+    }
+
     // ------------------------------------------------------------------ renovaciones con negociación
 
     private fun negStamp() = season * 1000 + slotIndex
@@ -1533,6 +1562,13 @@ class Game(seed: Long) : Serializable {
             var size = uc.players.size - exp.size
             var gks = uc.players.count { it.pos == Pos.GK && it.contract > 0 }
             for (p in exp) {
+                if (autoRenewYears > 0 && !p.wantsOut && p.age < 33) {
+                    p.contract = autoRenewYears
+                    p.wage = contractDemand(p, autoRenewYears)
+                    size++
+                    notes.add("✍️ ${p.name} renovó ${autoRenewYears} temporada${if (autoRenewYears > 1) "s" else ""} automáticamente (${money(p.wage)}/sem).")
+                    continue
+                }
                 val keep = size < 18 || (p.pos == Pos.GK && gks < 2)
                 if (keep) {
                     p.contract = 1
