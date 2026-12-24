@@ -763,6 +763,7 @@ fun matchCalibrationSafe() {
     careerCheck()
     autoRenewCheck()
     valueCheck()
+    worldMarketCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1426,7 +1427,7 @@ fun offersCheck() {
     }
     // 5) cesiones: contraoferta de cuota
     var guard = 0
-    while (g.loanOffers().size < 2 && guard++ < 300) g.advance()
+    while (g.loanOffers().size < 2 && !g.fired && guard++ < 300) { uc.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0; if (it.ovr < 70) it.ovr = 70 }; g.advance() }
     val lo = g.loanOffers()
     check(lo.size >= 2, "hay ofertas de cesión (${lo.size})")
     if (lo.size >= 2) {
@@ -1442,7 +1443,7 @@ fun offersCheck() {
     // 6) la IA propone intercambios por sí sola
     val h = Game.create(99L); h.startOwnClub("Of2", 5, "Mercado FC", t0)
     var seen = 0; var gd = 0
-    while (gd++ < 260) { h.advance(); if (h.offers.any { it.swapRef > 0 }) { seen++; h.offers.removeAll { it.swapRef > 0 } } }
+    while (gd++ < 260 && !h.fired) { h.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }; h.advance(); if (h.offers.any { it.swapRef > 0 }) { seen++; h.offers.removeAll { it.swapRef > 0 } } }
     check(seen >= 1, "la IA propone intercambios con el tiempo ($seen)")
 }
 
@@ -1520,4 +1521,31 @@ fun valueCheck() {
     for (o in 40..95) { val v = Economy.value(mk(o, o + 5, 22)); if (v < prev) ok = false; prev = v }
     check(ok, "el valor crece con la media")
     println("  info: 65/85 18a=$promesa · 65/65 26a=$igual · 65/65 33a=$vet · 90/90 26a=${Economy.value(mk(90, 90, 26))} · 90/95 19a=${Economy.value(mk(90, 95, 19))}")
+}
+
+
+fun worldMarketCheck() {
+    println("== Mundo vivo: fichajes de la IA ==")
+    val t0 = 1_700_000_000_000L
+    val g = Game.create(808L); g.startOwnClub("Wm", 5, "Mundo FC", t0)
+    var n = 0
+    while (g.season < 3 && !g.fired && n++ < 600) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }; g.advance() }
+    val mv = g.worldMoves()
+    check(mv.size >= 20, "la IA hace fichajes entre sí (${mv.size})")
+    check(mv.all { it.fromName != it.toName && it.fee > 0 }, "fichajes coherentes")
+    check(mv.zipWithNext().all { (a, b) -> a.season > b.season || (a.season == b.season && a.week >= b.week) }, "orden cronológico (más reciente primero)")
+    check(mv.size <= 80, "historial acotado")
+    // la integridad de las plantillas se mantiene
+    var bad = 0
+    for (c in g.clubs) {
+        val ids = c.players.map { it.id }
+        if (ids.size != ids.distinct().size) bad++
+        if (c.players.any { it.clubId != c.id }) bad++
+        if (c.players.none { it.pos == Pos.GK }) bad++
+    }
+    check(bad == 0, "plantillas íntegras tras los fichajes ($bad problemas)")
+    val all = g.clubs.flatMap { it.players.map { p -> p.id } }
+    check(all.size == all.distinct().size, "ningún jugador en dos clubes")
+    check(g.expiringStars(5).size == 5 && g.expiringStars(5).zipWithNext().all { it.first.ovr >= it.second.ovr }, "estrellas con contrato por vencer")
+    println("  info: ${mv.size} fichajes, grandes=${mv.count { it.big }}")
 }

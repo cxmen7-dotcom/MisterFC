@@ -436,3 +436,12 @@ class PressItem(val season: Int, val week: Int, val icon: String, val title: Str
 class PressQ(val kind: Int, val week: Int, val q: String, val opts: List<String>) : Serializable {
     companion object { private const val serialVersionUID = 1L }
 }
+
+
+/** Fichaje entre dos clubes de la IA (para la pestaña "Fichajes" del Mundo). */
+class WorldMove(
+    val season: Int, val week: Int, val playerName: String, val ovr: Int, val age: Int, val pot: Int,
+    val fromName: String, val toName: String, val fee: Int, val big: Boolean, val pos: Pos
+) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}

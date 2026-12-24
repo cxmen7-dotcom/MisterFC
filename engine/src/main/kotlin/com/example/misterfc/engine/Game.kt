@@ -973,8 +973,51 @@ class Game(seed: Long) : Serializable {
         }
     }
 
+    private var worldMovesF: ArrayList<WorldMove>? = null
+    /** Últimos fichajes entre clubes de la IA (el más reciente primero). */
+    fun worldMoves(): List<WorldMove> = worldMovesF ?: emptyList()
+
+    /** Estrellas de otros clubes a las que se les acaba el contrato: candidatas a salir libres o a fichar por ti. */
+    fun expiringStars(n: Int = 8): List<Player> =
+        clubs.filter { !it.isUser }.flatMap { c -> c.players.filter { it.contract <= 1 } }.sortedByDescending { it.ovr }.take(n)
+
+    /** Mercado de la IA: cada semana cambian de club algunos jugadores y los grandes fichajes salen en las noticias. */
+    private fun worldMarketWeek() {
+        val n = if (rnd.nextDouble() < 0.6) 1 + rnd.nextInt(2) else 0
+        if (n == 0) return
+        val locked = HashSet<Int>()
+        loans().forEach { locked.add(it.playerId) }
+        auctions.forEach { locked.add(it.playerId) }
+        val ais = clubs.filter { !it.isUser }
+        repeat(n) {
+            val buyer = ais.filter { it.players.size in 18..26 }.randomOrNull(rnd) ?: return@repeat
+            val seller = ais.filter { it.id != buyer.id && it.players.size > 20 }.randomOrNull(rnd) ?: return@repeat
+            val gks = seller.players.count { it.pos == Pos.GK }
+            val mean = Economy.tierMean[buyer.tier - 1]
+            val cands = seller.players.filter { p ->
+                p.id !in locked && p.age in 18..31 && !(p.pos == Pos.GK && gks <= 2) &&
+                    Economy.value(p) * 1.05 <= buyer.money && p.ovr >= mean - 6 && p.ovr <= mean + 12 &&
+                    (buyer.players.filter { it.pos == p.pos }.sortedByDescending { it.ovr }.getOrNull(2)?.ovr ?: 0) < p.ovr + 2
+            }.sortedByDescending { it.ovr }.take(5)
+            val p = cands.randomOrNull(rnd) ?: return@repeat
+            val fee = (Economy.value(p) * (0.95 + rnd.nextDouble() * 0.25)).toInt()
+            seller.players.remove(p)
+            for (i in 0 until 11) if (seller.lineup[i] == p.id) seller.lineup[i] = -1
+            p.clubId = buyer.id; p.listedPrice = 0
+            p.contract = 2 + rnd.nextInt(3); p.wage = Economy.wageFor(p)
+            buyer.players.add(p)
+            seller.money += fee; buyer.money -= fee
+            val big = fee >= 150_000
+            val l = ArrayList(worldMoves()); l.add(0, WorldMove(season, slotIndex, p.name, p.ovr, p.age, p.pot, seller.name, buyer.name, fee, big, p.pos))
+            while (l.size > 80) l.removeAt(l.size - 1)
+            worldMovesF = l
+            if (big) log("💥 ${p.name} (${p.ovr}) pasa de ${seller.name} a ${buyer.name} por ${money(fee)}")
+        }
+    }
+
     private fun marketWeek() {
         if (!careerStarted) return
+        worldMarketWeek()
         val uc = userClub
         val iter = offers.iterator()
         while (iter.hasNext()) {
