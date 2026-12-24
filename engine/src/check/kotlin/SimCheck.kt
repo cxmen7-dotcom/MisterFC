@@ -764,6 +764,7 @@ fun matchCalibrationSafe() {
     autoRenewCheck()
     valueCheck()
     worldMarketCheck()
+    legendCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1548,4 +1549,45 @@ fun worldMarketCheck() {
     check(all.size == all.distinct().size, "ningún jugador en dos clubes")
     check(g.expiringStars(5).size == 5 && g.expiringStars(5).zipWithNext().all { it.first.ovr >= it.second.ovr }, "estrellas con contrato por vencer")
     println("  info: ${mv.size} fichajes, grandes=${mv.count { it.big }}")
+}
+
+
+fun legendCheck() {
+    println("== Modo leyenda ==")
+    var peaks = ArrayList<Int>(); var ages = ArrayList<Int>(); var gl = ArrayList<Int>(); var scores = ArrayList<Int>()
+    var errors = 0; var balones = 0; var withTitles = 0
+    for (k in 0 until 40) {
+        val pos = Pos.values()[k % 4]
+        val l = Legend("Jugador $k", 1 + k % 14, pos, 1000L + k)
+        var peak = l.ovr(); var guard = 0
+        try {
+            while (l.phase != 2 && guard++ < 3000) {
+                if (l.phase == 0) {
+                    l.chooseFocus(if (k % 3 == 0) 5 else Legend.FOCUS_REST.coerceAtMost(if (pos == Pos.FWD) 1 else if (pos == Pos.MID) 2 else 3))
+                    if (l.event != null) l.answerEvent(k % 2)
+                    l.playMany(7)
+                } else {
+                    // elige la oferta mejor pagada que no sea un descenso de nivel enorme
+                    val best = l.offers.indices.maxByOrNull { i -> l.offers[i].wage * (if (l.offers[i].strength >= l.ovr() - 4) 1.0 else 0.4) } ?: 0
+                    if (l.canRetire() && l.age >= 35) l.retire() else l.chooseOffer(best)
+                }
+                peak = maxOf(peak, l.ovr())
+            }
+        } catch (e: Throwable) { errors++; println("  ERROR $k: $e"); e.printStackTrace() }
+        check(l.phase == 2 || errors > 0, "carrera $k termina (edad ${l.age})")
+        check(l.apps >= 0 && l.goals >= 0 && l.history.isNotEmpty(), "carrera $k con historial")
+        peaks.add(peak); ages.add(l.age); gl.add(l.goals); scores.add(l.legacy()); balones += l.balones
+        if (l.trophies.isNotEmpty()) withTitles++
+    }
+    check(errors == 0, "sin excepciones")
+    check(peaks.average() in 70.0..92.0, "media máxima razonable (${peaks.average()})")
+    check(peaks.max() >= 80, "alguien llega a 80+ (${peaks.max()})")
+    check(ages.all { it in 32..40 }, "retiros entre 32 y 40 (${ages.min()}-${ages.max()})")
+    println("  info: pico medio ${"%.1f".format(peaks.average())} máx ${peaks.max()} · edad retiro ${"%.1f".format(ages.average())} · goles medios ${gl.average().toInt()} · legado medio ${scores.average().toInt()} máx ${scores.max()} · balones $balones · con títulos $withTitles/40")
+    // guardado
+    val l = Legend("Serial", 1, Pos.MID, 5L); l.playMany(10)
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(l) }
+    val back = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).readObject() as Legend
+    check(back.matchNo == l.matchNo && back.ovr() == l.ovr() && back.log.size == l.log.size, "se guarda y se carga")
+    back.playMany(5)
 }

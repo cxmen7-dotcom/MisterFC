@@ -222,6 +222,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 "sponsor" -> SponsorsPage(vm, g)
                 "staff" -> StaffPage(vm, g)
                 "contracts" -> ContractsPage(vm, g)
+                "legend" -> LegendPage()
                 "transfers" -> TransfersPage(vm, g)
                 "calendar" -> CalendarPage(vm, g)
                 "academy" -> AcademyPanel(vm, g)
@@ -290,6 +291,9 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             MenuItem("📊", "Clasificación y copa") { go(3, -1) },
             MenuItem("🛒", "Mercado") { go(2, -1) },
         ))
+        MenuGroup("Modos de juego", listOf(
+            MenuItem("🌟", "Modo leyenda", "Vive la carrera de un jugador, de los 17 al retiro") { page = "legend" },
+        ))
         MenuGroup("Cuenta", listOf(
             MenuItem("📖", "Guía del mánager") { page = "guide" },
             MenuItem("🪪", "Código, copia y carrera", "Código de jugador: ${vm.playerCode}") { page = "account" },
@@ -302,7 +306,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
 }
 
 private fun pageTitle(p: String) = when (p) {
-    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "awards" -> "Premios individuales"; "skills" -> "Árbol del técnico"; "stats" -> "Estadísticas y comparador"; "preseason" -> "Gira de pretemporada"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "youth" -> "Equipo juvenil Sub-20"; "press" -> "Prensa e hinchada"; "selector" -> "Seleccionador"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"
+    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "awards" -> "Premios individuales"; "skills" -> "Árbol del técnico"; "stats" -> "Estadísticas y comparador"; "preseason" -> "Gira de pretemporada"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "youth" -> "Equipo juvenil Sub-20"; "press" -> "Prensa e hinchada"; "selector" -> "Seleccionador"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"; "legend" -> "Modo leyenda"
     "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinadores"; "staff" -> "Cuerpo técnico"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
     "calendar" -> "Calendario"; "academy" -> "Academia"; "training" -> "Entrenamiento"; "guide" -> "Guía del mánager"
     "account" -> "Código, copia y carrera"; else -> "Más"
