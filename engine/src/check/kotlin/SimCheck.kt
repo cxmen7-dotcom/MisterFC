@@ -762,6 +762,7 @@ fun matchCalibrationSafe() {
     offersCheck()
     careerCheck()
     autoRenewCheck()
+    valueCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1497,4 +1498,26 @@ fun autoRenewCheck() {
     check(stay == 5, "al cerrar la temporada los 5 renuevan solos 2 años ($stay)")
     check(h.freeAgents.none { it.id in ids }, "ninguno se va libre")
     h.setAutoRenew(9); check(h.autoRenewYears == 4, "años acotados a 4")
+}
+
+
+fun valueCheck() {
+    println("== Valores por edad y potencial ==")
+    fun mk(ovr: Int, pot: Int, age: Int, pos: Pos = Pos.MID): Player {
+        val g = Game.create(1L); g.startOwnClub("V", 5, "Valor FC", 1_700_000_000_000L)
+        val p = g.userClub.players.first { it.pos == pos }
+        p.ovr = ovr; p.pot = pot; p.age = age
+        return p
+    }
+    val promesa = Economy.value(mk(65, 85, 18)); val vet = Economy.value(mk(65, 65, 33)); val igual = Economy.value(mk(65, 65, 26))
+    check(promesa > igual * 2, "promesa de 18 con pot 85 vale >2x que un 65 de 26 ($promesa vs $igual)")
+    check(vet < igual * 0.5, "veterano de 33 vale menos de la mitad ($vet vs $igual)")
+    check(Economy.value(mk(70, 70, 24)) >= Economy.value(mk(70, 70, 31)) * 1.7, "a igual media, 24 años vale >1.7x que 31")
+    check(Economy.value(mk(75, 75, 26, Pos.FWD)) > Economy.value(mk(75, 75, 26, Pos.GK)), "delantero más caro que portero")
+    check(Economy.value(mk(80, 80, 27)) >= Economy.value(mk(80, 85, 27)) * 0.93, "a los 27 el potencial ya casi no suma")
+    // monotonía en ovr
+    var ok = true; var prev = 0
+    for (o in 40..95) { val v = Economy.value(mk(o, o + 5, 22)); if (v < prev) ok = false; prev = v }
+    check(ok, "el valor crece con la media")
+    println("  info: 65/85 18a=$promesa · 65/65 26a=$igual · 65/65 33a=$vet · 90/90 26a=${Economy.value(mk(90, 90, 26))} · 90/95 19a=${Economy.value(mk(90, 95, 19))}")
 }
