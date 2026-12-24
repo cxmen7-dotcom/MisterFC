@@ -44,7 +44,7 @@ fun LegendPage() {
     val ctx = LocalContext.current
     var legend by remember { mutableStateOf(LegendStore.load(ctx)) }
     var tick by remember { mutableIntStateOf(0) }
-    val touch = { legend?.let { LegendStore.save(ctx, it) }; tick++ }
+    val touch: () -> Unit = { legend?.let { LegendStore.save(ctx, it) }; tick++ }
     val l = legend
     if (l == null) {
         LegendCreate { created -> LegendStore.save(ctx, created); legend = created; tick++ }
