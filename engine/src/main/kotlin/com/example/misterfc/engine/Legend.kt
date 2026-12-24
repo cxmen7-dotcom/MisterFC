@@ -12,6 +12,25 @@ class LegendEvent(val id: Int, val title: String, val text: String, val options:
     companion object { private const val serialVersionUID = 1L }
 }
 
+/** Jugada clave de un partido importante. */
+class LegendMoment(val minute: Int, val title: String, val text: String, val options: List<String>, val pcts: List<Int>, val kind: Int) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
+/** Estado de un partido importante a medias. */
+class LegendBig(
+    val gf: Int, val ga: Int, val minutes: Int, val home: Boolean, val rival: String, val label: String, val kinds: IntArray
+) : Serializable {
+    var idx = 0
+    var extraG = 0
+    var extraA = 0
+    var extraTeamG = 0
+    var concede = 0
+    var ratingAdj = 0.0
+    val notes = ArrayList<String>()
+    companion object { private const val serialVersionUID = 1L }
+}
+
 /** Oferta de contrato al final de la temporada (la primera es siempre la de tu club actual). */
 class LegendOffer(
     val clubName: String, val countryId: Int, val tier: Int, val strength: Int, val wage: Int, val years: Int, val current: Boolean
@@ -169,33 +188,128 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
 
     fun chooseFocus(f: Int) { focus = f.coerceIn(0, FOCUS_REST) }
 
-    /** Juega el siguiente partido de liga. Devuelve el resumen. */
+    // ------------------------------------------------------------------ partidos importantes con jugadas clave
+
+    /** Jugada decisiva de un partido importante: eliges cómo resolverla y cada opción tiene su probabilidad de éxito. */
+    var moment: LegendMoment? = null; private set
+    private var big: LegendBig? = null
+
+    private fun bigLabelOf(n: Int): String? = when (n) { 12 -> "Clásico"; 24 -> "Duelo directo"; 38 -> "Última jornada"; else -> null }
+
+    /** Etiqueta del próximo partido si es importante (para avisarte antes de jugarlo). */
+    fun nextBigLabel(): String? = if (phase == 0 && matchNo < MATCHES) bigLabelOf(matchNo + 1) else null
+
+    /** Título de la jugada pendiente: partido, rival y marcador provisional. */
+    fun bigTitle(): String = big?.let { "${it.label} · J$matchNo · ${if (it.home) "$clubName vs ${it.rival}" else "${it.rival} vs $clubName"}" } ?: ""
+
+    fun bigScore(): String = big?.let { if (it.home) "${it.gf + it.extraTeamG}-${it.ga + it.concede}" else "${it.ga + it.concede}-${it.gf + it.extraTeamG}" } ?: ""
+
+    private fun pct(x: Double): Int = x.roundToInt().coerceIn(8, 92)
+
+    private fun buildMoment(kind: Int, minute: Int): LegendMoment {
+        val a0 = attr[0]; val a1 = attr[1]; val a2 = attr[2]; val a3 = attr[3]; val a4 = attr[4]
+        val fm = (form - 60) * 0.2
+        val opts: List<String>; val p: List<Int>; val title: String; val text: String
+        when (kind) {
+            0 -> { title = "Mano a mano"; text = "Te quedas solo frente al portero. ¿Qué haces?"
+                opts = listOf("Definir a ras de piso", "Regatear al portero", "Pasar al compañero"); p = listOf(pct(50 + (a1 - 60) * 0.6 + fm), pct(36 + (a0 - 60) * 0.6 + fm), pct(58 + (a2 - 60) * 0.5 + fm)) }
+            1 -> { title = "¡Penal a favor!"; text = "Tomas la pelota. Todo el estadio te mira."
+                opts = listOf("Esquina izquierda", "Al centro", "Cañonazo"); p = listOf(pct(72 + (a1 - 60) * 0.3), pct(66 + (a1 - 60) * 0.3), pct(78 + (a1 - 60) * 0.3 - (100 - energy) * 0.2)) }
+            2 -> { title = "Tiro libre"; text = "Falta al borde del área, es tu especialidad."
+                opts = listOf("Por encima de la barrera", "A ras de piso", "Pase corto al compañero"); p = listOf(pct(34 + (a1 - 60) * 0.5 + fm), pct(30 + (a1 - 60) * 0.5 + fm), pct(52 + (a2 - 60) * 0.4)) }
+            3 -> { title = "Córner en contra"; text = "El rival cobra el córner y el balón viene hacia ti."
+                opts = listOf("Marcar al hombre", "Defender en zona", "Salir al cruce"); p = listOf(pct(62 + (a3 - 60) * 0.5), pct(66 + (a3 - 60) * 0.4), pct(54 + (a3 - 60) * 0.7 + (a4 - 60) * 0.2)) }
+            4 -> { title = "Duelo con el delantero"; text = "El delantero rival se te escapa. ¿Cómo lo paras?"
+                opts = listOf("Entrada firme", "Aguantar la posición", "Anticiparte"); p = listOf(pct(56 + (a3 - 60) * 0.5 + (a4 - 60) * 0.2), pct(64 + (a3 - 60) * 0.4), pct(52 + (a3 - 60) * 0.6 + (a0 - 60) * 0.2)) }
+            5 -> { title = "¡Penal en contra!"; text = "El rival patea el penal. Elige hacia dónde te lanzas."
+                opts = listOf("Lanzarte a la izquierda", "Quedarte al centro", "Lanzarte a la derecha"); p = listOf(pct(30 + (a0 - 60) * 0.2), pct(24 + (a0 - 60) * 0.2), pct(30 + (a0 - 60) * 0.2)) }
+            else -> { title = "Mano a mano rival"; text = "Un delantero rival se queda solo contra ti."
+                opts = listOf("Achicar al delantero", "Esperar el disparo", "Salir con los pies"); p = listOf(pct(58 + (a3 - 60) * 0.4), pct(62 + (a0 - 60) * 0.4), pct(50 + (a2 - 60) * 0.5)) }
+        }
+        return LegendMoment(minute, title, text, opts, p, kind)
+    }
+
+    private fun momentKinds(): IntArray = when (pos) {
+        Pos.FWD -> if (rnd.nextBoolean()) intArrayOf(0, 1) else intArrayOf(0, 2)
+        Pos.MID -> if (rnd.nextBoolean()) intArrayOf(2, 0) else intArrayOf(1, 2)
+        Pos.DEF -> intArrayOf(3, 4)
+        Pos.GK -> intArrayOf(6, 5)
+    }
+
+    /** Resuelve la jugada pendiente con la opción elegida. Devuelve el texto del resultado. */
+    fun answerMoment(choice: Int): String {
+        val m = moment ?: return ""
+        val b = big ?: run { moment = null; return "" }
+        val i = choice.coerceIn(0, m.options.size - 1)
+        val ok = rnd.nextInt(100) < m.pcts[i]
+        val txt: String
+        if (m.kind <= 2) {
+            val assist = (m.kind == 0 && i == 2) || (m.kind == 2 && i == 2)
+            if (ok) {
+                b.extraTeamG++
+                if (assist) { b.extraA++; txt = "🅰 ¡Asistencia y gol del equipo!" } else { b.extraG++; txt = "⚽ ¡GOL!" }
+            } else { b.ratingAdj -= 0.3; txt = "❌ No sale: ${if (m.kind == 1) "¡falla el penal!" else "se pierde la ocasión."}" }
+        } else {
+            if (ok) { b.ratingAdj += if (m.kind == 5) 1.2 else 0.7; txt = if (m.kind == 5) "🧤 ¡PENAL PARADO!" else "🛡 ¡Lo cortas!" }
+            else { b.concede++; b.ratingAdj -= 0.9; txt = "❌ ¡Gol del rival!" }
+        }
+        b.notes.add("${m.minute}' ${m.title}: $txt")
+        b.idx++
+        moment = null
+        if (b.idx < b.kinds.size) {
+            moment = buildMoment(b.kinds[b.idx], 60 + rnd.nextInt(25))
+        } else {
+            big = null
+            fame += 3
+            finishMatch(b.gf, b.ga, b.home, b.rival, b.minutes, b.extraG, b.extraA, b.extraTeamG, b.concede, b.ratingAdj, b.notes.joinToString(" · "))
+        }
+        return txt
+    }
+
+    /** Juega el siguiente partido de liga. En los partidos importantes se detiene para que decidas jugadas. */
     fun playMatch(): String {
-        if (phase != 0 || event != null || matchNo >= MATCHES) return lastMatch
+        if (phase != 0 || event != null || moment != null || matchNo >= MATCHES) return lastMatch
         matchNo++
         val opp = Economy.tierMean[tier - 1] + rnd.nextGaussian() * 4.0
         val home = rnd.nextBoolean()
         val diff = clubStr - opp + (if (home) 2.0 else -1.0)
         val gf = poisson(1.3 * exp(0.05 * diff)); val ga = poisson(1.3 * exp(-0.05 * diff))
+        val rival = "${listOf("Real", "Atlético", "Deportivo", "Unión", "Sporting", "Racing").pick()} ${Countries.get(clubCountry)?.places?.pick() ?: "Norte"}"
+        var minutes = 0
+        if (injured == 0) {
+            val rel = ovr() - clubStr
+            val startP = when { rel >= 4 -> 1.0; rel >= -1 -> 0.9; rel >= -6 -> 0.55; else -> 0.2 }
+            minutes = if (morale < 25 && rnd.nextDouble() < 0.2) 0
+                else if (rnd.nextDouble() < startP) 60 + rnd.nextInt(31)
+                else if (rnd.nextDouble() < 0.5) 10 + rnd.nextInt(21) else 0
+        }
+        val label = bigLabelOf(matchNo)
+        if (label != null && injured == 0 && minutes > 0) {
+            val kinds = momentKinds()
+            big = LegendBig(gf, ga, minutes, home, rival, label, kinds)
+            moment = buildMoment(kinds[0], 20 + rnd.nextInt(25))
+            lastMatch = "⚔️ $label: ¡partido importante! Decide las jugadas clave."
+            return lastMatch
+        }
+        return finishMatch(gf, ga, home, rival, minutes, 0, 0, 0, 0, 0.0, "")
+    }
+
+    private fun finishMatch(gf0: Int, ga0: Int, home: Boolean, rival: String, minutes: Int, extraG: Int, extraA: Int, extraTeamG: Int, concede: Int, ratingAdj: Double, notes: String): String {
+        val gf = gf0 + extraTeamG; val ga = ga0 + concede
         val res = if (gf > ga) 1 else if (gf == ga) 0 else -1
         sPts += if (res == 1) 3 else if (res == 0) 1 else 0
         if (res == 1) sW++ else if (res == 0) sD++ else sL++
         morale = (morale + res * 2).coerceIn(0, 100)
-        val rival = "${listOf("Real", "Atlético", "Deportivo", "Unión", "Sporting", "Racing").pick()} ${Countries.get(clubCountry)?.places?.pick() ?: "Norte"}"
         val score = if (home) "$gf-$ga" else "$ga-$gf"
         var line = "J$matchNo · ${if (home) "$clubName $score $rival" else "$rival $score $clubName"}"
+        if (notes.isNotEmpty()) line += " · $notes"
 
-        var minutes = 0
         if (injured > 0) {
             injured--
             line += " · 🩹 lesionado (${injured} sem. más)"
             energy = (energy + 12).coerceAtMost(100)
         } else {
             val rel = ovr() - clubStr
-            val startP = when { rel >= 4 -> 1.0; rel >= -1 -> 0.9; rel >= -6 -> 0.55; else -> 0.2 }
-            minutes = if (morale < 25 && rnd.nextDouble() < 0.2) 0
-                else if (rnd.nextDouble() < startP) 60 + rnd.nextInt(31)
-                else if (rnd.nextDouble() < 0.5) 10 + rnd.nextInt(21) else 0
             if (minutes == 0) {
                 line += " · no jugaste"
                 morale = (morale - 2).coerceIn(0, 100)
@@ -203,14 +317,14 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
                 val f = (1.0 + rel * 0.05).coerceIn(0.5, 2.0) * minutes / 90.0
                 val sw = when (pos) { Pos.FWD -> 0.32; Pos.MID -> 0.13; Pos.DEF -> 0.04; Pos.GK -> 0.0 } * f
                 val aw = when (pos) { Pos.FWD -> 0.16; Pos.MID -> 0.22; Pos.DEF -> 0.09; Pos.GK -> 0.01 } * f
-                var g = 0; var a = 0
-                repeat(gf) { if (rnd.nextDouble() < sw) g++ else if (rnd.nextDouble() < aw) a++ }
-                var r = 6.0 + g * 1.1 + a * 0.6 + res * 0.35 + rel * 0.02 + (form - 60) * 0.005 + rnd.nextGaussian() * 0.6
+                var g = extraG; var a = extraA
+                repeat(gf0) { if (rnd.nextDouble() < sw) g++ else if (rnd.nextDouble() < aw) a++ }
+                var r = 6.0 + g * 1.1 + a * 0.6 + res * 0.35 + rel * 0.02 + (form - 60) * 0.005 + rnd.nextGaussian() * 0.6 + ratingAdj
                 if (ga == 0 && minutes >= 45) r += when (pos) { Pos.GK, Pos.DEF -> 0.8; Pos.MID -> 0.2; else -> 0.0 }
                 r = r.coerceIn(3.5, 10.0)
                 sApps++; sGoals += g; sAssists += a; sRating += r
                 apps++; goals += g; assists += a
-                form = (form * 0.8 + r * 10 * 0.2).coerceIn(20.0, 100.0.toDouble()).roundToInt().coerceIn(20, 100)
+                form = (form * 0.8 + r * 10 * 0.2).roundToInt().coerceIn(20, 100)
                 fame = (fame + ((r - 6.5) * 0.8 + g * 0.5).roundToInt()).coerceIn(0, 200)
                 morale = (morale + 1).coerceIn(0, 100)
                 line += " · ${minutes}' · ⭐ %.1f".format(r) + (if (g > 0) " · ⚽×$g" else "") + (if (a > 0) " · 🅰×$a" else "")
@@ -290,7 +404,7 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
     /** Juega varios partidos seguidos; se detiene ante una decisión o al acabar la temporada. */
     fun playMany(n: Int) {
         var i = 0
-        while (i < n && phase == 0 && event == null && matchNo < MATCHES) { playMatch(); i++ }
+        while (i < n && phase == 0 && event == null && moment == null && matchNo < MATCHES) { playMatch(); i++ }
     }
 
     // ------------------------------------------------------------------ fin de temporada

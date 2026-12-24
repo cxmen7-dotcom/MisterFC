@@ -96,8 +96,8 @@ class Game(seed: Long) : Serializable {
         while (!fired && now >= nextSlotAt && n < maxSlots) {
             applyBoosts(nextSlotAt)
             // con una sola jornada pendiente se puede jugar en vivo (pausa en el descanso)
-            val w = advance(startLive && n == 0 && now < nextSlotAt + intervalMs)
-            if (w.liveStarted) return CatchUp(emptyList(), null, 0, false)
+            val w = advance(startLive && now < nextSlotAt + intervalMs)
+            if (w.liveStarted) return CatchUp(reports, summary, n, false)
             w.userMatch?.let { reports.add(it) }
             if (w.seasonSummary != null) summary = w.seasonSummary
             nextSlotAt += intervalMs

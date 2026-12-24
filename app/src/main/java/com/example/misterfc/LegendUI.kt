@@ -12,6 +12,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.misterfc.engine.Countries
 import com.example.misterfc.engine.Legend
 import com.example.misterfc.engine.Pos
@@ -92,6 +94,29 @@ private fun LegendMain(l: Legend, tick: Int, touch: () -> Unit, onDelete: () -> 
             1 -> LegendTraining(l, touch)
             else -> LegendCareer(l, onDelete)
         }
+        val ctxM = LocalContext.current
+        l.moment?.let { m ->
+            Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxSize(), color = C.Bg.copy(alpha = 0.97f)) {
+                    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp)) {
+                        Text("⚔️ ${l.bigTitle()}", color = C.Dim, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(l.bigScore(), fontSize = 52.sp, fontFamily = Display, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
+                        Text("Minuto ${m.minute}'", color = C.Accent, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.height(12.dp))
+                        Text(m.title.uppercase(), color = C.Gold, fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                        Text(m.text, fontSize = 17.sp, modifier = Modifier.padding(vertical = 8.dp))
+                        Text("Elige la opción. El porcentaje es tu probabilidad de éxito.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                        for ((i, o) in m.options.withIndex()) {
+                            Button(onClick = { val r = l.answerMoment(i); android.widget.Toast.makeText(ctxM, r, android.widget.Toast.LENGTH_LONG).show(); touch() }, modifier = Modifier.fillMaxWidth().height(60.dp).padding(vertical = 4.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = if (i == 0) C.CardHi else C.Card, contentColor = C.Text)) {
+                                Text(o, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("${m.pcts[i]}%", color = C.Accent, fontWeight = FontWeight.ExtraBold, fontFamily = Display, fontSize = 22.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         l.event?.let { e ->
             AlertDialog(
                 onDismissRequest = {},
@@ -136,6 +161,7 @@ private fun LegendSeason(l: Legend, touch: () -> Unit) {
         MiniStat("Asist.", "${l.sAssists}", Color3, Modifier.weight(1f))
         MiniStat("Nota", if (l.sApps == 0) "—" else "%.1f".format(l.avgRating()), C.Accent, Modifier.weight(1f))
     }
+    l.nextBigLabel()?.let { Panel { Text("⚔️ Próximo partido: ${it}. Habrá jugadas clave en las que decides tú.", color = C.Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp) } }
     Panel {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Jornada ${l.matchNo}/${Legend.MATCHES}", fontWeight = FontWeight.Bold)

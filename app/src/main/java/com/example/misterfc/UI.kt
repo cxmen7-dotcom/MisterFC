@@ -388,7 +388,7 @@ fun AppRoot(vm: GameViewModel, onContinueAfterMatch: () -> Unit) {
             if (mo != null) key(System.identityHashCode(mo)) { MomentDialog(vm, g, mo) }
             else if (!g.liveInSecond()) HalftimeDialog(vm, g)
         }
-        if (vm.report == null) vm.catchUp?.let { CatchUpDialog(it, onContinueAfterMatch) }
+        if (vm.report == null && !g.liveActive()) vm.catchUp?.let { CatchUpDialog(it, onContinueAfterMatch) }
         val trophy = if (vm.report == null && vm.catchUp == null) g.pendingTrophy() else null
         if (trophy != null) key(System.identityHashCode(trophy)) { TrophyDialog(trophy, g) { vm.closeTrophy() } }
         if (vm.report == null && vm.catchUp == null && trophy == null && vm.summary == null && !g.liveActive()) {

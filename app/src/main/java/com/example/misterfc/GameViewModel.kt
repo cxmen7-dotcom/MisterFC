@@ -310,7 +310,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         val w = g.advanceNow()
         reportStart = 45
         report = w.userMatch
-        summary = w.seasonSummary
+        summary = w.seasonSummary ?: summary
         pendingAd = w.userMatch != null && w.adDue
         tick++
         save()
@@ -382,7 +382,11 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (report != null || summary != null || catchUp != null || g.liveActive()) return
         val r = g.runDue(startLive = liveHalftime) ?: return
-        if (g.liveActive()) { tick++; return }
+        if (g.liveActive()) {
+            // jornadas atrasadas ya simuladas: se muestran después del partido en vivo
+            if (r.slotsPlayed > 0) { catchUp = r; if (r.summary != null) summary = r.summary }
+            tick++; save(); return
+        }
         if (r.slotsPlayed == 1 && r.reports.size == 1) report = r.reports[0]
         else if (r.slotsPlayed > 1) catchUp = r
         if (r.summary != null) summary = r.summary

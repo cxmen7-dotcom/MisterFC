@@ -765,6 +765,7 @@ fun matchCalibrationSafe() {
     valueCheck()
     worldMarketCheck()
     legendCheck()
+    legendMomentCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1555,7 +1556,7 @@ fun worldMarketCheck() {
 fun legendCheck() {
     println("== Modo leyenda ==")
     var peaks = ArrayList<Int>(); var ages = ArrayList<Int>(); var gl = ArrayList<Int>(); var scores = ArrayList<Int>()
-    var errors = 0; var balones = 0; var withTitles = 0
+    var errors = 0; var balones = 0; var withTitles = 0; var bigMoments = 0
     for (k in 0 until 40) {
         val pos = Pos.values()[k % 4]
         val l = Legend("Jugador $k", 1 + k % 14, pos, 1000L + k)
@@ -1565,6 +1566,7 @@ fun legendCheck() {
                 if (l.phase == 0) {
                     l.chooseFocus(if (k % 3 == 0) 5 else Legend.FOCUS_REST.coerceAtMost(if (pos == Pos.FWD) 1 else if (pos == Pos.MID) 2 else 3))
                     if (l.event != null) l.answerEvent(k % 2)
+                    while (l.moment != null) { bigMoments++; l.answerMoment(k % 3) }
                     l.playMany(7)
                 } else {
                     // elige la oferta mejor pagada que no sea un descenso de nivel enorme
@@ -1580,6 +1582,7 @@ fun legendCheck() {
         if (l.trophies.isNotEmpty()) withTitles++
     }
     check(errors == 0, "sin excepciones")
+    check(bigMoments >= 40 * 8, "jugadas clave en partidos importantes ($bigMoments)")
     check(peaks.average() in 70.0..92.0, "media máxima razonable (${peaks.average()})")
     check(peaks.max() >= 80, "alguien llega a 80+ (${peaks.max()})")
     check(ages.all { it in 32..40 }, "retiros entre 32 y 40 (${ages.min()}-${ages.max()})")
@@ -1590,4 +1593,44 @@ fun legendCheck() {
     val back = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).readObject() as Legend
     check(back.matchNo == l.matchNo && back.ovr() == l.ovr() && back.log.size == l.log.size, "se guarda y se carga")
     back.playMany(5)
+}
+
+
+fun legUntil(l: Legend, n: Int) { var g = 0; while (l.matchNo < n && g++ < 200) { if (l.event != null) l.answerEvent(0); l.playMatch() } }
+
+fun legendMomentCheck() {
+    println("== Modo leyenda: jugadas clave ==")
+    val l = Legend("Clave", 1, Pos.FWD, 77L)
+    legUntil(l, 11)
+    check(l.moment == null && l.matchNo == 11 && l.nextBigLabel() == "Clásico", "el clásico es el siguiente (J${l.matchNo + 1})")
+    var guard = 0
+    while (l.moment == null && l.matchNo < 12 && guard++ < 3) l.playMatch()
+    if (l.moment != null) {
+        val m = l.moment!!
+        check(m.options.size == 3 && m.pcts.size == 3 && m.pcts.all { it in 8..92 }, "tres opciones con porcentajes (${m.pcts})")
+        check(l.playMatch() == l.lastMatch && l.matchNo == 12, "no se puede jugar otra con una jugada pendiente")
+        val before = l.sApps
+        l.answerMoment(0)
+        check(l.moment != null, "segunda jugada")
+        l.answerMoment(1)
+        check(l.moment == null && l.sApps == before + 1 && l.lastMatch.contains("J12"), "tras decidir el partido se cierra: ${l.lastMatch}")
+        // serialización a mitad de jugada
+    }
+    val l2 = Legend("Clave2", 2, Pos.GK, 78L); legUntil(l2, 11)
+    var g2 = 0; while (l2.moment == null && l2.matchNo < 12 && g2++ < 3) l2.playMatch()
+    if (l2.moment != null) {
+        val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(l2) }
+        val back = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).readObject() as Legend
+        check(back.moment != null && back.bigTitle().isNotEmpty(), "se guarda a mitad de partido importante")
+        back.answerMoment(2); back.answerMoment(0)
+        check(back.moment == null, "se puede seguir tras cargar")
+    }
+    // éxito más probable con mejor atributo
+    var okHi = 0; var okLo = 0
+    for (k in 0 until 300) {
+        val a = Legend("H$k", 1, Pos.FWD, 1000L + k); a.attr[1] = 90; legUntil(a, 11); a.playMatch()
+        val b = Legend("L$k", 1, Pos.FWD, 5000L + k); b.attr[1] = 40; legUntil(b, 11); b.playMatch()
+        if (a.moment != null && b.moment != null) { okHi += a.moment!!.pcts[0]; okLo += b.moment!!.pcts[0] }
+    }
+    check(okHi > okLo, "un mejor atributo da mejor porcentaje ($okHi vs $okLo)")
 }
