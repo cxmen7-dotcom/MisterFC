@@ -119,6 +119,8 @@ class Player(
 }
 
 class Sponsor(val name: String, val weekly: Int, var weeksLeft: Int, val winBonus: Int) : Serializable {
+    /** Temporadas restantes del contrato (0 = contrato antiguo medido en semanas). El pago `weekly` se cobra por partido jugado. */
+    var seasonsLeft = 0
     companion object { private const val serialVersionUID = 1L }
 }
 

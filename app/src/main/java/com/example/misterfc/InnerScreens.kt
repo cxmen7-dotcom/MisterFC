@@ -109,7 +109,7 @@ fun FinancePanel(vm: GameViewModel, g: Game) {
 // ---------------------------------------------------------------- patrocinadores
 
 @Composable
-private fun SponsorCard(name: String, weekly: String, bonus: String, weeks: Int, slotIcon: String, action: (@Composable () -> Unit)? = null) {
+private fun SponsorCard(name: String, weekly: String, bonus: String, contract: String, slotIcon: String, action: (@Composable () -> Unit)? = null) {
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(CircleShape).background(Brush.linearGradient(listOf(C.Accent.copy(alpha = 0.5f), C.CardHi))), contentAlignment = Alignment.Center) {
@@ -119,8 +119,9 @@ private fun SponsorCard(name: String, weekly: String, bonus: String, weeks: Int,
             Column(Modifier.weight(1f)) {
                 Text("$slotIcon $name", fontWeight = FontWeight.Bold, maxLines = 1)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    Tag("$weekly/sem", C.CardHi, C.Accent)
+                    Tag("$weekly/partido", C.CardHi, C.Accent)
                     Tag("🏆 $bonus", C.CardHi, C.Gold)
+                    Tag("📅 $contract", C.CardHi, C.Dim)
                 }
             }
         }
@@ -138,17 +139,17 @@ private fun SponsorCard(name: String, weekly: String, bonus: String, weeks: Int,
 fun SponsorsPage(vm: GameViewModel, g: Game) {
     val c = g.userClub
     val total = (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0)
-    HeroCard("Ingresos por patrocinio", "${g.money(total)}", sub = "por semana · 3 espacios: pecho, mangas y estadio")
+    HeroCard("Ingresos por patrocinio", "${g.money(total)}", sub = "por partido jugado · contratos por temporadas · 3 espacios: pecho, mangas y estadio")
     for (slot in 0..2) {
         val icon = when (slot) { 0 -> "👕"; 1 -> "💪"; else -> "🏟" }
         SectionTitle(when (slot) { 0 -> "Pecho · principal"; 1 -> "Mangas"; else -> "Estadio" })
         val s = g.sponsorOf(slot)
-        if (s != null) SponsorCard(s.name, g.money(s.weekly), g.money(s.winBonus), s.weeksLeft, icon)
+        if (s != null) SponsorCard(s.name, g.money(s.weekly), g.money(s.winBonus), g.sponsorContract(s), icon)
         else if (slot == 0) {
             if (g.sponsorOffers.isEmpty()) Text("Sin ofertas por ahora.", color = C.Dim)
             val best = g.sponsorOffers.maxOfOrNull { it.weekly } ?: 0
             g.sponsorOffers.forEachIndexed { i, o ->
-                SponsorCard(o.name, g.money(o.weekly), g.money(o.winBonus), o.weeksLeft, icon) {
+                SponsorCard(o.name, g.money(o.weekly), g.money(o.winBonus), g.sponsorContract(o), icon) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Button(onClick = { vm.doAction { it.chooseSponsor(i) } }) { Text("Firmar") }
                         if (o.weekly == best && g.sponsorOffers.size > 1) { Spacer(Modifier.width(8.dp)); Tag("⭐ La mejor", C.CardHi, C.Gold) }
@@ -159,7 +160,7 @@ fun SponsorsPage(vm: GameViewModel, g: Game) {
             Panel { Text("🔒 Necesitas prestigio ${g.slotRep(slot)} (tu club tiene ${c.reputation}). Sube de prestigio ganando y ascendiendo.", color = C.Dim, fontSize = 13.sp) }
         } else if (g.extraOffersSlot() == slot && g.extraOffers().isNotEmpty()) {
             g.extraOffers().forEachIndexed { i, o ->
-                SponsorCard(o.name, g.money(o.weekly), g.money(o.winBonus), o.weeksLeft, icon) {
+                SponsorCard(o.name, g.money(o.weekly), g.money(o.winBonus), g.sponsorContract(o), icon) {
                     Button(onClick = { vm.doAction { it.chooseExtraSponsor(i) } }) { Text("Firmar") }
                 }
             }

@@ -263,7 +263,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             MenuItem("🏗", "Instalaciones", "Estadio, entrenamiento, cantera, ojeo") { page = "facilities" },
             MenuItem("💰", "Finanzas", g.money(c.money)) { page = "finance" },
             MenuItem("🔁", "Mis transferencias", "${g.transferHistory().size} movimientos") { page = "transfers" },
-            MenuItem("🤝", "Patrocinadores", "${listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).size}/3 huecos · ${g.money((c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0))}/sem", if (c.sponsor == null) "Elegir" else "") { page = "sponsor" },
+            MenuItem("🤝", "Patrocinadores", "${listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).size}/3 huecos · ${g.money((c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0))}/partido", if (c.sponsor == null) "Elegir" else "") { page = "sponsor" },
             MenuItem("🧑‍🏫", "Cuerpo técnico", "Entrenador, físico, analista, cantera") { page = "staff" },
             MenuItem("🧠", "Árbol del técnico", "Nivel de habilidades · ${g.skillPoints()} puntos", if (g.skillPoints() > 0) "Mejorar" else "") { page = "skills" },
             MenuItem("📊", "Estadísticas y comparador", "Tiros, posesión y comparación de jugadores") { page = "stats" },

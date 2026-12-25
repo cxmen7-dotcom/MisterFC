@@ -640,6 +640,7 @@ class Game(seed: Long) : Serializable {
         val aw = lm?.a ?: sheet(away)
         for (c in listOf(home, away)) for (p in c.players) if (p.suspended > 0) p.suspended--
         val res = lm?.finish() ?: Sim.play(hs, aw, rnd, cup)
+        if (home.isUser || away.isUser) userPlayedF = true
         fx.homeGoals = res.homeGoals
         fx.awayGoals = res.awayGoals
         fx.penHome = res.penHome
@@ -879,7 +880,8 @@ class Game(seed: Long) : Serializable {
         refreshFreeAgents()
         if (careerStarted && slotIndex % 3 == 0) genLoanOffers()
         for (c in clubs) {
-            val income = (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0) + Economy.tv[c.tier - 1] + shopWeekly(c) + (if (c.isUser) namingWeekly() else 0)
+            val sponsorIncome = if (c.isUser && !userPlayedF) 0 else (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0)
+            val income = sponsorIncome + Economy.tv[c.tier - 1] + shopWeekly(c) + (if (c.isUser) namingWeekly() else 0)
             val wages = c.players.sumOf { it.wage }
             val upkeep = Economy.upkeep(c) + staffWages(c) + commercialUpkeep(c)
             c.money += (income - wages - upkeep).toLong()
@@ -887,7 +889,7 @@ class Game(seed: Long) : Serializable {
 
             val sp = c.sponsor
             if (sp != null) {
-                sp.weeksLeft--
+                if (!(c.isUser && sp.seasonsLeft > 0)) sp.weeksLeft--
                 if (sp.weeksLeft <= 0) {
                     if (c.isUser) {
                         c.sponsor = null
@@ -907,7 +909,7 @@ class Game(seed: Long) : Serializable {
             }
             for (sp2 in listOf(c.sponsor2, c.sponsor3)) {
                 if (sp2 != null) {
-                    sp2.weeksLeft--
+                    if (!(c.isUser && sp2.seasonsLeft > 0)) sp2.weeksLeft--
                     if (sp2.weeksLeft <= 0) {
                         if (c.sponsor2 === sp2) c.sponsor2 = null else c.sponsor3 = null
                         if (c.isUser) log("Terminó el contrato de ${sp2.name}. Puedes firmar otro en Más > Patrocinador.")
@@ -921,6 +923,7 @@ class Game(seed: Long) : Serializable {
                 if (c.money < 0) c.money = 0
             }
         }
+        userPlayedF = false
         marketWeek()
         if (slotIndex == calendar.size - 5 && careerStarted) {
             val ending = userClub.players.filter { it.contract <= 1 }
@@ -1461,12 +1464,21 @@ class Game(seed: Long) : Serializable {
     private fun sponsorOffersFor(c: Club): List<Sponsor> {
         val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0) * (if (c.isUser) USER_SPONSOR_MULT else 1.0)
         val names = Names.sponsors.shuffled(rnd)
+        if (c.isUser) return userSponsorOffers(names, base, 0.6, 0.25)
         return listOf(
             Sponsor(names[0], (base * 1.15).toInt(), 12, (base * 0.6).toInt()),
             Sponsor(names[1], base.toInt(), 23, (base * 0.25).toInt()),
             Sponsor(names[2], (base * 0.9).toInt(), 46, 0)
         )
     }
+
+    /** Ofertas del usuario: contratos de 1, 2 y 3 temporadas; pagan por cada partido jugado (los cortos pagan más y dan bono). */
+    private fun userSponsorOffers(names: List<String>, base: Double, bonus1: Double, bonus2: Double): List<Sponsor> {
+        fun mk(n: String, k: Double, seasons: Int, b: Double) = Sponsor(n, (base * k).toInt(), 999, (base * b).toInt()).also { it.seasonsLeft = seasons }
+        return listOf(mk(names[0], 1.9, 1, bonus1), mk(names[1], 1.7, 2, bonus2), mk(names[2], 1.5, 3, 0.0))
+    }
+
+    fun sponsorContract(s: Sponsor): String = if (s.seasonsLeft > 0) (if (s.seasonsLeft == 1) "1 temporada" else "${s.seasonsLeft} temporadas") else "${s.weeksLeft} sem."
 
     fun chooseSponsor(index: Int): OfferResult {
         if (sponsorOffers.isEmpty() || userClub.sponsor != null) return OfferResult(false, "No hay ofertas pendientes")
@@ -1672,6 +1684,19 @@ class Game(seed: Long) : Serializable {
 
         for (c in clubs) if (!c.isUser) maintainSquad(c)
         rival()?.let { r -> if ((season + 1) / 3 != season / 3) { val nc = coachOf(r, season + 1); pushPress("👔", "${nc.name} es el nuevo DT de ${r.name}", "Tu rival cambia de entrenador: ${nc.trait.lowercase()}, estilo ${r.style.label.lowercase()}.") } }
+        run {
+            val u = userClub
+            for (slot in 0..2) {
+                val sp = sponsorOf(slot) ?: continue
+                if (sp.seasonsLeft <= 0) continue
+                sp.seasonsLeft--
+                if (sp.seasonsLeft <= 0) {
+                    when (slot) { 0 -> u.sponsor = null; 1 -> u.sponsor2 = null; else -> u.sponsor3 = null }
+                    if (slot == 0) { sponsorOffers = ArrayList(sponsorOffersFor(u)); log("Terminó tu contrato con ${sp.name}. Elige patrocinador principal en Más > Patrocinadores.") }
+                    else log("Terminó el contrato de ${sp.name}. Puedes firmar otro en Más > Patrocinadores.")
+                }
+            }
+        }
         season++
         slotIndex = 0
         offers.clear()
@@ -2864,6 +2889,7 @@ class Game(seed: Long) : Serializable {
     // ------------------------------------------------------------------ patrocinadores extra
 
     val extraSlotNames: List<String> get() = SLOT_NAMES
+    private var userPlayedF = false
     private var extraOffersF: ArrayList<Sponsor>? = null
     private var extraOffersSlotF = 0
     fun extraOffers(): List<Sponsor> = extraOffersF ?: emptyList()
@@ -2882,11 +2908,7 @@ class Game(seed: Long) : Serializable {
         val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0) * k * USER_SPONSOR_MULT
         val taken = listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).map { it.name }.toSet()
         val names = Names.sponsors.filter { it !in taken }.shuffled(rnd)
-        extraOffersF = arrayListOf(
-            Sponsor(names[0], (base * 1.15).toInt(), 12, (base * 0.5).toInt()),
-            Sponsor(names[1], base.toInt(), 23, (base * 0.2).toInt()),
-            Sponsor(names[2], (base * 0.9).toInt(), 46, 0)
-        )
+        extraOffersF = ArrayList(userSponsorOffers(names, base, 0.5, 0.2))
         extraOffersSlotF = slot
         return OfferResult(true, "Tienes 3 ofertas para ${extraSlotNames[slot]}.")
     }
@@ -3812,6 +3834,7 @@ class Game(seed: Long) : Serializable {
         if (cup.userIn) prize += b * 1.0
         fun match(a: IT, c: IT, tag: String): IT {
             val res = Sim.play(sheet(a.club), sheet(c.club), rnd, true)
+            if (a.club.isUser || c.club.isUser) userPlayedF = true
             val all = HashMap<Int, Player>(); for (p in a.club.players + c.club.players) all[p.id] = p
             for ((pid, mins) in res.minutes) if (mins > 0 && pid in myIds) all[pid]?.let { p ->
                 p.xp += 6
@@ -3907,6 +3930,7 @@ class Game(seed: Long) : Serializable {
 
         fun match(a: IT, c: IT, ko: Boolean, tag: String): IT? {
             val res = Sim.play(sheet(a.club), sheet(c.club), rnd, ko)
+            if (a.club.isUser || c.club.isUser) userPlayedF = true
             val all = HashMap<Int, Player>(); for (p in a.club.players + c.club.players) all[p.id] = p
             for ((pid, mins) in res.minutes) if (mins > 0 && pid in myIds) all[pid]?.let { p ->
                 p.xp += 5

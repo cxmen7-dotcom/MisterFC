@@ -1142,13 +1142,13 @@ fun SponsorPanel(vm: GameViewModel, g: Game) {
         val sp = c.sponsor
         if (sp != null) Panel {
             Text(sp.name, fontWeight = FontWeight.Bold)
-            Text("${g.money(sp.weekly)}/sem · bono por victoria ${g.money(sp.winBonus)} · ${sp.weeksLeft} sem. restantes", fontSize = 13.sp, color = C.Dim)
+            Text("${g.money(sp.weekly)}/partido · bono por victoria ${g.money(sp.winBonus)} · ${g.sponsorContract(sp)}", fontSize = 13.sp, color = C.Dim)
         } else {
             if (g.sponsorOffers.isEmpty()) Text("Sin ofertas por ahora.", color = C.Dim)
             g.sponsorOffers.forEachIndexed { i, s ->
                 Panel {
                     Text(s.name, fontWeight = FontWeight.Bold)
-                    Text("${g.money(s.weekly)}/sem · bono por victoria ${g.money(s.winBonus)} · ${s.weeksLeft} sem.", fontSize = 13.sp, color = C.Dim)
+                    Text("${g.money(s.weekly)}/partido · bono por victoria ${g.money(s.winBonus)} · ${g.sponsorContract(s)}", fontSize = 13.sp, color = C.Dim)
                     Button(onClick = { vm.doAction { it.chooseSponsor(i) } }, modifier = Modifier.padding(top = 6.dp)) { Text("Firmar") }
                 }
             }
