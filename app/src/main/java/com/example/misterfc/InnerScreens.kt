@@ -125,12 +125,6 @@ private fun SponsorCard(name: String, weekly: String, bonus: String, contract: S
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SmallBar((weeks / 46f).coerceIn(0f, 1f), C.Accent, Modifier.weight(1f), 6)
-            Spacer(Modifier.width(8.dp))
-            Text("$weeks sem.", color = C.Dim, fontSize = 11.sp)
-        }
         if (action != null) { Spacer(Modifier.height(8.dp)); action() }
     }
 }

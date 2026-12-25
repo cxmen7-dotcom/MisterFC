@@ -2703,17 +2703,19 @@ class Game(seed: Long) : Serializable {
                     if (w.add(e.id)) out.add("🎁 Te regalan a ${e.pname.ifBlank { "un jugador especial" }}, pero tu plantilla está llena: libera un hueco y se unirá solo.")
                     continue
                 }
-                val pos = Pos.values().firstOrNull { it.name.equals(e.pos, true) || it.label.equals(e.pos, true) } ?: Pos.MID
+                val spot = Spot.values().firstOrNull { it.name.equals(e.pos.trim(), true) }
+                val pos = spot?.line ?: Pos.values().firstOrNull { it.name.equals(e.pos, true) || it.label.equals(e.pos, true) } ?: Pos.MID
                 val ovr = e.ovr.coerceIn(20, 99)
                 val pot = e.pot.coerceIn(ovr, 99)
                 val nat = if (Countries.get(e.nat) != null) e.nat else country
                 val nm = e.pname.trim().take(24).ifBlank { genName(nat) }
                 val p = Player(nextPlayerId++, nm, e.age.coerceIn(15, 42), pos, ovr, pot, 0, 3, uc.id)
                 p.nat = nat
+                if (spot != null) p.spotPref = spot.ordinal + 1
                 p.wage = Economy.wageFor(p)
                 uc.players.add(p)
                 set.add(e.id)
-                val msg = "🎁 ¡Jugador especial! ${p.name} (${p.pos.label}, media ${p.ovr}, pot ${p.pot}, ${p.age} años) se une a tu club."
+                val msg = "🎁 ¡Jugador especial! ${p.name} (${Spots.primary(p).label}, media ${p.ovr}, pot ${p.pot}, ${p.age} años) se une a tu club."
                 log(msg); out.add(msg)
                 continue
             }

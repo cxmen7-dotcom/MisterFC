@@ -97,6 +97,8 @@ class Player(
     var injCount = 0
     /** Caché de posiciones (no se guarda; se recalcula a partir del id). */
     @Transient var spotCode = 0
+    /** Posición principal fijada a mano (índice de Spot + 1, 0 = se calcula sola). Se usa en jugadores regalados desde la consola. */
+    var spotPref = 0
     /** Posición que está aprendiendo (índice de Spot + 1, 0 = ninguna), su avance (0..100) y las ya aprendidas (máscara de bits). */
     var learnSpot = 0
     var learnProg = 0

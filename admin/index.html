@@ -102,7 +102,12 @@
             <option value="13">🇩🇪 Alemania</option><option value="14">🇫🇷 Francia</option>
           </select></div>
         <div><label>Posición</label>
-          <select id="ppos"><option value="GK">Portero</option><option value="DEF">Defensa</option><option value="MID" selected>Mediocampista</option><option value="FWD">Delantero</option></select></div>
+          <select id="ppos">
+            <optgroup label="Portero"><option value="POR">POR · Portero</option></optgroup>
+            <optgroup label="Defensas"><option value="LTI">LTI · Lateral izquierdo</option><option value="DFC">DFC · Defensa central</option><option value="LTD">LTD · Lateral derecho</option></optgroup>
+            <optgroup label="Mediocampistas"><option value="MCD">MCD · Mediocentro defensivo</option><option value="MI">MI · Mediocentro izquierdo</option><option value="MC" selected>MC · Mediocentro</option><option value="MD">MD · Mediocentro derecho</option><option value="MCO">MCO · Mediocentro ofensivo</option></optgroup>
+            <optgroup label="Delanteros"><option value="EI">EI · Extremo izquierdo</option><option value="ED">ED · Extremo derecho</option><option value="DC">DC · Delantero centro</option></optgroup>
+          </select></div>
       </div>
       <div class="row">
         <div><label>Edad (15–42)</label><input id="page" type="number" min="15" max="42" value="19"></div>
@@ -192,11 +197,12 @@ const TYPE = {
   training_xp: ['⚡', 'Entrenamiento'], gate_income: ['🎟', 'Taquilla'], prize_money: ['🏆', 'Premios'],
   transfer_discount: ['🏷', 'Fichajes'], announcement: ['📢', 'Anuncio'], gift_money: ['🎁', 'Regalo'], gift_player: ['⭐', 'Jugador especial']
 };
+const POSN = {POR:'Portero',LTI:'Lateral izquierdo',DFC:'Defensa central',LTD:'Lateral derecho',MCD:'Mediocentro defensivo',MI:'Mediocentro izquierdo',MC:'Mediocentro',MD:'Mediocentro derecho',MCO:'Mediocentro ofensivo',EI:'Extremo izquierdo',ED:'Extremo derecho',DC:'Delantero centro',GK:'Portero',DEF:'Defensa',MID:'Mediocampista',FWD:'Delantero'};
 function effect(e) {
   const m = Number(e.multiplier) || 1;
   if (e.type === 'transfer_discount') return 'Fichajes −' + Math.round((1 - m) * 100) + '%';
   if (e.type === 'announcement') return 'Solo anuncio';
-  if (e.type === 'gift_player') return e.pname + ' (' + e.pos + ', ' + e.age + ' años, media ' + e.ovr + ', pot ' + e.pot + ') → ' + (e.target ? 'código ' + e.target : 'todos los jugadores');
+  if (e.type === 'gift_player') return e.pname + ' (' + (POSN[e.pos] || e.pos) + ', ' + e.age + ' años, media ' + e.ovr + ', pot ' + e.pot + ') → ' + (e.target ? 'código ' + e.target : 'todos los jugadores');
   if (e.type === 'gift_money') return '€' + Number(e.amount || 0).toLocaleString('es') + ' → ' + (e.target ? 'código ' + e.target : 'todos los jugadores');
   return (TYPE[e.type] ? TYPE[e.type][1] : e.type) + ' ×' + m;
 }

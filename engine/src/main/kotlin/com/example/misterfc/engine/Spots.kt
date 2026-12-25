@@ -54,7 +54,8 @@ object Spots {
 
     private fun compute(p: Player): Int {
         val r = java.util.Random(p.id * 7919L + 13L)
-        val prim: Spot = when (p.pos) {
+        val pref = if (p.spotPref > 0) Spot.values().getOrNull(p.spotPref - 1) else null
+        val prim: Spot = if (pref != null && pref.line == p.pos) pref else when (p.pos) {
             Pos.GK -> Spot.POR
             Pos.DEF -> pickW(r, listOf(Spot.LTI, Spot.DFC, Spot.LTD), doubleArrayOf(22.0, 52.0, 26.0))
             Pos.MID -> pickW(r, listOf(Spot.MCD, Spot.MC, Spot.MCO, Spot.MI, Spot.MD), doubleArrayOf(22.0, 28.0, 18.0, 16.0, 16.0))

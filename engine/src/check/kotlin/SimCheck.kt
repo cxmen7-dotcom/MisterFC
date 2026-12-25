@@ -767,6 +767,7 @@ fun matchCalibrationSafe() {
     legendCheck()
     legendMomentCheck()
     legendLifeCheck()
+    spotPrefCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1715,4 +1716,17 @@ fun legendLifeCheck() {
         legAnswerAll(back, 0)
         check(back.wc != null && back.wc!!.played >= 1, "se puede seguir tras cargar")
     } else println("  (sin Mundial en la prueba de serialización)")
+}
+
+fun spotPrefCheck() {
+    println("== Posición fijada (regalo de consola) ==")
+    for ((spot, line) in listOf(Spot.EI to Pos.FWD, Spot.LTD to Pos.DEF, Spot.MCO to Pos.MID, Spot.POR to Pos.GK)) {
+        val p = Player(9000 + spot.ordinal, "X", 20, line, 80, 90, 0, 3, 0)
+        p.spotPref = spot.ordinal + 1
+        check(Spots.primary(p) == spot, "posición fijada ${spot.label}")
+        check(Spots.fit(p, spot) == 1.0, "rinde 100% en ${spot.label}")
+    }
+    val q = Player(9100, "Y", 20, Pos.FWD, 80, 90, 0, 3, 0)
+    q.spotPref = Spot.DFC.ordinal + 1   // incoherente: se ignora
+    check(Spots.primary(q).line == Pos.FWD, "posición incoherente se ignora")
 }
