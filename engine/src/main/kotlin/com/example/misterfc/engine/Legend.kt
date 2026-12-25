@@ -21,6 +21,7 @@ class LegendMoment(val minute: Int, val title: String, val text: String, val opt
 class LegendBig(
     val gf: Int, val ga: Int, val minutes: Int, val home: Boolean, val rival: String, val label: String, val kinds: IntArray
 ) : Serializable {
+    var wc = false
     var idx = 0
     var extraG = 0
     var extraA = 0
@@ -28,6 +29,20 @@ class LegendBig(
     var concede = 0
     var ratingAdj = 0.0
     val notes = ArrayList<String>()
+    companion object { private const val serialVersionUID = 1L }
+}
+
+/** Mundial con tu selección: grupos (3 partidos) y eliminatorias (octavos, cuartos, semifinal y final). */
+class LegendWC(val nation: String, val flag: String, val str: Int, val year: Int) : Serializable {
+    var played = 0
+    var pts = 0
+    var done = false
+    var champion = false
+    var result = ""
+    var rSum = 0.0
+    var rN = 0
+    val log = ArrayList<String>()
+    fun stageLabel(): String = when { played < 3 -> "Grupos · jornada ${played + 1}"; played == 3 -> "Octavos de final"; played == 4 -> "Cuartos de final"; played == 5 -> "Semifinal"; else -> "Final" }
     companion object { private const val serialVersionUID = 1L }
 }
 
@@ -46,6 +61,8 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
     companion object {
         private const val serialVersionUID = 1L
         const val MATCHES = 38
+        private val partnerNames = listOf("Valeria", "Camila", "Lucía", "Mariana", "Sofía", "Daniela", "Andrea", "Paula", "Gabriel", "Nicolás", "Mateo", "Santiago")
+        private val brands = listOf("Rayo Sport", "Titán Boots", "Kinetic", "Aurora Wear", "Volta Energy", "Nimbus", "Zenit Botines")
         const val FOCUS_REST = 5
 
         fun attrNames(pos: Pos): List<String> =
@@ -126,6 +143,23 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
     var event: LegendEvent? = null; private set
     var lastMatch = ""; private set
 
+    // vida personal, patrocinio y Mundial (campos nuevos: valores por defecto seguros para partidas antiguas)
+    var partner: String? = null; private set
+    /** 0 soltero, 1 pareja, 2 casado. */
+    var rel = 0; private set
+    var kids = 0; private set
+    var bond = 0; private set
+    var sponsor: String? = null; private set
+    var sponsorPay = 0; private set
+    var sponsorLeft = 0; private set
+    var charity = 0; private set
+    var wcPlayed = 0; private set
+    var wcGoals = 0; private set
+    var wc: LegendWC? = null; private set
+    private var pendingName: String? = null
+    private var lastRank = 0
+    private var pendingMove = 0
+
     init {
         val target = 51 + rnd.nextInt(7)
         val w = weights(pos)
@@ -200,7 +234,7 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
     fun nextBigLabel(): String? = if (phase == 0 && matchNo < MATCHES) bigLabelOf(matchNo + 1) else null
 
     /** Título de la jugada pendiente: partido, rival y marcador provisional. */
-    fun bigTitle(): String = big?.let { "${it.label} · J$matchNo · ${if (it.home) "$clubName vs ${it.rival}" else "${it.rival} vs $clubName"}" } ?: ""
+    fun bigTitle(): String = big?.let { if (it.wc) "${it.label} · ${wc?.flag ?: ""} ${wc?.nation ?: ""} vs ${it.rival}" else "${it.label} · J$matchNo · ${if (it.home) "$clubName vs ${it.rival}" else "${it.rival} vs $clubName"}" } ?: ""
 
     fun bigScore(): String = big?.let { if (it.home) "${it.gf + it.extraTeamG}-${it.ga + it.concede}" else "${it.ga + it.concede}-${it.gf + it.extraTeamG}" } ?: ""
 
@@ -250,7 +284,12 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
                 if (assist) { b.extraA++; txt = "🅰 ¡Asistencia y gol del equipo!" } else { b.extraG++; txt = "⚽ ¡GOL!" }
             } else { b.ratingAdj -= 0.3; txt = "❌ No sale: ${if (m.kind == 1) "¡falla el penal!" else "se pierde la ocasión."}" }
         } else {
-            if (ok) { b.ratingAdj += if (m.kind == 5) 1.2 else 0.7; txt = if (m.kind == 5) "🧤 ¡PENAL PARADO!" else "🛡 ¡Lo cortas!" }
+            if (ok) {
+                b.ratingAdj += if (m.kind == 5) 1.2 else 0.7
+                val saved = b.ga + b.concede > 0
+                if (saved) b.concede--
+                txt = (if (m.kind == 5) "🧤 ¡PENAL PARADO!" else "🛡 ¡Lo cortas!") + (if (saved) " Evitas un gol." else "")
+            }
             else { b.concede++; b.ratingAdj -= 0.9; txt = "❌ ¡Gol del rival!" }
         }
         b.notes.add("${m.minute}' ${m.title}: $txt")
@@ -260,8 +299,9 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
             moment = buildMoment(b.kinds[b.idx], 60 + rnd.nextInt(25))
         } else {
             big = null
-            fame += 3
-            finishMatch(b.gf, b.ga, b.home, b.rival, b.minutes, b.extraG, b.extraA, b.extraTeamG, b.concede, b.ratingAdj, b.notes.joinToString(" · "))
+            if (!b.wc) fame += 3
+            if (b.wc) finishWcMatch(b.gf, b.ga, b.rival, b.label, b.minutes, b.extraG, b.extraA, b.extraTeamG, b.concede, b.ratingAdj, b.notes.joinToString(" · "))
+            else finishMatch(b.gf, b.ga, b.home, b.rival, b.minutes, b.extraG, b.extraA, b.extraTeamG, b.concede, b.ratingAdj, b.notes.joinToString(" · "))
         }
         return txt
     }
@@ -273,7 +313,9 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
         val opp = Economy.tierMean[tier - 1] + rnd.nextGaussian() * 4.0
         val home = rnd.nextBoolean()
         val diff = clubStr - opp + (if (home) 2.0 else -1.0)
-        val gf = poisson(1.3 * exp(0.05 * diff)); val ga = poisson(1.3 * exp(-0.05 * diff))
+        val lamF = 1.3 * exp(0.05 * diff)
+        val lamA = 1.3 * exp(-0.05 * diff)
+        var gf = poisson(lamF); var ga = poisson(lamA)
         val rival = "${listOf("Real", "Atlético", "Deportivo", "Unión", "Sporting", "Racing").pick()} ${Countries.get(clubCountry)?.places?.pick() ?: "Norte"}"
         var minutes = 0
         if (injured == 0) {
@@ -286,6 +328,10 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
         val label = bigLabelOf(matchNo)
         if (label != null && injured == 0 && minutes > 0) {
             val kinds = momentKinds()
+            // las jugadas de ataque suman goles: se compensa para que el partido no sea más fácil que otro
+            val nAtt = kinds.count { it <= 2 }
+            if (nAtt > 0) gf = poisson(max(0.3, lamF - 0.3 * nAtt))
+            if (kinds.contains(5)) ga = poisson(max(0.3, lamA - 0.5))
             big = LegendBig(gf, ga, minutes, home, rival, label, kinds)
             moment = buildMoment(kinds[0], 20 + rnd.nextInt(25))
             lastMatch = "⚔️ $label: ¡partido importante! Decide las jugadas clave."
@@ -339,6 +385,8 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
             if (focus in 0..4 && injured == 0) train[focus] += if (energy >= 50) 3 else 2
         }
         money += wage
+        if (sponsor != null) money += sponsorPay
+        if (rel >= 1) { if (bond >= 60) morale = (morale + 1).coerceAtMost(100) else if (bond < 30) morale = (morale - 1).coerceAtLeast(0) }
         lastMatch = line
         note(line)
 
@@ -375,17 +423,38 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
 
     // ------------------------------------------------------------------ decisiones
 
+    private fun sponsorFor(): Int = max(10, (wage * (0.15 + fame * 0.003)).roundToInt())
+
     private fun makeEvent(): LegendEvent {
-        val id = rnd.nextInt(6)
+        val c = ArrayList<Int>()
+        c.addAll(listOf(0, 1, 2, 3, 5))
+        if (sponsor == null && fame >= 10) { c.add(4); c.add(4) }
+        if (rel == 0 && age >= 19) { c.add(6); c.add(6) }
+        if (rel == 1 && bond >= 50) { c.add(7); c.add(7) }
+        if (rel >= 1 && kids < 4 && age >= 22 && bond >= 40) c.add(8)
+        if (rel >= 1) { c.add(9); if (bond < 50) { c.add(9); c.add(9) } }
+        if (fame >= 25) c.add(10)
+        if (money >= wage.toLong() * 10 && charity < 3) c.add(11)
+        val id = c.pick()
         return when (id) {
             0 -> LegendEvent(0, "El técnico te cita", "Dice que quieres más minutos, ¿qué le respondes?", listOf("Trabajaré más duro", "Exijo ser titular", "Me da igual"))
             1 -> LegendEvent(1, "Fiesta de cumpleaños", "Tus amigos te invitan a una gran fiesta la noche antes del partido.", listOf("Ir y disfrutar", "Quedarte descansando", "Ir un rato"))
             2 -> LegendEvent(2, "Entrevista", "Un periodista te pregunta por tu futuro en el club.", listOf("Estoy feliz aquí", "Sueño con un grande", "Sin comentarios"))
             3 -> LegendEvent(3, "Entrenamiento extra", "Un exjugador famoso se ofrece a entrenarte en privado.", listOf("Aceptar (cuesta dinero)", "Rechazar"))
-            4 -> LegendEvent(4, "Patrocinio personal", "Una marca de botines quiere ficharte como imagen.", listOf("Firmar", "Rechazar por centrarme en jugar"))
+            4 -> { val br = brands.pick(); pendingName = br; val pay = sponsorFor()
+                LegendEvent(4, "Patrocinio personal", "$br quiere ficharte como imagen por 2 temporadas: ${fm(pay)} por partido.", listOf("Firmar", "Rechazar por centrarme en jugar")) }
+            6 -> { val nm = partnerNames.pick(); pendingName = nm
+                LegendEvent(6, "Alguien especial", "Conoces a $nm en una cena de amigos. Hay química.", listOf("Invitar a un café", "Concentrarte en el fútbol")) }
+            7 -> LegendEvent(7, "La gran pregunta", "Tu relación con ${partner ?: "tu pareja"} va muy bien. ¿Das el paso?", listOf("Pedir matrimonio (cuesta ahorros)", "Esperar un poco más"))
+            8 -> LegendEvent(8, "¡Un bebé en camino!", "${partner ?: "Tu pareja"} te da la noticia. Tu vida va a cambiar.", listOf("Compartirlo con todos", "Vivirlo en familia"))
+            9 -> LegendEvent(9, "Crisis de pareja", "${partner ?: "Tu pareja"} siente que casi no estás en casa.", listOf("Dedicarle tiempo", "Seguir con tu rutina", "Hacerle un regalo caro"))
+            10 -> LegendEvent(10, "Escándalo en la prensa", "Una foto tuya sale en portada y los rumores corren.", listOf("Pedir disculpas", "Contraatacar a la prensa", "Ignorarlo"))
+            11 -> LegendEvent(11, "Tu fundación", "Quieres devolver algo a tu barrio. Una fundación benéfica costaría ${fm((wage * 8L).toInt())}.", listOf("Crear la fundación", "Ahora no"))
             else -> LegendEvent(5, "Rumor de traspaso", "La prensa dice que un club grande te sigue.", listOf("Alimentar el rumor", "Desmentirlo", "Ignorarlo"))
         }
     }
+
+    private fun breakup() { rel = 0; partner = null; bond = 0; morale = (morale - 15).coerceAtLeast(0); note("💔 Tu relación se termina.") }
 
     fun answerEvent(choice: Int) {
         val e = event ?: return
@@ -395,9 +464,29 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
             1 -> when (choice) { 0 -> { morale += 10; energy -= 25; form -= 6 }; 1 -> { energy = 100; morale -= 2 }; else -> { morale += 4; energy -= 8 } }
             2 -> when (choice) { 0 -> { morale += 6; fame += 1 }; 1 -> { fame += 5; morale -= 8 }; else -> { } }
             3 -> if (choice == 0) { val cost = wage.toLong() * 3; if (money >= cost) { money -= cost; train[mainAttr()] += 25; for (i in 0..4) train[i] += 4 } else morale -= 2 }
-            4 -> if (choice == 0) { money += wage.toLong() * 6; fame += 3; morale += 2 } else { morale += 1 }
+            4 -> if (choice == 0) {
+                val br = pendingName ?: "Rayo Sport"
+                sponsor = br; sponsorPay = sponsorFor(); sponsorLeft = 2; fame += 3; morale += 2
+                note("🤝 Firmas con $br: ${fm(sponsorPay)} por partido")
+            } else { morale += 1 }
+            6 -> if (choice == 0) { rel = 1; partner = pendingName ?: "Alex"; bond = 60; morale += 8; note("❤️ Empiezas una relación con $partner") }
+            7 -> if (choice == 0) { money = max(0L, money - wage.toLong() * 5); rel = 2; bond = 80; morale += 12; fame += 3; note("💍 ¡Te casas con $partner!") } else bond -= 5
+            8 -> { kids++; energy -= 6; form -= 2; if (choice == 0) { fame += 2; morale += 10 } else { bond += 8; morale += 8 }; note("👶 Tu familia crece: $kids hijo(s)") }
+            9 -> when (choice) {
+                0 -> { bond += 15; energy -= 10 }
+                1 -> { bond -= 15; morale -= 5 }
+                else -> { val cost = wage.toLong() * 2; if (money >= cost) { money -= cost; bond += 10 } else bond += 3 }
+            }
+            10 -> when (choice) {
+                0 -> { fame -= 2; morale += 2 }
+                1 -> if (rnd.nextDouble() < 0.5) { fame += 4; morale -= 4 } else { fame -= 6; morale -= 10; if (sponsor != null) { note("🤝 ${sponsor} rompe tu patrocinio"); sponsor = null; sponsorLeft = 0 } }
+                else -> fame -= 4
+            }
+            11 -> if (choice == 0) { money = max(0L, money - wage.toLong() * 8); charity++; fame += 6; morale += 6; note("🤝 Creas tu fundación benéfica") }
             else -> when (choice) { 0 -> { fame += 5; morale -= 3 }; 1 -> { morale += 3 }; else -> { } }
         }
+        bond = bond.coerceIn(0, 100)
+        if (rel >= 1 && bond <= 0) breakup()
         morale = morale.coerceIn(0, 100); energy = energy.coerceIn(10, 100); fame = fame.coerceIn(0, 200); form = form.coerceIn(20, 100)
     }
 
@@ -405,6 +494,91 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
     fun playMany(n: Int) {
         var i = 0
         while (i < n && phase == 0 && event == null && moment == null && matchNo < MATCHES) { playMatch(); i++ }
+    }
+
+    // ------------------------------------------------------------------ Mundial
+
+    fun wcActive(): Boolean = phase == 1 && (wc?.let { !it.done } ?: false)
+
+    /** Juega el siguiente partido del Mundial. Con minutos, decides jugadas clave. */
+    fun wcPlay(): String {
+        val w = wc ?: return ""
+        if (!wcActive() || moment != null || event != null) return ""
+        val st = w.played
+        val label = w.stageLabel()
+        val oppMean = when { st < 3 -> 62.0; st == 3 -> 66.0; st == 4 -> 69.0; st == 5 -> 72.0; else -> 74.0 }
+        val opp = oppMean + rnd.nextGaussian() * 2.5
+        val starter = ovr() >= w.str - 4
+        val mine = w.str + (if (starter) (ovr() - w.str) * 0.35 else 0.0)
+        val diff = mine - opp
+        val lamF = 1.25 * exp(0.06 * diff)
+        val lamA = 1.25 * exp(-0.06 * diff)
+        val rc = Countries.all.filter { it.id != countryId }.pick()
+        val rival = "${rc.flag} ${rc.name}"
+        val minutes = if (starter) 65 + rnd.nextInt(26) else 10 + rnd.nextInt(25)
+        val k = momentKinds()
+        val kinds = if (st < 3) intArrayOf(k[0]) else k
+        val gf = poisson(max(0.3, lamF - 0.3 * kinds.count { it <= 2 }))
+        val ga = poisson(if (kinds.contains(5)) max(0.3, lamA - 0.5) else lamA)
+        val bg = LegendBig(gf, ga, minutes, true, rival, label, kinds)
+        bg.wc = true
+        big = bg
+        moment = buildMoment(kinds[0], 20 + rnd.nextInt(25))
+        lastMatch = "🌎 $label: ¡Mundial! Decide las jugadas clave."
+        return lastMatch
+    }
+
+    private fun finishWc(champion: Boolean, result: String) {
+        val w = wc ?: return
+        w.done = true; w.champion = champion; w.result = result
+        if (champion) { intlTitles++; trophies.add("Mundial con tu selección · T$season"); fame += 25; summary.add("🌎 ¡CAMPEÓN DEL MUNDO con tu selección!") }
+        else summary.add("🌎 Mundial: $result")
+        if (w.rN > 0 && w.rSum / w.rN >= 7.8 && (champion || w.played >= 7)) { fame += 8; trophies.add("Mejor jugador del Mundial · T$season"); summary.add("🏅 ¡Mejor jugador del Mundial!") }
+        summary.add("Mundial: $wcGoalsLine")
+        note("🌎 Mundial terminado: $result")
+        finishSeasonB(lastRank, pendingMove)
+    }
+
+    private val wcGoalsLine: String get() = "${wc?.rN ?: 0} partidos jugados · $wcGoals goles en total"
+
+    private fun finishWcMatch(gf0: Int, ga0: Int, rival: String, label: String, minutes: Int, extraG: Int, extraA: Int, extraTeamG: Int, concede: Int, ratingAdj: Double, notes: String): String {
+        val w = wc ?: return ""
+        val st = w.played
+        val gf = gf0 + extraTeamG; val ga = ga0 + concede
+        var win = gf > ga
+        var pens = ""
+        if (st >= 3 && gf == ga) {
+            win = rnd.nextDouble() < (0.5 + (ovr() - 75) * 0.004).coerceIn(0.4, 0.6)
+            pens = if (win) " (gana en penales)" else " (pierde en penales)"
+        }
+        val res = if (gf > ga) 1 else if (gf == ga) 0 else -1
+        val f = (minutes / 90.0) * 1.2
+        val sw = when (pos) { Pos.FWD -> 0.32; Pos.MID -> 0.13; Pos.DEF -> 0.04; Pos.GK -> 0.0 } * f
+        val aw = when (pos) { Pos.FWD -> 0.16; Pos.MID -> 0.22; Pos.DEF -> 0.09; Pos.GK -> 0.01 } * f
+        var g = extraG; var a = extraA
+        repeat(gf0) { if (rnd.nextDouble() < sw) g++ else if (rnd.nextDouble() < aw) a++ }
+        var r = 6.0 + g * 1.1 + a * 0.6 + res * 0.35 + rnd.nextGaussian() * 0.6 + ratingAdj
+        if (ga == 0 && minutes >= 45) r += when (pos) { Pos.GK, Pos.DEF -> 0.8; Pos.MID -> 0.2; else -> 0.0 }
+        r = r.coerceIn(3.5, 10.0)
+        wcGoals += g; goals += g; assists += a; caps++; wcPlayed++
+        w.rSum += r; w.rN++
+        fame = (fame + ((r - 6.5) * 0.6 + g * 0.5).roundToInt()).coerceIn(0, 200)
+        var line = "$label · ${w.flag} ${w.nation} $gf-$ga $rival$pens · ${minutes}' · ⭐ %.1f".format(r) + (if (g > 0) " · ⚽×$g" else "") + (if (a > 0) " · 🅰×$a" else "")
+        if (notes.isNotEmpty()) line += " · $notes"
+        w.played++
+        if (st < 3) w.pts += if (res == 1) 3 else if (res == 0) 1 else 0
+        w.log.add(line)
+        lastMatch = line
+        note(line)
+        if (st == 2) {
+            val p = when { w.pts >= 5 -> 1.0; w.pts == 4 -> 0.85; w.pts == 3 -> 0.4; else -> 0.0 }
+            if (rnd.nextDouble() < p) note("✅ ¡Tu selección pasa a octavos con ${w.pts} pts!")
+            else finishWc(false, "eliminados en la fase de grupos")
+        } else if (st >= 3) {
+            if (!win) finishWc(false, when (st) { 3 -> "eliminados en octavos"; 4 -> "eliminados en cuartos"; 5 -> "eliminados en semifinales"; else -> "subcampeones del mundo" })
+            else if (st == 6) finishWc(true, "campeones del mundo")
+        }
+        return line
     }
 
     // ------------------------------------------------------------------ fin de temporada
@@ -438,12 +612,21 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
             caps += matches
             summary.add("🇺🇳 Convocado con tu selección: $matches partidos")
             if (season % 2 == 0) {
-                val p = 1.0 / (1.0 + exp(-(0.12 * (ovr() - 78) + 0.35 * (if (leagues > 0) 1 else 0))))
-                val champion = rnd.nextDouble() < p * 0.35
-                if (champion) { intlTitles++; trophies.add("Mundial con tu selección · T$season"); fame += 25; summary.add("🌎 ¡CAMPEÓN DEL MUNDO con tu selección!") }
-                else summary.add("🌎 Torneo de selecciones: eliminados antes de la final")
+                if (injured > 0) summary.add("🌎 Te pierdes el Mundial por lesión")
+                else {
+                    val nat = Countries.get(countryId)
+                    wc = LegendWC(nat?.name ?: "Selección", nat?.flag ?: "", 61 + rnd.nextInt(6), season)
+                    summary.add("🌎 ¡Tu selección juega el Mundial! Juega los partidos en la pestaña Temporada.")
+                }
             }
         }
+        lastRank = rank; pendingMove = move
+        phase = 1
+        if (wcActive()) return
+        finishSeasonB(rank, move)
+    }
+
+    private fun finishSeasonB(rank: Int, move: Int) {
         // balón de oro (solo si juegas en 1ª o eres figura)
         val score = (avgRating() - 6.0) * 12 + sGoals * 0.6 + sAssists * 0.4 + (if (rank == 1) 5 else 0) + (if (summary.any { it.contains("continental") }) 8 else 0) + (if (summary.any { it.contains("MUNDO") }) 10 else 0) + fame * 0.05
         val rivals = (0 until 3).maxOf { 44.0 + rnd.nextGaussian() * 9.0 }
@@ -457,6 +640,7 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
             clubStr = (Economy.tierMean[tier - 1] + rnd.nextGaussian() * 3.0).roundToInt()
             summary.add(if (move < 0) "⬆ ¡Tu club asciende a ${Countries.get(clubCountry)?.divisions?.getOrNull(tier - 1)}!" else "⬇ Tu club desciende")
         }
+        fame = fame.coerceIn(0, 200)
         makeOffers()
         phase = 1
         if (age >= 38 || (age >= 33 && ovr() < 52)) { summary.add("Tu cuerpo dice basta: es hora de colgar los botines."); retire() }
@@ -506,7 +690,7 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
 
     /** Elige una oferta (0 = quedarte) y empieza la siguiente temporada. */
     fun chooseOffer(i: Int) {
-        if (phase != 1) return
+        if (phase != 1 || wcActive()) return
         val o = offers.getOrNull(i) ?: return
         if (!o.current) {
             note("✍️ Fichas por ${o.clubName} (${fm(o.wage)}/sem)")
@@ -524,11 +708,15 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
         matchNo = 0; sApps = 0; sGoals = 0; sAssists = 0; sRating = 0.0; sPts = 0; sW = 0; sD = 0; sL = 0
         injured = max(0, injured - 6); energy = 100; form = 60
         event = null; offers.clear(); summary.clear()
+        wc = null
+        fame = fame.coerceIn(0, 200)
+        if (sponsorLeft > 0) { sponsorLeft--; if (sponsorLeft == 0 && sponsor != null) { note("🤝 Termina tu contrato con $sponsor"); sponsor = null; sponsorPay = 0 } }
+        if (rel >= 1) { bond = (bond - 3).coerceAtLeast(0); if (bond <= 0) breakup() }
         phase = 0
         note("Comienza la temporada $season · $age años · $clubName")
     }
 
-    fun canRetire(): Boolean = phase == 1 && age >= 32
+    fun canRetire(): Boolean = phase == 1 && age >= 32 && !wcActive()
 
     fun retire() {
         if (phase == 2) return
@@ -541,7 +729,7 @@ class Legend(val name: String, val countryId: Int, val pos: Pos, seed: Long) : S
 
     fun legacy(): Int =
         (leagues * 25 + cups * 10 + contTitles * 45 + intlTitles * 80 + balones * 120 + botas * 25 + mvps * 8 +
-            goals * 0.5 + assists * 0.3 + caps * 0.4 + fame * 0.5).roundToInt()
+            goals * 0.5 + assists * 0.3 + caps * 0.4 + fame * 0.5 + kids * 3 + charity * 4).roundToInt()
 
     fun legacyTitle(): String {
         val l = legacy()

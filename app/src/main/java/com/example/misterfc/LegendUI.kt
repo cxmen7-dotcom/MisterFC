@@ -87,11 +87,12 @@ private fun LegendMain(l: Legend, tick: Int, touch: () -> Unit, onDelete: () -> 
                 Tag("Temporada ${l.season}", C.CardHi, C.Accent)
             }
         }
-        SegTabs(listOf("Temporada", "Entreno", "Carrera"), tab) { tab = it }
+        SegTabs(listOf("Temporada", "Entreno", "Vida", "Carrera"), tab) { tab = it }
         Spacer(Modifier.height(6.dp))
         when (tab) {
             0 -> LegendSeason(l, touch)
             1 -> LegendTraining(l, touch)
+            2 -> LegendLife(l)
             else -> LegendCareer(l, onDelete)
         }
         val ctxM = LocalContext.current
@@ -137,6 +138,7 @@ private fun LegendMain(l: Legend, tick: Int, touch: () -> Unit, onDelete: () -> 
 @Composable
 private fun LegendSeason(l: Legend, touch: () -> Unit) {
     if (l.phase == 2) { LegendEnd(l); return }
+    if (l.wcActive()) { LegendWorldCup(l, touch); return }
     if (l.phase == 1) {
         SectionTitle("Fin de la temporada ${l.season}")
         Panel { for (s in l.summary) Text(s, fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp)) }
@@ -193,6 +195,48 @@ private fun Meter(label: String, v: Int, color: androidx.compose.ui.graphics.Col
 }
 
 @Composable
+private fun LegendWorldCup(l: Legend, touch: () -> Unit) {
+    val w = l.wc ?: return
+    HeroCard("🌎 Mundial · ${w.flag} ${w.nation}", "${w.played}/${if (w.played < 3) 3 else 7}", C.Gold, sub = if (w.played < 3) "Fase de grupos · ${w.pts} pts" else "Eliminatorias: pierdes y te vas") {
+        Text("Próximo: ${w.stageLabel()}", color = C.Accent, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 6.dp))
+    }
+    Panel {
+        Button(onClick = { l.wcPlay(); touch() }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("⚽ Jugar ${w.stageLabel()}", fontWeight = FontWeight.Bold) }
+        Text("En cada partido decides jugadas clave. Con minutos de juego, tus decisiones pueden cambiar el resultado.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+    SectionTitle("Tu Mundial")
+    Panel {
+        if (w.log.isEmpty()) Text("Aún no has jugado.", color = C.Dim, fontSize = 13.sp)
+        for (s in w.log) Text(s, fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp))
+    }
+}
+
+@Composable
+private fun LegendLife(l: Legend) {
+    val status = when (l.rel) { 2 -> "💍 Casado con ${l.partner}"; 1 -> "❤️ En pareja con ${l.partner}"; else -> "Soltero" }
+    HeroCard("Vida personal", "${l.fame}", C.Gold, sub = "Fama · $status") {
+        if (l.rel >= 1) Column(Modifier.padding(top = 6.dp)) { Meter("Relación", l.bond, C.Accent) }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MiniStat("Hijos", "${l.kids}", C.Accent, Modifier.weight(1f))
+        MiniStat("Fundación", if (l.charity > 0) "Nv ${l.charity}" else "—", C.Gold, Modifier.weight(1f))
+        MiniStat("Ahorros", Legend.fmt(l.money), Color3, Modifier.weight(1f))
+    }
+    SectionTitle("Patrocinio")
+    Panel {
+        val sp = l.sponsor
+        if (sp == null) Text("Sin marca. Con algo de fama, las marcas te ofrecerán contratos entre partidos.", color = C.Dim, fontSize = 13.sp)
+        else {
+            KeyValue("Marca", sp)
+            KeyValue("Paga", "${Legend.fmt(l.sponsorPay.toLong())} por partido", true)
+            KeyValue("Contrato", "${l.sponsorLeft} temporada(s)")
+        }
+    }
+    SectionTitle("Cómo funciona")
+    Panel { Text("Durante la temporada aparecen decisiones: conocer a alguien, pedir matrimonio, tener hijos, crisis de pareja, escándalos y fundaciones. Una relación estable sube tu ánimo; si la descuidas, se enfría. Cada dos temporadas, si estás convocado, juegas el Mundial.", color = C.Dim, fontSize = 12.sp) }
+}
+
+@Composable
 private fun LegendTraining(l: Legend, touch: () -> Unit) {
     val names = Legend.attrNames(l.pos)
     SectionTitle("Atributos")
@@ -232,6 +276,11 @@ private fun LegendCareer(l: Legend, onDelete: () -> Unit) {
         MiniStat("Ligas", "${l.leagues}", C.Gold, Modifier.weight(1f))
         MiniStat("Balones", "${l.balones}", C.Gold, Modifier.weight(1f))
         MiniStat("Partidos selección", "${l.caps}", Color3, Modifier.weight(1f))
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MiniStat("Mundiales ganados", "${l.intlTitles}", C.Gold, Modifier.weight(1f))
+        MiniStat("Goles Mundial", "${l.wcGoals}", C.Accent, Modifier.weight(1f))
+        MiniStat("Hijos", "${l.kids}", Color3, Modifier.weight(1f))
     }
     SectionTitle("Vitrina")
     Panel {

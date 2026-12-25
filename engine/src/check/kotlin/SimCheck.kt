@@ -766,6 +766,7 @@ fun matchCalibrationSafe() {
     worldMarketCheck()
     legendCheck()
     legendMomentCheck()
+    legendLifeCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1568,6 +1569,9 @@ fun legendCheck() {
                     if (l.event != null) l.answerEvent(k % 2)
                     while (l.moment != null) { bigMoments++; l.answerMoment(k % 3) }
                     l.playMany(7)
+                } else if (l.wcActive()) {
+                    var gw = 0
+                    while (l.wcActive() && gw++ < 40) { l.wcPlay(); while (l.moment != null) l.answerMoment(0) }
                 } else {
                     // elige la oferta mejor pagada que no sea un descenso de nivel enorme
                     val best = l.offers.indices.maxByOrNull { i -> l.offers[i].wage * (if (l.offers[i].strength >= l.ovr() - 4) 1.0 else 0.4) } ?: 0
@@ -1633,4 +1637,82 @@ fun legendMomentCheck() {
         if (a.moment != null && b.moment != null) { okHi += a.moment!!.pcts[0]; okLo += b.moment!!.pcts[0] }
     }
     check(okHi > okLo, "un mejor atributo da mejor porcentaje ($okHi vs $okLo)")
+}
+
+/** Resuelve todo lo pendiente de una leyenda hasta el final del Mundial/oferta. */
+fun legAnswerAll(l: Legend, ev: Int) {
+    var g = 0
+    while (g++ < 400) {
+        if (l.moment != null) { l.answerMoment(g % 3) }
+        else if (l.event != null) l.answerEvent(if (ev < 0) g % 3 else ev)
+        else break
+    }
+}
+
+fun legendLifeCheck() {
+    println("== Modo leyenda: vida personal, patrocinio y Mundial ==")
+    var wcPlayedSeasons = 0; var champs = 0; var finals = 0; var rels = 0; var marr = 0; var kidsT = 0; var spons = 0; var breaks = 0; var seasons = 0
+    var wcEarly = 0; var wcBadStateCount = 0
+    var nStar = 0; var champStar = 0; var starWc = 0
+    for (k in 0 until 120) {
+        val l = Legend("V$k", 1 + k % 4, Pos.values()[k % 4], 9000L + k)
+        var guard = 0
+        while (l.phase != 2 && guard++ < 400) {
+            if (l.phase == 0) {
+                var g2 = 0
+                while (l.phase == 0 && g2++ < 400) { legAnswerAll(l, -1); if (l.phase == 0) l.playMatch() }
+            } else if (l.wcActive()) {
+                if (l.wc == null) wcBadStateCount++
+                var g3 = 0
+                while (l.wcActive() && g3++ < 40) { l.wcPlay(); legAnswerAll(l, -1) }
+                if (l.wcActive()) wcBadStateCount++
+                val w = l.wc!!
+                wcPlayedSeasons++
+                if (w.champion) champs++
+                if (w.result.contains("subcampe") || w.champion) finals++
+                if (w.played < 3) wcEarly++
+                if (l.ovr() >= 82) { starWc++; if (w.champion) champStar++ }
+            } else {
+                check(l.offers.isNotEmpty(), "ofertas disponibles tras la temporada")
+                if (l.canRetire() && l.age >= 36) l.retire() else l.chooseOffer(0)
+                seasons++
+            }
+            if (l.rel >= 1) rels++
+            if (l.rel == 2) marr++
+        }
+        kidsT += l.kids
+        if (l.sponsor != null || l.sponsorLeft > 0) spons++
+        check(l.bond in 0..100 && l.morale in 0..100 && l.fame in 0..200, "valores en rango (${l.bond},${l.morale},${l.fame})")
+    }
+    println("  Mundiales jugados $wcPlayedSeasons, campeón $champs, finalistas $finals, sale en grupos $wcEarly; estrellas(ovr>=82): $starWc mundiales, $champStar títulos; pareja-temporadas $rels, casados $marr, hijos $kidsT")
+    check(wcBadStateCount == 0, "el Mundial siempre termina (estados raros: $wcBadStateCount)")
+    check(wcPlayedSeasons >= 100, "se juegan Mundiales ($wcPlayedSeasons)")
+    check(champs in 1..(wcPlayedSeasons * 0.2).toInt().coerceAtLeast(2), "campeón del mundo es raro pero posible ($champs/$wcPlayedSeasons)")
+    check(rels > 50 && kidsT > 5, "hay vida personal (pareja $rels, hijos $kidsT)")
+    // patrocinio: evento 4 firma
+    val l = Legend("Pat", 1, Pos.FWD, 4242L)
+    var tries = 0
+    while (l.sponsor == null && tries++ < 3000) {
+        if (l.phase == 0) { if (l.moment != null) l.answerMoment(0) else if (l.event != null) { val e = l.event!!; l.answerEvent(if (e.id == 4) 0 else 1) } else l.playMatch() }
+        else if (l.wcActive()) { l.wcPlay(); legAnswerAll(l, 1) }
+        else if (l.phase == 1) { l.chooseOffer(0) } else break
+    }
+    check(l.sponsor != null && l.sponsorPay > 0, "se puede firmar un patrocinio (${l.sponsor} ${l.sponsorPay})")
+    val m0 = l.money; l.playMatch()
+    check(l.money >= m0 + l.wage + l.sponsorPay || l.moment != null || l.event != null, "el patrocinio paga por partido")
+    // serialización con Mundial activo
+    val w = Legend("Ser", 3, Pos.MID, 55L)
+    var gg = 0
+    while (!w.wcActive() && w.phase != 2 && gg++ < 3000) {
+        if (w.phase == 0) { legAnswerAll(w, 1); if (w.phase == 0) w.playMatch() } else if (w.phase == 1) w.chooseOffer(0) else break
+    }
+    if (w.wcActive()) {
+        w.wcPlay()
+        val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(w) }
+        val back = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).readObject() as Legend
+        check(back.wcActive() && back.moment != null && back.bigTitle().contains("vs"), "se guarda a mitad de partido del Mundial: ${back.bigTitle()}")
+        check(back.chooseOffer(0) == Unit && back.wcActive(), "no se puede fichar durante el Mundial")
+        legAnswerAll(back, 0)
+        check(back.wc != null && back.wc!!.played >= 1, "se puede seguir tras cargar")
+    } else println("  (sin Mundial en la prueba de serialización)")
 }
