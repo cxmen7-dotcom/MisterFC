@@ -768,6 +768,7 @@ fun matchCalibrationSafe() {
     legendMomentCheck()
     legendLifeCheck()
     spotPrefCheck()
+    formationKeepCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1729,4 +1730,20 @@ fun spotPrefCheck() {
     val q = Player(9100, "Y", 20, Pos.FWD, 80, 90, 0, 3, 0)
     q.spotPref = Spot.DFC.ordinal + 1   // incoherente: se ignora
     check(Spots.primary(q).line == Pos.FWD, "posición incoherente se ignora")
+}
+
+fun formationKeepCheck() {
+    println("== Cambiar de esquema mantiene a los titulares ==")
+    val g = Game.create(77); g.startCareer("Test", g.clubsInTier(4).first().id, 0L)
+    val uc = g.userClub
+    g.setFormation(Formation.F442)
+    val before = uc.lineup.toList()
+    g.setFormation(Formation.F433)
+    val after = uc.lineup.toList()
+    val kept = after.count { it in before }
+    check(kept >= 9, "al pasar 4-4-2 → 4-3-3 se conservan casi todos los titulares ($kept/11)")
+    check(after[0] == before[0], "el portero no cambia")
+    check(after.take(5) == before.take(5), "la defensa no cambia")
+    g.setFormation(Formation.F442)
+    check(uc.lineup.toSet().size == 11 && uc.lineup.all { it >= 0 }, "el once queda completo y sin repetidos")
 }

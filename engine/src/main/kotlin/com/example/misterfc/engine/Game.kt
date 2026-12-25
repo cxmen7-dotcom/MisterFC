@@ -599,8 +599,26 @@ class Game(seed: Long) : Serializable {
     fun setFormation(f: Formation) {
         dTactic = 1
         val c = userClub
+        // Al cambiar de esquema cada titular se queda en su puesto si el nuevo esquema lo tiene; solo los huecos nuevos se rellenan solos.
+        val oldSlots = c.formation.slots(); val oldSpots = c.formation.spots()
+        val oldLineup = c.lineup.copyOf()
+        val newSlots = f.slots(); val newSpots = f.spots()
+        val res = IntArray(11) { -1 }
+        val leftover = ArrayList<Int>()   // indices viejos sin puesto igual en el esquema nuevo
+        val taken = BooleanArray(11)
+        for (o in 0 until 11) {
+            val id = oldLineup.getOrElse(o) { -1 }
+            if (id < 0) continue
+            val n = (0 until 11).firstOrNull { !taken[it] && newSpots[it] == oldSpots[o] }
+            if (n != null) { res[n] = id; taken[n] = true } else leftover.add(o)
+        }
+        for (o in leftover) {
+            val id = oldLineup[o]
+            val n = (0 until 11).firstOrNull { !taken[it] && newSlots[it] == oldSlots[o] }
+            if (n != null) { res[n] = id; taken[n] = true }
+        }
         c.formation = f
-        c.lineup = IntArray(11) { -1 }
+        c.lineup = res
         resolveLineup(c)
     }
 
