@@ -281,7 +281,8 @@ class Game(seed: Long) : Serializable {
     /** 88% del país de la liga, 12% extranjeros. */
     private fun newNat(): Int {
         if (country == 0) return 0
-        return if (rnd.nextDouble() < 0.88) country else Countries.all.random(rnd).id
+        // mercado internacional: ~45 % del país elegido y el resto de todo el mundo
+        return if (rnd.nextDouble() < 0.42) country else Countries.all.random(rnd).id
     }
 
     private fun genName(nat: Int): String {
@@ -436,6 +437,8 @@ class Game(seed: Long) : Serializable {
         }
         mine.players.clear()
         genSquad(mine)
+        // tu plantilla inicial es sobre todo del país elegido; el mercado es internacional
+        for (p in mine.players) if (p.nat != country && rnd.nextDouble() < 0.85) { p.nat = country; p.name = genName(country) }
         startCareer(manager, mine.id, now)
         seedAcademy()
     }
@@ -1910,6 +1913,7 @@ class Game(seed: Long) : Serializable {
     private var nextAuctionId = 0
     private var auctionsShortened = false
     private var econV2 = false
+    private var worldMixF = false
 
     val auctions: List<Auction> get() = auctionsF ?: ArrayList()
 
@@ -1990,6 +1994,20 @@ class Game(seed: Long) : Serializable {
         if (!auctionsShortened) {
             auctionsShortened = true
             for (a in list) if (a.endsAt - now > 8 * 3_600_000L) a.endsAt = now + (30 + rnd.nextInt(450)) * 60_000L
+        }
+        if (!worldMixF) {
+            worldMixF = true
+            // partidas antiguas: casi todos eran del país elegido; se reparte la mitad por el mundo (con nombre acorde)
+            if (country != 0) {
+                val others = Countries.all.filter { it.id != country }
+                fun mix(p: Player) {
+                    if (p.nat != country || others.isEmpty() || rnd.nextDouble() >= 0.55) return
+                    val n = others.random(rnd).id
+                    p.nat = n; p.name = genName(n)
+                }
+                for (c in clubs) if (!c.isUser) for (p in c.players) mix(p)
+                for (p in freeAgents) mix(p)
+            }
         }
         if (!econV2) {
             econV2 = true

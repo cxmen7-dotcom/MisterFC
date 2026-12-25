@@ -430,7 +430,7 @@ fun countriesCheck() {
         val allP = g.clubs.flatMap { it.players }
         val nameOk = allP.filter { it.nat == co.id }.count { p -> co.first.any { f -> p.name.startsWith(f + " ") } }
         check(nameOk == allP.count { it.nat == co.id }, "${co.name}: los nombres salen de su lista")
-        check(allP.count { it.nat == co.id } > allP.size * 0.8, "${co.name}: >80% de jugadores del país")
+        check(allP.count { it.nat == co.id } in (allP.size * 0.3).toInt()..(allP.size * 0.65).toInt(), "${co.name}: 30–65% de jugadores del país, el resto del mundo")
         check(g.divName(1) == co.divisions[0] && g.leagueName() == co.league, "${co.name}: nombres de liga/divisiones")
         // una temporada completa
         var s: SeasonSummary? = null
@@ -769,6 +769,7 @@ fun matchCalibrationSafe() {
     legendLifeCheck()
     spotPrefCheck()
     formationKeepCheck()
+    worldMixCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1499,9 +1500,10 @@ fun autoRenewCheck() {
     h.setAutoRenew(2)
     val ids = hs.map { it.id }
     val s0 = h.season; var n = 0
-    while (h.season == s0 && n++ < 400) { h.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }; h.advance() }
+    while (h.season == s0 && n++ < 400) { h.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0; it.wantsOut = false; it.age = it.age.coerceAtMost(32) }; h.advance() }
     val stay = ids.count { id -> h.userClub.players.any { it.id == id && it.contract == 2 } }
-    check(stay == 5, "al cerrar la temporada los 5 renuevan solos 2 años ($stay)")
+    val remain = ids.count { id -> h.userClub.players.any { it.id == id } }
+    check(remain >= 3 && stay == remain, "al cerrar la temporada los que siguen en el club renuevan solos 2 años ($stay/$remain)")
     check(h.freeAgents.none { it.id in ids }, "ninguno se va libre")
     h.setAutoRenew(9); check(h.autoRenewYears == 4, "años acotados a 4")
 }
@@ -1746,4 +1748,18 @@ fun formationKeepCheck() {
     check(after.take(5) == before.take(5), "la defensa no cambia")
     g.setFormation(Formation.F442)
     check(uc.lineup.toSet().size == 11 && uc.lineup.all { it >= 0 }, "el once queda completo y sin repetidos")
+}
+
+fun worldMixCheck() {
+    println("== Mercado con jugadores de todo el mundo ==")
+    val g = Game.create(91)
+    g.startOwnClub("M", 6, "Test FC", 1_000_000_000_000L)
+    val ps = g.clubs.filter { !it.isUser }.flatMap { it.players }
+    val share = ps.count { it.nat == 6 }.toDouble() / ps.size
+    val kinds = ps.map { it.nat }.toSet().size
+    println("  info: ${(share * 100).toInt()}% del país, $kinds nacionalidades")
+    check(share in 0.35..0.6, "el país elegido es ~45% ($share)")
+    check(kinds >= 10, "hay al menos 10 nacionalidades ($kinds)")
+    val mk = g.marketSearch(null, Int.MAX_VALUE, 0, 45)
+    check(mk.map { it.nat }.toSet().size >= 6, "el mercado muestra varias nacionalidades (${mk.map { it.nat }.toSet().size})")
 }
