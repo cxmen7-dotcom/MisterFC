@@ -773,6 +773,7 @@ fun matchCalibrationSafe() {
     lineupKeepCheck()
     foreignLeagueCheck()
     setPieceCheck()
+    matchStatsCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1879,4 +1880,24 @@ fun setPieceCheck() {
     }
     println("  info: $tot goles, $fk de tiro libre, $ck de córner")
     check(fk > 0 && ck > 0 && fk < tot * 0.15 && ck < tot * 0.25, "goles de tiro libre y córner en proporción")
+}
+
+fun matchStatsCheck() {
+    println("== Estadísticas y notas del partido ==")
+    var scorerBetter = 0; var scorerN = 0; var bad = 0
+    for (k in 0 until 60) {
+        val g = Game.create(3000L + k); g.startOwnClub("T", 1, "MS FC", 1_000_000_000_000L)
+        val o = g.clubs.first { it.tier == 4 && !it.isUser }
+        val r = Sim.play(g.sheetForTest(g.userClub), g.sheetForTest(o), kotlin.random.Random(k.toLong()), false)
+        val x = MatchStats.extra(r)
+        val x2 = MatchStats.extra(r)
+        if (!(x.onTargetH in r.homeGoals..r.homeShots.coerceAtLeast(r.homeGoals) && x.onTargetA in r.awayGoals..r.awayShots.coerceAtLeast(r.awayGoals) && x.cornersH >= 0 && x.foulsH >= 3)) bad++
+        if (x.onTargetH != x2.onTargetH || x.cornersA != x2.cornersA) bad++
+        val rt = MatchStats.ratings(r, true, g.userClub.players)
+        if (rt.size !in 11..16 || rt.any { it.rating !in 3.5..10.0 }) bad++
+        val avg = rt.map { it.rating }.average()
+        for (z in rt) if (z.goals > 0) { scorerN++; if (z.rating > avg) scorerBetter++ }
+    }
+    check(bad == 0, "estadísticas coherentes y estables ($bad fallos)")
+    check(scorerN == 0 || scorerBetter >= scorerN * 0.8, "los goleadores tienen mejor nota ($scorerBetter/$scorerN)")
 }

@@ -137,6 +137,7 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
                         Stats(r, res.events, 1f)
                         Scorers(r)
                         Motm(r)
+                        if (g != null) Ratings(r, g)
                         Panel { KeyValue("Asistencia", "${r.attendance}"); if (r.userIsHome) KeyValue("Taquilla", g?.money(r.gate) ?: "€${r.gate}") }
                     }
                     SectionTitle(if (finished) "Cronología" else "En vivo")
@@ -202,6 +203,12 @@ private fun Stats(r: MatchReport, events: List<com.example.misterfc.engine.Match
     Panel {
         StatBar("Tiros", Math.round(res.homeShots * progress), Math.round(res.awayShots * progress))
         StatBar("Posesión", res.homePossession, 100 - res.homePossession, "%")
+        if (progress >= 0.999f) {
+            val x = com.example.misterfc.engine.MatchStats.extra(res)
+            StatBar("Tiros a puerta", x.onTargetH, x.onTargetA)
+            StatBar("Córners", x.cornersH, x.cornersA)
+            StatBar("Faltas", x.foulsH, x.foulsA)
+        }
         StatBar("Amarillas", cnt(EventType.YELLOW, true), cnt(EventType.YELLOW, false))
         StatBar("Rojas", cnt(EventType.RED, true), cnt(EventType.RED, false))
     }
@@ -246,6 +253,32 @@ private fun Motm(r: MatchReport) {
                 Text(name, fontWeight = FontWeight.Black, fontSize = 17.sp)
                 val gs = res.goals.count { it.scorerId == best }; val asst = res.goals.count { it.assistId == best }
                 Text(listOfNotNull(if (gs > 0) "$gs gol(es)" else null, if (asst > 0) "$asst asistencia(s)" else null).joinToString(" · "), color = C.Dim, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Ratings(r: MatchReport, g: Game) {
+    val uc = g.userClub
+    val rated = com.example.misterfc.engine.MatchStats.ratings(r.result, r.userIsHome, uc.players)
+    if (rated.isEmpty()) return
+    Panel {
+        Text("Notas de tus jugadores", fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        for ((i, x) in rated.withIndex()) {
+            val col = when { x.rating >= 8.0 -> C.Accent; x.rating >= 6.5 -> C.Text; x.rating >= 5.5 -> C.Gold; else -> C.Red }
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("%.1f".format(x.rating), Modifier.width(40.dp), fontWeight = FontWeight.Black, color = col, fontSize = 15.sp)
+                Text(x.player.pos.label.take(3).uppercase(), Modifier.width(36.dp), color = C.Dim, fontSize = 11.sp)
+                Text(x.player.name, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal)
+                Text(buildString {
+                    if (x.goals > 0) append("⚽".repeat(x.goals.coerceAtMost(4)))
+                    if (x.assists > 0) append("🅰".repeat(x.assists.coerceAtMost(3)))
+                    if (x.yellow) append("🟨"); if (x.red) append("🟥")
+                    append(" ${x.minutes}'")
+                }, fontSize = 12.sp, color = C.Dim)
             }
         }
     }
