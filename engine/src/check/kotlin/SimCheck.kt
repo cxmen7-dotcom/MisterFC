@@ -1985,7 +1985,7 @@ fun packCheck() {
     val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
     val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
     check(g2.clubs.first { it.tier == 1 }.logo > 0, "el paquete se guarda con la partida")
-    check(g.leagueName() == "Liga X" && g.divName(1) == "Div A" && g.divName(3) == "Tercera" && g.divName(4) == "Cuarta", "nombres de competición del paquete (y respaldo si faltan)")
+    check(g.leagueName() == "Liga X" && g.divName(1) == "Div A" && g.divName(2) == "Div B" && g.divName(3) == "Segunda" && g.divName(4) == "Tercera", "nombres de competición del paquete (y respaldo si faltan)")
     val h = Game.create(92); h.startOwnClub("Q", 1, "Otro", 1_000_000_000_000L)
     check(h.clubs.all { it.logo == 0 && it.stadium == null }, "sin paquete todo sigue igual")
 }
