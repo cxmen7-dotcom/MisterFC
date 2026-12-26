@@ -1951,7 +1951,7 @@ fun zonesKitCheck() {
     // guardado
     val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
     val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
-    check(g2.zoneLevel(2) == 5 && g2.kitsSold() == g.kitsSold(), "las zonas y camisetas se guardan")
+    check(g2.zoneLevel(2) == 5 && g2.kitsSold() == g.kitsSold() && g2.zoneNames.size == 4 && g2.zoneInfo.size == 4, "las zonas y camisetas se guardan")
 }
 
 fun hofCheck() {

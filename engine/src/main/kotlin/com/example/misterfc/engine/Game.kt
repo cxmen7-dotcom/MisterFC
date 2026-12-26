@@ -185,6 +185,8 @@ class Game(seed: Long) : Serializable {
             Ach(35, "🏙", "Dueño de la ciudad", "Gana 10 clásicos", 10, 20) { it.classicW },
             Ach(36, "🔁", "Buen ojo", "Haz 3 cesiones (enviadas o recibidas)", 3, 4) { it.loanTotal },
         )
+        private val ZONE_NAMES = listOf("Césped híbrido", "Cubierta del estadio", "Pantallas y sonido", "Museo y tours")
+        private val ZONE_INFO = listOf("Menos lesiones en los partidos (−5% por nivel)", "Más público (+2% de llenado por nivel)", "Más ingresos por entradas (+2,5% por nivel)", "Ingreso semanal por visitas al museo")
         private val COMM_NAMES = listOf("Palcos VIP", "Tienda del club", "Gastronomía")
         private val COMM_INFO = listOf("Asientos VIP: ingresan 5 veces el precio de la entrada en cada partido en casa", "Ingreso fijo cada semana según el prestigio del club", "Venta de comida y bebida a cada asistente en casa")
         private const val USER_SPONSOR_MULT = 2.2
@@ -3160,8 +3162,8 @@ class Game(seed: Long) : Serializable {
     fun kitsSold(): Long = kitsF
 
     // zonas del estadio
-    val zoneNames = listOf("Césped híbrido", "Cubierta del estadio", "Pantallas y sonido", "Museo y tours")
-    val zoneInfo = listOf("Menos lesiones en los partidos (−5% por nivel)", "Más público (+2% de llenado por nivel)", "Más ingresos por entradas (+2,5% por nivel)", "Ingreso semanal por visitas al museo")
+    val zoneNames: List<String> get() = ZONE_NAMES
+    val zoneInfo: List<String> get() = ZONE_INFO
     fun zoneMax() = 5
     fun zoneLevel(z: Int, c: Club = userClub): Int = c.zones?.getOrNull(z) ?: 0
     fun zoneCost(z: Int): Int {
