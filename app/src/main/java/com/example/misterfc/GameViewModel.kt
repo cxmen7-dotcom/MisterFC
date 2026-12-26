@@ -130,7 +130,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     fun startOwnClub(manager: String, country: Int, clubName: String) {
         val pk = try { DataPack.forCountry(getApplication(), country) } catch (e: Throwable) { null }
         val cp = try { DataPack.compsFor(getApplication(), country) } catch (e: Throwable) { null }
-        act { it.startOwnClub(manager, country, clubName, pack = pk, comps = cp) }
+        val wd = try { com.example.misterfc.engine.Countries.all.filter { it.id != country }.mapNotNull { c -> DataPack.forCountry(getApplication(), c.id)?.let { c.id to it } }.toMap() } catch (e: Throwable) { null }
+        act { it.startOwnClub(manager, country, clubName, pack = pk, comps = cp, world = wd) }
     }
 
     fun setCrest(bmp: Bitmap) {

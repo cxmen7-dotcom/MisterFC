@@ -10,7 +10,10 @@ import kotlin.math.max
  * (misma semilla → mismos resultados), con ascensos y descensos, goleadores e historial.
  * Se avanza sola hasta la jornada actual cuando se consulta (`sync`).
  */
-class ForeignLeague(val countryId: Int, startSeason: Int) : Serializable {
+class ForeignLeague(val countryId: Int, startSeason: Int, pack: List<List<PackClub>>? = null) : Serializable {
+    /** Id de escudo del paquete de datos de cada club (0 = ninguno). Nulo en partidas antiguas. */
+    var logoF: IntArray? = null
+    fun logo(i: Int): Int = logoF?.getOrNull(i) ?: 0
     var season = startSeason; private set
     var round = 0; private set
 
@@ -38,18 +41,22 @@ class ForeignLeague(val countryId: Int, startSeason: Int) : Serializable {
         val r = java.util.Random(countryId * 7919L + 13)
         val off = java.util.Random(countryId * 7919L + 2).nextGaussian() * 2.0
         val used = HashSet<String>()
+        val lg = IntArray(N)
         for (t in 1..4) for (i in 0 until 10) {
+            val pc = pack?.getOrNull(t - 1)?.getOrNull(i)
             var name: String
             var tries = 0
             do {
                 name = if (c != null) Countries.clubName(c, c.places[r.nextInt(c.places.size)], c.prefixes[r.nextInt(c.prefixes.size)]) else "Club ${r.nextInt(900)}"
                 tries++
             } while (name in used && tries < 40)
+            if (pc != null) { name = pc.name; lg[(t - 1) * 10 + i] = pc.id }
             used.add(name)
             names.add(name); tier.add(t)
             str.add(Economy.tierMean[t - 1] + off + r.nextGaussian() * 3.0)
             repeat(3) { scorers.add(if (c != null) c.first[r.nextInt(c.first.size)] + " " + c.last[r.nextInt(c.last.size)] else "Jugador") }
         }
+        if (lg.any { it != 0 }) logoF = lg
     }
 
     fun members(t: Int): List<Int> = (0 until N).filter { tier[it] == t }

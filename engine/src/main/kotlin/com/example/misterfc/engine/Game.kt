@@ -239,6 +239,8 @@ class Game(seed: Long) : Serializable {
     // ------------------------------------------------------------------ generación del mundo
 
     @Transient private var packTmp: List<List<PackClub>>? = null
+    /** Clubes reales del paquete de datos para las ligas de otros países. */
+    private var worldPackF: HashMap<Int, List<List<PackClub>>>? = null
 
     internal fun generateWorld() {
         val ci = countryInfo()
@@ -428,9 +430,10 @@ class Game(seed: Long) : Serializable {
      * Crea el mundo del país elegido y a tu club propio en la última división,
      * con una plantilla aleatoria de jugadores de ese país.
      */
-    fun startOwnClub(manager: String, countryId: Int, clubName: String, now: Long = System.currentTimeMillis(), pack: List<List<PackClub>>? = null, comps: List<String>? = null) {
+    fun startOwnClub(manager: String, countryId: Int, clubName: String, now: Long = System.currentTimeMillis(), pack: List<List<PackClub>>? = null, comps: List<String>? = null, world: Map<Int, List<List<PackClub>>>? = null) {
         check(!careerStarted) { "La carrera ya empezó" }
         packTmp = pack
+        worldPackF = world?.let { HashMap(it) }
         leagueF = comps?.getOrNull(0)?.takeIf { it.isNotBlank() }
         divsF = comps?.let { l -> Array(4) { l.getOrNull(it + 1) ?: "" } }
         require(Countries.get(countryId) != null) { "País desconocido" }
@@ -3934,7 +3937,7 @@ class Game(seed: Long) : Serializable {
     fun foreignLeague(countryId: Int, fullSeason: Boolean = false): ForeignLeague? {
         if (countryId == country || Countries.get(countryId) == null) return null
         val list = foreignF ?: ArrayList<ForeignLeague>().also { foreignF = it }
-        val fl = list.firstOrNull { it.countryId == countryId } ?: ForeignLeague(countryId, season).also { list.add(it) }
+        val fl = list.firstOrNull { it.countryId == countryId } ?: ForeignLeague(countryId, season, worldPackF?.get(countryId)).also { list.add(it) }
         fl.sync(season, if (fullSeason) ForeignLeague.ROUNDS else leagueRoundsPlayed())
         return fl
     }
@@ -3959,7 +3962,7 @@ class Game(seed: Long) : Serializable {
         val gd get() = gf - ga
     }
 
-    private fun intlClub(nat: Int, idx: Int, level: Double, r: java.util.Random, used: HashSet<String>, forcedName: String? = null): Club {
+    private fun intlClub(nat: Int, idx: Int, level: Double, r: java.util.Random, used: HashSet<String>, forcedName: String? = null, forcedLogo: Int = 0): Club {
         val c = Countries.get(nat)
         var name: String
         var tries = 0
@@ -3970,6 +3973,7 @@ class Game(seed: Long) : Serializable {
         if (forcedName != null) name = forcedName
         used.add(name)
         val club = Club(-10_000 - idx, name, 1)
+        club.logo = forcedLogo
         val plan = listOf(Pos.GK to 3, Pos.DEF to 7, Pos.MID to 7, Pos.FWD to 5)
         var vid = -100_000 - idx * 100
         for ((pos, n) in plan) repeat(n) {
@@ -4037,7 +4041,7 @@ class Game(seed: Long) : Serializable {
             val fl = foreignLeague(c.id, true)
             val ch = fl?.table(1)?.firstOrNull()
             // el campeón de la liga de ese país es el que juega (con su nombre y su nivel)
-            teams.add(IT(intlClub(c.id, 40 + i, if (fl != null && ch != null) fl.str[ch] + 1.5 + base - Economy.tierMean[0] else base + 1.0 + offset + r.nextGaussian() * 1.5, r, used, fl?.names?.getOrNull(ch ?: -1)), Countries.flag(c.id)))
+            teams.add(IT(intlClub(c.id, 40 + i, if (fl != null && ch != null) fl.str[ch] + 1.5 + base - Economy.tierMean[0] else base + 1.0 + offset + r.nextGaussian() * 1.5, r, used, fl?.names?.getOrNull(ch ?: -1), fl?.logo(ch ?: -1) ?: 0), Countries.flag(c.id)))
         }
         var wild = 0
         fun wildcard(userIn: Boolean) {

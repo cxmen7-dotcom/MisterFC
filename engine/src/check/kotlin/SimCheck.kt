@@ -1986,6 +1986,14 @@ fun packCheck() {
     val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
     check(g2.clubs.first { it.tier == 1 }.logo > 0, "el paquete se guarda con la partida")
     check(g.leagueName() == "Liga X" && g.divName(1) == "Div A" && g.divName(2) == "Div B" && g.divName(3) == "Segunda" && g.divName(4) == "Tercera", "nombres de competición del paquete (y respaldo si faltan)")
+    val wp = mapOf(2 to listOf((1..10).map { PackClub(900 + it, "Club Mundial $it", null) }))
+    val gw = Game.create(93); gw.startOwnClub("W", 1, "Mundo", 1_000_000_000_000L, world = wp)
+    val fl = gw.foreignLeague(2)!!
+    check(fl.names.take(10).all { it.startsWith("Club Mundial") } && fl.logo(0) == 901 && fl.logo(15) == 0, "liga extranjera con clubes reales del paquete")
+    check(gw.foreignLeague(3)!!.logo(0) == 0, "otros países siguen inventados")
+    val bw = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bw).use { it.writeObject(gw) }
+    val gw2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bw.toByteArray())).use { it.readObject() as Game }
+    check(gw2.foreignLeague(2)!!.logo(1) == 902, "ligas del mundo con paquete se guardan")
     val h = Game.create(92); h.startOwnClub("Q", 1, "Otro", 1_000_000_000_000L)
     check(h.clubs.all { it.logo == 0 && it.stadium == null }, "sin paquete todo sigue igual")
 }

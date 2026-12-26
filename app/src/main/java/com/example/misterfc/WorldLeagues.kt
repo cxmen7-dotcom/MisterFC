@@ -49,6 +49,7 @@ fun ForeignLeaguesPanel(g: Game) {
                     val zone = when { tier > 1 && i < 2 -> C.Accent; tier < 4 && i >= tb.size - 2 -> C.Red; i == 0 && tier == 1 -> C.Gold; else -> null }
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", Modifier.width(24.dp), color = zone ?: C.Dim, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        DataPack.logo(fl.logo(c))?.let { lg -> androidx.compose.foundation.Image(bitmap = lg, contentDescription = null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)) }
                         Text(fl.names[c], Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal)
                         Text("${fl.pl[c]}", Modifier.width(28.dp), fontSize = 13.sp)
                         Text("${fl.gf[c] - fl.ga[c]}", Modifier.width(34.dp), fontSize = 13.sp, color = C.Dim)

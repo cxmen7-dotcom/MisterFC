@@ -391,7 +391,7 @@ class SeasonAwards(val season: Int) : Serializable {
 
 /** Trofeo ganado por el club del usuario. kind: 0 liga 1ª, 1 liga inferior, 2 copa, 3 torneo Bronce, 4 Plata, 5 Oro. */
 /** Club de un paquete de datos importado por el usuario (id del paquete, nombre y estadio). */
-class PackClub(val id: Int, val name: String, val stadium: String?)
+class PackClub(val id: Int, val name: String, val stadium: String?) : Serializable
 
 /** Leyenda del club (salón de la fama). */
 class HofEntry(val id: Int, var name: String, var pos: String) : Serializable {
