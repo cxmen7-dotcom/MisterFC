@@ -1975,7 +1975,7 @@ fun packCheck() {
     println("== Paquete de datos (clubes reales importados) ==")
     val pack = (1..4).map { t -> (1..10).map { PackClub(t * 100 + it, "Real T$t N$it", if (it % 2 == 0) "Estadio R$t$it" else null) } }.toMutableList()
     pack[3] = pack[3].take(5) // solo 5 clubes reales en la última división
-    val g = Game.create(91); g.startOwnClub("P", 1, "Mi Club", 1_000_000_000_000L, pack = pack)
+    val g = Game.create(91); g.startOwnClub("P", 1, "Mi Club", 1_000_000_000_000L, pack = pack, comps = listOf("Liga X", "Div A", "Div B", "", ""))
     val t1 = g.clubs.filter { it.tier == 1 }
     check(t1.all { it.name.startsWith("Real T1") && it.logo in 101..110 }, "los clubes de primera usan nombres y escudo del paquete")
     check(g.stadiumName(t1.first { it.logo % 2 == 0 }).startsWith("Estadio R1"), "estadio real")
@@ -1985,6 +1985,7 @@ fun packCheck() {
     val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
     val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
     check(g2.clubs.first { it.tier == 1 }.logo > 0, "el paquete se guarda con la partida")
+    check(g.leagueName() == "Liga X" && g.divName(1) == "Div A" && g.divName(3) == "Tercera" && g.divName(4) == "Cuarta", "nombres de competición del paquete (y respaldo si faltan)")
     val h = Game.create(92); h.startOwnClub("Q", 1, "Otro", 1_000_000_000_000L)
     check(h.clubs.all { it.logo == 0 && it.stadium == null }, "sin paquete todo sigue igual")
 }

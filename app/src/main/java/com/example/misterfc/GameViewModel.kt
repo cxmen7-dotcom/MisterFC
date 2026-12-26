@@ -129,7 +129,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startOwnClub(manager: String, country: Int, clubName: String) {
         val pk = try { DataPack.forCountry(getApplication(), country) } catch (e: Throwable) { null }
-        act { it.startOwnClub(manager, country, clubName, pack = pk) }
+        val cp = try { DataPack.compsFor(getApplication(), country) } catch (e: Throwable) { null }
+        act { it.startOwnClub(manager, country, clubName, pack = pk, comps = cp) }
     }
 
     fun setCrest(bmp: Bitmap) {

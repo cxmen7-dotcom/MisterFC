@@ -32,6 +32,10 @@ object DataPack {
     private fun neededIds(ctx: Context): Set<Int> =
         mapLines(ctx).flatMap { l -> l.split("|").drop(1).flatMap { it.split(",").mapNotNull { x -> x.trim().toIntOrNull() } } }.toSet()
 
+    private fun compLines(ctx: Context): List<String> = try {
+        ctx.assets.open("comp_map.txt").bufferedReader().readLines().filter { it.isNotBlank() }
+    } catch (e: Exception) { emptyList() }
+
     private fun parseRows(text: String): Map<Int, String> {
         val out = HashMap<Int, String>()
         for (raw in text.removePrefix("\uFEFF").lines()) {
@@ -49,7 +53,7 @@ object DataPack {
         val need = neededIds(ctx)
         if (need.isEmpty()) return "Esta versión de la app no trae el mapa de clubes."
         val tmp = File(ctx.filesDir, "datapack_tmp"); tmp.deleteRecursively(); File(tmp, "logos").mkdirs()
-        var clubsTxt: String? = null; var stadTxt: String? = null; var logos = 0
+        var clubsTxt: String? = null; var stadTxt: String? = null; var compTxt: String? = null; var logos = 0
         try {
             val ins = ctx.contentResolver.openInputStream(uri) ?: return "No pude abrir el archivo."
             ZipInputStream(ins.buffered()).use { z ->
@@ -61,6 +65,7 @@ object DataPack {
                     when {
                         base == "clubs.csv" -> clubsTxt = z.readBytes().toString(Charsets.UTF_8)
                         base == "stadiums.csv" -> stadTxt = z.readBytes().toString(Charsets.UTF_8)
+                        base == "competitions.csv" -> compTxt = z.readBytes().toString(Charsets.UTF_8)
                         n.contains("club_logos/") && base.endsWith(".webp") -> {
                             val id = base.removeSuffix(".webp").toIntOrNull()
                             if (id != null && id in need) { File(tmp, "logos/$id.webp").outputStream().use { o -> z.copyTo(o) }; logos++ }
@@ -73,6 +78,9 @@ object DataPack {
         if (names.isEmpty()) { tmp.deleteRecursively(); return "No parece un paquete de datos válido (falta clubs.csv)." }
         val stads = stadTxt?.let { parseRows(it) }.orEmpty()
         File(tmp, "clubs.txt").writeText(names.entries.joinToString("\n") { "${it.key}\t${it.value}\t${stads[it.key] ?: ""}" })
+        val compIds = compLines(ctx).flatMap { l -> l.split("|").drop(1).flatMap { it.split(",").mapNotNull { x -> x.trim().toIntOrNull() } } }.toSet()
+        val comps = compTxt?.let { parseRows(it) }.orEmpty().filterKeys { it in compIds }
+        if (comps.isNotEmpty()) File(tmp, "comps.txt").writeText(comps.entries.joinToString("\n") { "${it.key}\t${it.value}" })
         val d = dir()!!; d.deleteRecursively(); tmp.renameTo(d); cache.clear()
         return "Paquete instalado: ${names.size} clubes y $logos escudos. Vale para las carreras nuevas."
     }
@@ -94,6 +102,22 @@ object DataPack {
         val tiers = line.split("|").drop(1).map { t -> t.split(",").mapNotNull { x -> x.trim().toIntOrNull()?.let { info[it] } } }
         return if (tiers.all { it.isEmpty() }) null else tiers
     }
+
+    /** Nombres reales de liga y divisiones [liga, div1..div4] (vacío = usar el nombre del juego). */
+    fun compsFor(ctx: Context, countryId: Int): List<String>? {
+        val d = dir() ?: return null
+        val f = File(d, "comps.txt"); if (!f.exists()) return null
+        val names = HashMap<Int, String>()
+        try { for (l in f.readLines()) { val p = l.split("\t"); val id = p.getOrNull(0)?.toIntOrNull() ?: continue; names[id] = clean(p.getOrNull(1) ?: continue) } } catch (e: Exception) { return null }
+        val line = compLines(ctx).firstOrNull { it.substringBefore('|').trim() == countryId.toString() } ?: return null
+        val p = line.split("|")
+        val league = p.getOrNull(1)?.trim()?.toIntOrNull()?.let { names[it] } ?: ""
+        val divs = (p.getOrNull(2) ?: "").split(",").map { x -> x.trim().toIntOrNull()?.let { names[it] } ?: "" }
+        val out = listOf(league) + (0 until 4).map { divs.getOrNull(it) ?: "" }
+        return if (out.all { it.isBlank() }) null else out
+    }
+
+    private fun clean(n: String) = n.removeSuffix(" Apertura").removeSuffix(" Clausura").trim()
 
     fun logo(id: Int): ImageBitmap? {
         if (id == 0) return null

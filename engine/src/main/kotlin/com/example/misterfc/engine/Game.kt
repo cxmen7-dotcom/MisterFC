@@ -67,8 +67,10 @@ class Game(seed: Long) : Serializable {
     var country = 0
         private set
     fun countryInfo(): Country? = Countries.get(country)
-    fun leagueName(): String = countryInfo()?.league ?: "Liga Legend"
-    fun divName(tier: Int): String = countryInfo()?.divisions?.getOrNull(tier - 1) ?: "División $tier"
+    private var leagueF: String? = null
+    private var divsF: Array<String>? = null
+    fun leagueName(): String = leagueF ?: countryInfo()?.league ?: "Liga Legend"
+    fun divName(tier: Int): String = divsF?.getOrNull(tier - 1)?.takeIf { it.isNotBlank() } ?: countryInfo()?.divisions?.getOrNull(tier - 1) ?: "División $tier"
 
     // Calendario automático: cada `intervalMs` se juega una jornada (liga o copa) sin tocar nada.
     // Al abrir la app se juegan las que ya tocaron según el reloj del teléfono.
@@ -426,9 +428,11 @@ class Game(seed: Long) : Serializable {
      * Crea el mundo del país elegido y a tu club propio en la última división,
      * con una plantilla aleatoria de jugadores de ese país.
      */
-    fun startOwnClub(manager: String, countryId: Int, clubName: String, now: Long = System.currentTimeMillis(), pack: List<List<PackClub>>? = null) {
+    fun startOwnClub(manager: String, countryId: Int, clubName: String, now: Long = System.currentTimeMillis(), pack: List<List<PackClub>>? = null, comps: List<String>? = null) {
         check(!careerStarted) { "La carrera ya empezó" }
         packTmp = pack
+        leagueF = comps?.getOrNull(0)?.takeIf { it.isNotBlank() }
+        divsF = comps?.let { l -> Array(4) { l.getOrNull(it + 1) ?: "" } }
         require(Countries.get(countryId) != null) { "País desconocido" }
         country = countryId
         clubs.clear(); freeAgents.clear(); news.clear(); history.clear(); offers.clear()
