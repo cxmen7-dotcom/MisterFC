@@ -1,22 +1,22 @@
 {
   "version": 1,
-  "updated": 1798045309846,
+  "updated": 1798251482858,
   "events": [
     {
-      "id": "ev1798045307973",
+      "id": "ev1798251482179",
       "type": "gift_player",
       "title": "Jugador especial",
       "message": "¡Un jugador especial se une a tu club!",
       "multiplier": 1,
-      "start": 1798045260000,
-      "end": 1798650060000,
+      "start": 1798251420000,
+      "end": 1798856220000,
       "target": "VER9E7",
-      "pname": "Chielinni",
-      "nat": 3,
-      "pos": "FWD",
-      "age": 15,
-      "ovr": 86,
-      "pot": 98
+      "pname": "Jamal Musiala",
+      "nat": 13,
+      "pos": "MC",
+      "age": 16,
+      "ovr": 77,
+      "pot": 88
     }
   ]
 }
