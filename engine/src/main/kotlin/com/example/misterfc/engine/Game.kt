@@ -557,13 +557,60 @@ class Game(seed: Long) : Serializable {
         return bench
     }
 
+    /** Solo para pruebas. */
+    fun sheetForTest(c: Club): TeamSheet = sheet(c)
+
     private fun sheet(c: Club): TeamSheet {
         val xi = resolveLineup(c)
         val slots = c.formation.slots()
         while (slots.size > xi.size) slots.removeAt(slots.size - 1)
         val spots = c.formation.spots().toMutableList()
         while (spots.size > xi.size) spots.removeAt(spots.size - 1)
-        return TeamSheet(c, xi, slots, benchFor(c, xi), c.formation, c.style, c.autoSubs, c.intensity.injury, prematchBoost(c, xi), spots)
+        val sp = IntArray(3) { k -> pieceTaker(c, k, xi)?.id ?: -1 }
+        val ins: Map<Int, Int> = if (c.isUser) (c.instrMap ?: emptyMap()) else emptyMap()
+        return TeamSheet(c, xi, slots, benchFor(c, xi), c.formation, c.style, c.autoSubs, c.intensity.injury, prematchBoost(c, xi), spots, sp, ins)
+    }
+
+    // ------------------------------------------------------------------ balón parado e instrucciones
+
+    /** Tirador efectivo: el elegido si está en el once, si no el mejor del once. */
+    private fun pieceTaker(c: Club, kind: Int, xi: List<Player>): Player? {
+        val id = c.setPieceIds?.getOrNull(kind) ?: -1
+        xi.firstOrNull { it.id == id && it.pos != Pos.GK }?.let { return it }
+        return SetPieces.best(xi, kind)
+    }
+
+    /** Tirador mostrado al usuario: el elegido (aunque esté lesionado) o el mejor disponible. */
+    fun setPieceTaker(kind: Int): Player? {
+        val c = userClub
+        val id = c.setPieceIds?.getOrNull(kind) ?: -1
+        c.players.firstOrNull { it.id == id }?.let { return it }
+        return SetPieces.best(c.players.filter { it.available }, kind)
+    }
+
+    fun isSetPieceChosen(kind: Int): Boolean = (userClub.setPieceIds?.getOrNull(kind) ?: -1) >= 0
+
+    /** Elige el tirador de penales (0), tiros libres (1) o córners (2). `playerId` = -1 vuelve al automático. */
+    fun setSetPiece(kind: Int, playerId: Int) {
+        if (kind !in 0..2) return
+        val c = userClub
+        val arr = c.setPieceIds ?: IntArray(3) { -1 }.also { c.setPieceIds = it }
+        arr[kind] = if (playerId >= 0 && c.players.any { it.id == playerId && it.pos != Pos.GK }) playerId else -1
+    }
+
+    fun instruction(playerId: Int): Int = userClub.instrMap?.get(playerId) ?: 0
+
+    fun setInstruction(playerId: Int, v: Int) {
+        val c = userClub
+        val m = c.instrMap ?: HashMap<Int, Int>().also { c.instrMap = it }
+        if (v == 1 || v == 2) m[playerId] = v else m.remove(playerId)
+    }
+
+    /** Efecto pequeño de tener buenos tiradores (±1,2 %). */
+    private fun setPieceFactor(c: Club, xi: List<Player>): Double {
+        val ks = (0..2).mapNotNull { k -> pieceTaker(c, k, xi)?.let { SetPieces.skill(it, k) } }
+        if (ks.isEmpty()) return 1.0
+        return (1.0 + (ks.average() - 65.0) * 0.0004).coerceIn(0.988, 1.012)
     }
 
     /** Charla, prima y moral del once del usuario. Se llama una vez por partido y aplica sus efectos. */
@@ -574,7 +621,7 @@ class Game(seed: Long) : Serializable {
         val avg = xi.map { it.moral }.average()
         f *= (1.0 + (avg - 70.0) * 0.0006).coerceIn(0.985, 1.012)
         f *= 1.0 + 0.003 * c.staffAnalyst
-        f *= chemistryFactor() * captainFactor(xi)
+        f *= chemistryFactor() * captainFactor(xi) * setPieceFactor(c, xi)
         f *= 1.0 + 0.002 * skillLevel(3)
         if (preSharp > 0) { f *= 1.006; preSharp-- }
         when (c.talk) {

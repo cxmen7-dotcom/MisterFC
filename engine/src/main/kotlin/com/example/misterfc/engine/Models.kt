@@ -132,6 +132,10 @@ class Club(val id: Int, var name: String, var tier: Int) : Serializable {
     var style = Style.BALANCED
     var lineup = IntArray(11) { -1 }
     var autoSubs = true
+    /** Tiradores elegidos [penal, tiro libre, córner] (id de jugador, -1 = automático). */
+    var setPieceIds: IntArray? = null
+    /** Instrucciones individuales: id de jugador → 1 ofensivo / 2 defensivo. */
+    var instrMap: HashMap<Int, Int>? = null
     var money = 0L
     var capacity = 1500
     var stadiumLevel = 1

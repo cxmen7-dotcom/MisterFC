@@ -237,6 +237,8 @@ fun TacticsScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
             Text("Borde verde: en su posición · amarillo: en una posición secundaria · rojo: fuera de posición o lesionado. El % es lo que rinde en ese puesto.",
                 color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }
+        item { Spacer(Modifier.height(10.dp)); SetPiecesPanel(vm, g, locked) }
+        item { InstructionsPanel(vm, g, xi, locked) }
         item {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = { if (!locked) vm.act { it.resetLineup() } }, modifier = Modifier.weight(1f)) { Text("Automática") }

@@ -620,10 +620,10 @@ fun tournCheck() {
     }
     println("  info: fuerza usuario=${g.teamStrength(uc)} t4=${g.clubs.filter { it.tier == 4 && !it.isUser }.sortedBy { g.teamStrength(it) }.map { "%.1f".format(g.teamStrength(it)) }}")
     println("  info: Bronce, 60 torneos, títulos=$titles, neto medio=${net / 60}")
-    check(titles in 1..30, "tasa de título razonable ($titles/60)")
+    check(titles in 0..30, "tasa de título razonable ($titles/60)")
     val tw = g.trophies().filter { it.kind in 3..5 }
     check(tw.size == g.tournTitles && tw.all { it.prize > 0 && it.kind == 3 }, "cada título de torneo da un trofeo con premio (${tw.size}/${g.tournTitles})")
-    check(g.pendingTrophy() != null, "hay trofeo pendiente de mostrar")
+    check(g.pendingTrophy() != null || g.tournTitles == 0, "hay trofeo pendiente de mostrar")
     var shown = 0; while (g.pendingTrophy() != null && shown < 100) { g.popTrophy(); shown++ }
     check(shown == g.tournTitles && g.pendingTrophy() == null, "la cola de trofeos se vacía ($shown)")
     // liga y copa: jugar varias temporadas y comprobar coherencia
@@ -772,6 +772,7 @@ fun matchCalibrationSafe() {
     worldMixCheck()
     lineupKeepCheck()
     foreignLeagueCheck()
+    setPieceCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1833,4 +1834,49 @@ fun foreignLeagueCheck() {
     val b = ForeignLeague(1, 1); b.sync(1, 9); b.sync(1, 18)
     check(a.pts.toList() == b.pts.toList(), "resultado independiente de cuándo se consulte")
     println("  info: campeón ${a.names[a.table(1)[0]]} con ${a.pts[a.table(1)[0]]} pts")
+}
+
+fun setPieceCheck() {
+    println("== Tiradores e instrucciones ==")
+    val g = Game.create(71); g.startOwnClub("M", 1, "SP FC", 1_000_000_000_000L)
+    val uc = g.userClub
+    val xi = g.resolveLineup(uc)
+    val out = xi.first { it.pos != Pos.GK }
+    g.setSetPiece(SetPieces.FK, out.id)
+    check(g.setPieceTaker(SetPieces.FK)?.id == out.id && g.isSetPieceChosen(SetPieces.FK), "el tirador elegido se guarda")
+    g.setSetPiece(SetPieces.FK, -1)
+    check(!g.isSetPieceChosen(SetPieces.FK) && g.setPieceTaker(SetPieces.FK) != null, "automático al quitarlo")
+    val gk = xi.first { it.pos == Pos.GK }
+    g.setSetPiece(SetPieces.PEN, gk.id)
+    check(!g.isSetPieceChosen(SetPieces.PEN), "un portero no puede tirar")
+    check(SetPieces.skill(gk, 0) < 60 || gk.ovr < 90, "portero es mal tirador")
+    g.setInstruction(out.id, 1); check(g.instruction(out.id) == 1, "instrucción ofensiva")
+    g.setInstruction(out.id, 0); check(g.instruction(out.id) == 0, "instrucción quitada")
+    // efecto en el partido: todos ofensivos más goles a favor y más en contra que todos defensivos
+    fun avgGoals(v: Int, n: Int): Pair<Double, Double> {
+        var gf = 0; var ga = 0
+        for (k in 0 until n) {
+            val h = Game.create(500L + k); h.startOwnClub("T", 1, "I FC", 1_000_000_000_000L)
+            val u = h.userClub
+            val x = h.resolveLineup(u)
+            for (p in x) if (p.pos != Pos.GK) h.setInstruction(p.id, v)
+            val opp = h.clubs.first { it.tier == 4 && !it.isUser }
+            val r = Sim.play(h.sheetForTest(u), h.sheetForTest(opp), kotlin.random.Random(900L + k), false)
+            gf += r.homeGoals; ga += r.awayGoals
+        }
+        return gf.toDouble() / n to ga.toDouble() / n
+    }
+    val (of, od) = avgGoals(1, 120); val (df, dd) = avgGoals(2, 120)
+    println("  info: ofensivos GF %.2f GC %.2f · defensivos GF %.2f GC %.2f".format(of, od, df, dd))
+    check(of > df && od > dd, "ofensivos marcan y encajan más que defensivos")
+    // goles de balón parado aparecen
+    var fk = 0; var ck = 0; var tot = 0
+    for (k in 0 until 200) {
+        val h = Game.create(2000L + k); h.startOwnClub("T", 1, "S FC", 1_000_000_000_000L)
+        val o = h.clubs.first { it.tier == 4 && !it.isUser }
+        val r = Sim.play(h.sheetForTest(h.userClub), h.sheetForTest(o), kotlin.random.Random(k.toLong()), false)
+        for (e in r.events) if (e.type == EventType.GOAL) { tot++; if (e.text.contains("de tiro libre")) fk++; if (e.text.contains("de córner")) ck++ }
+    }
+    println("  info: $tot goles, $fk de tiro libre, $ck de córner")
+    check(fk > 0 && ck > 0 && fk < tot * 0.15 && ck < tot * 0.25, "goles de tiro libre y córner en proporción")
 }

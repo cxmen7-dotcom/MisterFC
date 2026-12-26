@@ -35,7 +35,11 @@ class TeamSheet(
     val injuryFactor: Double,
     val boost: Double = 1.0,
     /** Puesto concreto de cada hueco (paralelo a `slots`). */
-    val spots: MutableList<Spot> = ArrayList()
+    val spots: MutableList<Spot> = ArrayList(),
+    /** Tiradores [penal, tiro libre, córner]; -1 = el mejor del once. */
+    val setPieces: IntArray = intArrayOf(-1, -1, -1),
+    /** Instrucciones individuales: id → 1 ofensivo / 2 defensivo. */
+    val instr: Map<Int, Int> = emptyMap()
 )
 
 class TeamRatings(val att: Double, val mid: Double, val def: Double, val gk: Double)
@@ -69,15 +73,22 @@ object Sim {
                 Pos.FWD -> { f += e; nf++ }
             }
         }
+        var net = 0.0
+        if (s.instr.isNotEmpty()) for (i in s.xi.indices) {
+            val v = s.instr[s.xi[i].id] ?: 0
+            if (v == 0 || s.slots[i] == Pos.GK) continue
+            net += (if (v == 1) 1.0 else -1.0) * when (s.slots[i]) { Pos.FWD -> 1.0; Pos.MID -> 0.8; else -> 0.6 }
+        }
+        net = net.coerceIn(-8.0, 8.0)
         val avgD = if (nd > 0) d / nd else 40.0
         val avgM = if (nm > 0) m / nm else 40.0
         val avgF = if (nf > 0) f / nf else 40.0
         if (gk < 0) gk = 30.0
         val pen = 1.0 - 0.06 * missing
         val b = s.boost
-        val att = (0.6 * avgF + 0.4 * avgM) * s.formation.attBonus * s.style.att * pen * b
+        val att = (0.6 * avgF + 0.4 * avgM) * s.formation.attBonus * s.style.att * pen * b * (1.0 + 0.006 * net)
         val mid = avgM * s.formation.midBonus * pen * b
-        val def = (0.75 * avgD + 0.25 * avgM) * s.formation.defBonus * s.style.def * pen * b
+        val def = (0.75 * avgD + 0.25 * avgM) * s.formation.defBonus * s.style.def * pen * b * (1.0 - 0.006 * net)
         return TeamRatings(att, mid, def, gk * b)
     }
 
@@ -218,15 +229,21 @@ object Sim {
             while (minute <= end && minute <= until && pending == null) { step(minute); minute++ }
         }
 
+        private fun takerOf(s: TeamSheet, kind: Int): Player? {
+            val id = s.setPieces.getOrElse(kind) { -1 }
+            s.xi.indices.firstOrNull { s.xi[it].id == id && s.slots[it] != Pos.GK }?.let { return s.xi[it] }
+            return SetPieces.best(s.xi, kind)
+        }
+
         private fun penaltyPct(taker: Player, ai: Int): Int {
             val gk = sides[1 - ai].ratings?.gk ?: 60.0
-            return (100 * (0.74 + (taker.ovr - 65) * 0.004 - (gk - 65) * 0.002).coerceIn(0.55, 0.92)).roundToInt()
+            return (100 * (0.74 + (SetPieces.skill(taker, SetPieces.PEN) - 65) * 0.004 - (gk - 65) * 0.002).coerceIn(0.55, 0.92)).roundToInt()
         }
 
         private fun awardPenalty(ai: Int, m: Int) {
             val s = sides[ai].sheet
             val takers = s.xi.indices.filter { s.slots[it] != Pos.GK }.map { s.xi[it] }
-                .sortedByDescending { it.ovr + (if (it.pos == Pos.FWD) 2 else 0) }.take(5)
+                .sortedByDescending { SetPieces.skill(it, SetPieces.PEN) + (if (it.id == s.setPieces[SetPieces.PEN]) 100 else 0) }.take(5)
             if (takers.isEmpty()) return
             if (ai == interactiveSide && pending == null) {
                 pending = Moment(1, m, "¡PENAL a favor de ${s.club.name}! ¿Quién lo patea?", ai, takers, takers.map { penaltyPct(it, ai) })
@@ -308,10 +325,11 @@ object Sim {
                     val s = sides[ai].sheet
                     val w = DoubleArray(s.xi.size) { i ->
                         val base = when (s.slots[i]) { Pos.FWD -> 5.0; Pos.MID -> 2.2; Pos.DEF -> 0.7; Pos.GK -> 0.0 }
-                        base * (s.xi[i].ovr / 60.0).pow(2)
+                        val ins = when (s.instr[s.xi[i].id] ?: 0) { 1 -> 1.3; 2 -> 0.7; else -> 1.0 }
+                        base * (s.xi[i].ovr / 60.0).pow(2) * ins
                     }
                     val si = weighted(w, rng)
-                    val scorer = s.xi[si]
+                    var scorer = s.xi[si]
                     var assist: Player? = null
                     if (rng.nextDouble() < 0.75 && s.xi.size > 1) {
                         val aw = DoubleArray(s.xi.size) { i ->
@@ -321,10 +339,26 @@ object Sim {
                         }
                         assist = s.xi[weighted(aw, rng)]
                     }
+                    // balón parado: parte de los goles sale de tiro libre o de córner y se atribuye a los tiradores elegidos
+                    var how = ""
+                    val sp = rng.nextDouble()
+                    if (sp < 0.07) {
+                        val fk = takerOf(s, SetPieces.FK)
+                        if (fk != null) { scorer = fk; assist = null; how = " de tiro libre" }
+                    } else if (sp < 0.17) {
+                        val ck = takerOf(s, SetPieces.CORNER)
+                        if (ck != null) {
+                            val aw2 = DoubleArray(s.xi.size) { i ->
+                                val q = s.xi[i]
+                                if (q.id == ck.id) 0.0 else when (s.slots[i]) { Pos.DEF -> 2.0; Pos.FWD -> 2.0; Pos.MID -> 0.8; Pos.GK -> 0.0 } * (q.ovr / 60.0).pow(2)
+                            }
+                            scorer = s.xi[weighted(aw2, rng)]; assist = ck; how = " de córner"
+                        }
+                    }
                     score[ai]++
                     goals.add(GoalRec(scorer.id, assist?.id ?: -1, ai == 0))
                     ev.add(MatchEvent(m, EventType.GOAL, ai == 0,
-                        "¡GOL de ${s.club.name}! ${scorer.name}" +
+                        "¡GOL${how} de ${s.club.name}! ${scorer.name}" +
                             (if (assist != null) " (asistencia de ${assist.name})" else "") +
                             " — ${score[0]}-${score[1]}"))
                 }
