@@ -236,6 +236,8 @@ class Game(seed: Long) : Serializable {
 
     // ------------------------------------------------------------------ generación del mundo
 
+    @Transient private var packTmp: List<List<PackClub>>? = null
+
     internal fun generateWorld() {
         val ci = countryInfo()
         val places = (ci?.places ?: Names.places).shuffled(rnd)
@@ -244,6 +246,7 @@ class Game(seed: Long) : Serializable {
             val cname = if (ci != null) Countries.clubName(ci, places[id], ci.prefixes.random(rnd))
                         else Names.prefixes.random(rnd) + " " + places[id]
             val c = Club(id, cname, tier)
+            packTmp?.getOrNull(tier - 1)?.getOrNull(id % TEAMS)?.let { pc -> c.name = pc.name; c.stadium = pc.stadium; c.logo = pc.id }
             c.reputation = (Economy.rep[tier - 1] + gauss() * 6).roundToInt().coerceIn(3, 95)
             c.capacity = ((Economy.baseCap[tier - 1] * (0.85 + rnd.nextDouble() * 0.3)).toInt() / 50) * 50
             c.ticketPrice = Economy.price[tier - 1]
@@ -423,14 +426,18 @@ class Game(seed: Long) : Serializable {
      * Crea el mundo del país elegido y a tu club propio en la última división,
      * con una plantilla aleatoria de jugadores de ese país.
      */
-    fun startOwnClub(manager: String, countryId: Int, clubName: String, now: Long = System.currentTimeMillis()) {
+    fun startOwnClub(manager: String, countryId: Int, clubName: String, now: Long = System.currentTimeMillis(), pack: List<List<PackClub>>? = null) {
         check(!careerStarted) { "La carrera ya empezó" }
+        packTmp = pack
         require(Countries.get(countryId) != null) { "País desconocido" }
         country = countryId
         clubs.clear(); freeAgents.clear(); news.clear(); history.clear(); offers.clear()
         nextPlayerId = 1
         generateWorld()
-        val mine = clubs.filter { it.tier == 4 }.random(rnd)
+        packTmp = null
+        val pool4 = clubs.filter { it.tier == 4 }
+        val mine = pool4.filter { it.logo == 0 }.ifEmpty { pool4 }.random(rnd)
+        mine.logo = 0; mine.stadium = null
         val nm = clubName.trim().take(26)
         if (nm.isNotEmpty()) {
             // evita nombres repetidos dentro de la liga
@@ -3106,7 +3113,7 @@ class Game(seed: Long) : Serializable {
     /** Nombre del estadio: si vendes los derechos al patrocinador del hueco Estadio, lleva su marca. */
     fun stadiumName(c: Club = userClub): String =
         if (c.isUser) (namingF?.let { "${it.brand} Arena" } ?: stadiumNameF ?: c.sponsor3?.let { "${it.name} Arena" } ?: "Estadio ${c.name}")
-        else (c.sponsor3?.let { "${it.name} Arena" } ?: "Estadio ${c.name}")
+        else (c.sponsor3?.let { "${it.name} Arena" } ?: c.stadium ?: "Estadio ${c.name}")
     fun expectedGate(c: Club = userClub): Int = gateIncome(c, attendance(c))
     fun shopWeekly(c: Club): Int = if (c.shopLevel == 0) 0 else (c.shopLevel * Economy.tv[c.tier - 1] * 0.3 * (0.6 + c.reputation / 100.0) * kitFactor(c)).toInt()
     /** Las camisetas se venden más con una estrella en el once y con buena racha (solo tu club; el resto no cambia). */

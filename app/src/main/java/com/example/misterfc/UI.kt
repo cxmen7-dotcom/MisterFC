@@ -235,7 +235,11 @@ fun FitnessBar(fitness: Int, modifier: Modifier = Modifier) {
 
 /** Escudo de cada club, dibujado por código: forma, colores, diseño y símbolo distintos según el club. */
 @Composable
-fun ClubBadge(name: String, id: Int, size: Dp = 56.dp, crest: ImageBitmap? = null) {
+fun ClubBadge(name: String, id: Int, size: Dp = 56.dp, crest: ImageBitmap? = null, logo: ImageBitmap? = null) {
+    if (crest == null && logo != null) {
+        Image(bitmap = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(size))
+        return
+    }
     if (crest != null) {
         Image(bitmap = crest, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.size(size).clip(CircleShape))
@@ -466,6 +470,8 @@ fun StartScreen(vm: GameViewModel, g: Game) {
             }
             Text("Usa un nombre inventado. Tu escudo propio lo eliges después en Más → Escudo del club.", color = C.Dim, fontSize = 12.sp,
                 modifier = Modifier.padding(top = 6.dp))
+            Spacer(Modifier.height(12.dp))
+            DataPackCard()
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = { vm.startOwnClub(name, country, club) },

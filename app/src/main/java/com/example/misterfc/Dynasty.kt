@@ -101,7 +101,7 @@ fun KitScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
         Panel {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 JerseyKit(Kits.Kit(pat, Kits.colors[i1], Kits.colors[i2]), 150.dp)
-                ClubBadge(c.name, c.id, 84.dp, vm.crest)
+                ClubBadge(c.name, c.id, 84.dp, vm.crest, DataPack.of(c))
             }
             Text("Camiseta de ${c.name}", color = C.Dim, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
         }
@@ -242,7 +242,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
         ScreenTitle("Más")
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ClubBadge(c.name, c.id, 56.dp, vm.crest)
+                ClubBadge(c.name, c.id, 56.dp, vm.crest, DataPack.of(c))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(c.name, fontWeight = FontWeight.Black, fontSize = 18.sp)
@@ -475,6 +475,7 @@ private fun AccountPage(vm: GameViewModel, g: Game) {
         Text("Para que llegue, el campo «Código del jugador» de la consola debe ser exactamente ${vm.playerCode}, y tu plantilla debe tener menos de 30 jugadores.", color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
     }
     BackupPanel(vm)
+    DataPackCard()
     Spacer(Modifier.height(16.dp))
     TextButton(onClick = { confirmNew = true }) { Text("Empezar una carrera nueva", color = C.Dim) }
     if (confirmNew) ConfirmDialog("Carrera nueva", "Se borrará tu partida actual. ¿Seguro?", "Borrar y empezar",

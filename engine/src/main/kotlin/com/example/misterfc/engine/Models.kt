@@ -138,6 +138,9 @@ class Club(val id: Int, var name: String, var tier: Int) : Serializable {
     var setPieceIds: IntArray? = null
     /** Instrucciones individuales: id de jugador → 1 ofensivo / 2 defensivo. */
     var instrMap: HashMap<Int, Int>? = null
+    /** Paquete de datos opcional: nombre del estadio real y id del escudo importado (0 = ninguno). */
+    var stadium: String? = null
+    var logo = 0
     /** Zonas del estadio (nivel 0..5): césped, cubierta, pantallas y sonido, museo. */
     var zones: IntArray? = null
     var money = 0L
@@ -387,6 +390,9 @@ class SeasonAwards(val season: Int) : Serializable {
 }
 
 /** Trofeo ganado por el club del usuario. kind: 0 liga 1ª, 1 liga inferior, 2 copa, 3 torneo Bronce, 4 Plata, 5 Oro. */
+/** Club de un paquete de datos importado por el usuario (id del paquete, nombre y estadio). */
+class PackClub(val id: Int, val name: String, val stadium: String?)
+
 /** Leyenda del club (salón de la fama). */
 class HofEntry(val id: Int, var name: String, var pos: String) : Serializable {
     var peak = 0

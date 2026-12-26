@@ -12,7 +12,7 @@ android {
         applicationId = "com.example.misterfc"
         minSdk = 24
         targetSdk = 35
-        versionCode = 81
+        versionCode = 82
         versionName = "1.0"
     }
 

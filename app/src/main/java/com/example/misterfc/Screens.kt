@@ -82,7 +82,7 @@ fun HomeScreen(vm: GameViewModel, g: Game, go: (Int) -> Unit) {
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ClubBadge(c.name, c.id, 68.dp, vm.crest)
+                    ClubBadge(c.name, c.id, 68.dp, vm.crest, DataPack.of(c))
                     Spacer(Modifier.width(16.dp))
                     Column {
                         Text(c.name, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display)
@@ -303,7 +303,7 @@ private fun EventBanner(e: GameEvent, now: Long, upcoming: Boolean) {
 @Composable
 private fun TeamCol(club: Club, rank: Int, pts: Int, crest: androidx.compose.ui.graphics.ImageBitmap?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(112.dp)) {
-        ClubBadge(club.name, club.id, 56.dp, crest)
+        ClubBadge(club.name, club.id, 56.dp, crest, DataPack.of(club))
         Spacer(Modifier.height(4.dp))
         Jersey(club, 40.dp)
         Spacer(Modifier.height(4.dp))

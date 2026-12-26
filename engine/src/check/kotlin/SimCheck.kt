@@ -777,6 +777,7 @@ fun matchCalibrationSafe() {
     youthLoanCheck()
     zonesKitCheck()
     hofCheck()
+    packCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1968,4 +1969,22 @@ fun hofCheck() {
     val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
     val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
     check(g2.hallOfFame().size == h.size, "el salón se guarda")
+}
+
+fun packCheck() {
+    println("== Paquete de datos (clubes reales importados) ==")
+    val pack = (1..4).map { t -> (1..10).map { PackClub(t * 100 + it, "Real T$t N$it", if (it % 2 == 0) "Estadio R$t$it" else null) } }.toMutableList()
+    pack[3] = pack[3].take(5) // solo 5 clubes reales en la última división
+    val g = Game.create(91); g.startOwnClub("P", 1, "Mi Club", 1_000_000_000_000L, pack = pack)
+    val t1 = g.clubs.filter { it.tier == 1 }
+    check(t1.all { it.name.startsWith("Real T1") && it.logo in 101..110 }, "los clubes de primera usan nombres y escudo del paquete")
+    check(g.stadiumName(t1.first { it.logo % 2 == 0 }).startsWith("Estadio R1"), "estadio real")
+    check(g.userClub.name == "Mi Club" && g.userClub.logo == 0 && g.userClub.stadium == null, "tu club conserva tu nombre, sin escudo importado")
+    check(g.clubs.count { it.tier == 4 && it.logo != 0 } == 5, "los clubes de división 4 sin paquete siguen inventados (${g.clubs.count { it.tier == 4 && it.logo != 0 }})")
+    check(g.clubs.map { it.name }.toSet().size == g.clubs.size, "nombres únicos")
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.clubs.first { it.tier == 1 }.logo > 0, "el paquete se guarda con la partida")
+    val h = Game.create(92); h.startOwnClub("Q", 1, "Otro", 1_000_000_000_000L)
+    check(h.clubs.all { it.logo == 0 && it.stadium == null }, "sin paquete todo sigue igual")
 }

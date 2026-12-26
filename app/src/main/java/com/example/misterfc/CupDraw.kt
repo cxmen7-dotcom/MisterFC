@@ -53,7 +53,7 @@ private fun DrawPair(vm: GameViewModel, g: Game, pair: IntArray, big: Boolean) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (i == 0) Arrangement.Start else Arrangement.End) {
                 if (i == 1) Text(c.name, fontWeight = FontWeight.Bold, fontSize = if (big) 15.sp else 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
                 if (i == 1) Spacer(Modifier.width(8.dp))
-                ClubBadge(c.name, c.id, sz, if (c.isUser) vm.crest else null)
+                ClubBadge(c.name, c.id, sz, if (c.isUser) vm.crest else null, DataPack.of(c))
                 if (i == 0) Spacer(Modifier.width(8.dp))
                 if (i == 0) Text(c.name, fontWeight = FontWeight.Bold, fontSize = if (big) 15.sp else 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             }

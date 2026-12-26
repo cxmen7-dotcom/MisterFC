@@ -63,6 +63,7 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         get() = File(getApplication<Application>().filesDir, "career.sav")
 
     init {
+        DataPack.init(app)
         game = loadFromDisk() ?: Game.create(System.nanoTime())
         crest = CrestManager.load(getApplication())?.asImageBitmap()
         events = EventsRepo.loadCached(getApplication())
@@ -127,7 +128,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startOwnClub(manager: String, country: Int, clubName: String) {
-        act { it.startOwnClub(manager, country, clubName) }
+        val pk = try { DataPack.forCountry(getApplication(), country) } catch (e: Throwable) { null }
+        act { it.startOwnClub(manager, country, clubName, pack = pk) }
     }
 
     fun setCrest(bmp: Bitmap) {

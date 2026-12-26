@@ -12,6 +12,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.misterfc.engine.Game
 
 /** Zonas del estadio: césped, cubierta, pantallas y museo. */
@@ -77,5 +79,34 @@ fun HallOfFamePage(g: Game) {
             }
             RatingBadge(e.peak, 44.dp)
         }
+    }
+}
+
+/** Importar (o quitar) el paquete de datos opcional con clubes, estadios y escudos del propio usuario. */
+@Composable
+fun DataPackCard() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var msg by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var inst by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(DataPack.installed()) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true; msg = "Importando… puede tardar un minuto."
+            scope.launch {
+                val r = withContext(kotlinx.coroutines.Dispatchers.IO) { try { DataPack.import(ctx, uri) } catch (e: Throwable) { "Falló la importación: ${e.message}" } }
+                msg = r; inst = DataPack.installed(); busy = false
+            }
+        }
+    }
+    SectionTitle("Paquete de datos (opcional)")
+    Panel {
+        Text(if (inst) "✅ Instalado: ${DataPack.clubCount()} clubes" else "Sin paquete: el juego usa clubes inventados", fontWeight = FontWeight.Bold)
+        Text("Importa un .zip propio con clubs.csv, stadiums.csv y club_logos. Se guarda solo en este teléfono, no viaja en la app. Los clubes y escudos reales se usan en las carreras NUEVAS de los 14 países (hasta 40 clubes por país; el resto sigue inventado).", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }, enabled = !busy) { Text(if (inst) "Reemplazar" else "Importar .zip") }
+            if (inst) androidx.compose.material3.OutlinedButton(onClick = { DataPack.remove(); inst = false; msg = "Paquete quitado." }, enabled = !busy) { Text("Quitar") }
+        }
+        if (msg.isNotEmpty()) Text(msg, color = C.Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }

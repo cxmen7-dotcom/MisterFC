@@ -47,7 +47,7 @@ fun LeagueTable(vm: GameViewModel, g: Game, tier: Int) {
             ) {
                 Box(Modifier.width(3.dp).height(24.dp).background(zone))
                 Text("${i + 1}", Modifier.width(22.dp), textAlign = TextAlign.Center, color = if (club.isUser) C.Accent else C.Dim, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                ClubBadge(club.name, club.id, 22.dp, if (club.isUser) vm.crest else null)
+                ClubBadge(club.name, club.id, 22.dp, if (club.isUser) vm.crest else null, DataPack.of(club))
                 Spacer(Modifier.width(7.dp))
                 Text(club.name, Modifier.weight(1f), color = tc, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (club.isUser) FontWeight.Bold else FontWeight.Medium, fontSize = 13.sp)
