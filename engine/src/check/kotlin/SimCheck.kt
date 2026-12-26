@@ -774,6 +774,9 @@ fun matchCalibrationSafe() {
     foreignLeagueCheck()
     setPieceCheck()
     matchStatsCheck()
+    youthLoanCheck()
+    zonesKitCheck()
+    hofCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1900,4 +1903,69 @@ fun matchStatsCheck() {
     }
     check(bad == 0, "estadísticas coherentes y estables ($bad fallos)")
     check(scorerN == 0 || scorerBetter >= scorerN * 0.8, "los goleadores tienen mejor nota ($scorerBetter/$scorerN)")
+}
+
+fun youthLoanCheck() {
+    println("== Cesión de juveniles ==")
+    val g = Game.create(81); g.startOwnClub("Y", 1, "Y FC", 1_000_000_000_000L)
+    val a = g.academy()
+    val p = a.firstOrNull { it.pot - it.ovr >= 6 && it.age < 19 } ?: a.first().also { it.pot = it.ovr + 12 }
+    val before = p.ovr
+    check(g.loanYouth(p.id).accepted, "se puede ceder un juvenil con margen")
+    check(!g.promoteYouth(p.id).accepted && !g.releaseYouth(p.id).accepted, "cedido no se asciende ni se despide")
+    check(!g.loanYouth(p.id).accepted, "no se cede dos veces")
+    check(g.recallYouth(p.id).accepted && p.youthLoan == 0, "se puede llamar de vuelta")
+    g.loanYouth(p.id)
+    var n = 0
+    while (g.season == 1 && n++ < 400) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    check(p.youthLoan == 0, "al acabar la temporada vuelve de la cesión")
+    val gained = p.ovr - before
+    check(gained >= 1 || p.ovr == p.pot || !g.academy().any { it.id == p.id }, "la cesión da crecimiento (+$gained)")
+}
+
+fun zonesKitCheck() {
+    println("== Zonas del estadio y camisetas ==")
+    val g = Game.create(82); g.startOwnClub("Z", 1, "Z FC", 1_000_000_000_000L)
+    val c = g.userClub
+    val att0 = g.attendance(c); val gate0 = g.expectedGate(c)
+    check(g.zoneLevel(0) == 0 && g.museumWeekly(c) == 0, "zonas en 0 al inicio")
+    val m0 = c.money
+    for (z in 0..3) check(g.upgradeZone(z).accepted, "mejora zona $z")
+    check(c.money < m0, "cuesta dinero")
+    check(g.attendance(c) >= att0 && g.expectedGate(c) >= gate0, "cubierta y pantallas no bajan los ingresos")
+    check(g.museumWeekly(c) > 0, "el museo genera ingresos")
+    c.money = 1_000_000_000_000L
+    repeat(10) { for (z in 0..3) g.upgradeZone(z) }
+    check((0..3).all { g.zoneLevel(it) == g.zoneMax() }, "tope de nivel 5")
+    check(!g.upgradeZone(0).accepted, "no pasa del máximo")
+    val s0 = g.sheetForTest(c)
+    check(s0.injuryFactor < c.intensity.injury, "el césped baja la tasa de lesiones")
+    // tienda
+    g.upgradeCommercial(1)
+    val base = g.shopWeekly(c)
+    c.players.maxByOrNull { it.ovr }!!.ovr = 99
+    check(g.shopWeekly(c) > base && g.kitFactor(c) <= 1.5, "una superestrella vende más camisetas")
+    var n = 0
+    while (g.slotIndex < 6 && n++ < 100) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    check(g.kitsSold() > 0 && g.kitStar() != null, "se cuentan camisetas vendidas (${g.kitsSold()})")
+    // guardado
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.zoneLevel(2) == 5 && g2.kitsSold() == g.kitsSold(), "las zonas y camisetas se guardan")
+}
+
+fun hofCheck() {
+    println("== Salón de la fama ==")
+    val g = Game.create(83); g.startOwnClub("H", 1, "H FC", 1_000_000_000_000L)
+    check(g.hallOfFame().isEmpty() && g.clubRecords().isNotEmpty(), "vacío al inicio, récords listos")
+    var n = 0
+    while (g.season < 5 && n++ < 3000) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    val h = g.hallOfFame()
+    println("   leyendas tras 4 temporadas: ${h.size} " + h.take(3).joinToString { it.name + " " + it.peak + "/" + it.goals + "g" })
+    check(h.zipWithNext().all { (a, b) -> a.score >= b.score }, "ordenado por puntuación")
+    check(h.all { it.seasons >= 1 && it.peak > 0 }, "datos coherentes")
+    check(g.clubRecords().size >= 4, "récords del club")
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.hallOfFame().size == h.size, "el salón se guarda")
 }

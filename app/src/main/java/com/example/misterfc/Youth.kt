@@ -36,12 +36,14 @@ fun YouthPage(vm: GameViewModel, g: Game) {
                     val gap = p.pot - p.ovr
                     SmallBar((p.ovr / 99f), if (p.pot >= 80) C.Gold else C.Accent, Modifier.fillMaxWidth().padding(top = 4.dp))
                     Text(if (gap <= 0) "Ha llegado a su techo" else "Potencial ${p.pot}${if (p.pot >= 80) " 💎" else ""}", color = if (p.pot >= 80) C.Gold else C.Dim, fontSize = 11.sp)
+                    if (p.youthLoan != 0) Text("🔁 Cedido esta temporada: volverá con más nivel", color = C.Blue, fontSize = 11.sp)
                 }
                 Spacer(Modifier.width(8.dp))
                 RatingBadge(p.ovr, 44.dp)
             }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.doAction { it.promoteYouth(p.id) } }, modifier = Modifier.weight(1f), enabled = uc.players.size < 30) { Text("⬆ Ascender", fontSize = 13.sp) }
+                Button(onClick = { vm.doAction { it.promoteYouth(p.id) } }, modifier = Modifier.weight(1f), enabled = uc.players.size < 30 && p.youthLoan == 0) { Text("⬆ Ascender", fontSize = 13.sp) }
+                OutlinedButton(onClick = { vm.doAction { if (p.youthLoan == 0) it.loanYouth(p.id) else it.recallYouth(p.id) } }, modifier = Modifier.weight(1f)) { Text(if (p.youthLoan == 0) "🔁 Ceder" else "Llamar", fontSize = 13.sp) }
                 OutlinedButton(onClick = {
                     if (pendingRelease == p.id) { pendingRelease = -1; vm.doAction { it.releaseYouth(p.id) } } else pendingRelease = p.id
                 }, modifier = Modifier.weight(1f)) { Text(if (pendingRelease == p.id) "¿Seguro?" else "Liberar", fontSize = 13.sp) }

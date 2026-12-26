@@ -114,6 +114,8 @@ class Player(
     var awards = 0
     /** Trayectoria en tu club: líneas "S|temporada|edad|media|goles|asist|partidos" y "T|temporada|texto de traspaso". */
     var career: String? = null
+    /** Cedido a préstamo desde la cantera (temporada de la cesión, 0 = no). */
+    var youthLoan = 0
     val moral: Int get() = (70 + mood).coerceIn(0, 100)
     val available: Boolean get() = injured == 0 && suspended == 0
 
@@ -136,6 +138,8 @@ class Club(val id: Int, var name: String, var tier: Int) : Serializable {
     var setPieceIds: IntArray? = null
     /** Instrucciones individuales: id de jugador → 1 ofensivo / 2 defensivo. */
     var instrMap: HashMap<Int, Int>? = null
+    /** Zonas del estadio (nivel 0..5): césped, cubierta, pantallas y sonido, museo. */
+    var zones: IntArray? = null
     var money = 0L
     var capacity = 1500
     var stadiumLevel = 1
@@ -383,6 +387,22 @@ class SeasonAwards(val season: Int) : Serializable {
 }
 
 /** Trofeo ganado por el club del usuario. kind: 0 liga 1ª, 1 liga inferior, 2 copa, 3 torneo Bronce, 4 Plata, 5 Oro. */
+/** Leyenda del club (salón de la fama). */
+class HofEntry(val id: Int, var name: String, var pos: String) : Serializable {
+    var peak = 0
+    var goals = 0
+    var assists = 0
+    var apps = 0
+    var seasons = 0
+    var bestSeasonGoals = 0
+    var first = 0
+    var last = 0
+    var status = 0 // 0 en el club, 1 dejó el club
+    var awards = 0
+    val score: Int get() = peak * 3 + goals + assists / 2 + apps / 4 + seasons * 4 + awards * 15
+    companion object { private const val serialVersionUID = 1L }
+}
+
 class TrophyWin(val kind: Int, val title: String, val detail: String, val season: Int, val prize: Long) : Serializable {
     companion object { private const val serialVersionUID = 1L }
 }

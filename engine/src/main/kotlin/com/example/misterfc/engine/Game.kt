@@ -568,7 +568,7 @@ class Game(seed: Long) : Serializable {
         while (spots.size > xi.size) spots.removeAt(spots.size - 1)
         val sp = IntArray(3) { k -> pieceTaker(c, k, xi)?.id ?: -1 }
         val ins: Map<Int, Int> = if (c.isUser) (c.instrMap ?: emptyMap()) else emptyMap()
-        return TeamSheet(c, xi, slots, benchFor(c, xi), c.formation, c.style, c.autoSubs, c.intensity.injury, prematchBoost(c, xi), spots, sp, ins)
+        return TeamSheet(c, xi, slots, benchFor(c, xi), c.formation, c.style, c.autoSubs, c.intensity.injury * (1.0 - 0.05 * zoneLevel(0, c)), prematchBoost(c, xi), spots, sp, ins)
     }
 
     // ------------------------------------------------------------------ balón parado e instrucciones
@@ -702,7 +702,7 @@ class Game(seed: Long) : Serializable {
             when (it) { 'W' -> 1.0; 'D' -> 0.4; else -> 0.0 }
         }.average()
         val priceEff = ((c.ticketPrice / ref) - 1.0).coerceIn(-0.5, 1.5) * 0.45
-        val fill = (base + (fs - 0.5) * 0.2 - priceEff + (if (c.isUser) hypeDev.coerceIn(-50, 50) / 1000.0 else 0.0)).coerceIn(0.12, 1.0)
+        val fill = ((base + (fs - 0.5) * 0.2 - priceEff + (if (c.isUser) hypeDev.coerceIn(-50, 50) / 1000.0 else 0.0)) * (1.0 + 0.02 * zoneLevel(1, c))).coerceIn(0.12, 1.0)
         return max((c.capacity * fill).toInt(), passesActive(c).coerceAtMost(c.capacity))
     }
 
@@ -954,11 +954,12 @@ class Game(seed: Long) : Serializable {
         if (careerStarted && slotIndex % 3 == 0) genLoanOffers()
         for (c in clubs) {
             val sponsorIncome = if (c.isUser && !userPlayedF) 0 else (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0)
-            val income = sponsorIncome + Economy.tv[c.tier - 1] + shopWeekly(c) + (if (c.isUser) namingWeekly() else 0)
+            val income = sponsorIncome + Economy.tv[c.tier - 1] + shopWeekly(c) + museumWeekly(c) + (if (c.isUser) namingWeekly() else 0)
             val wages = c.players.sumOf { it.wage }
             val upkeep = Economy.upkeep(c) + staffWages(c) + commercialUpkeep(c)
             c.money += (income - wages - upkeep).toLong()
             c.lastIncome = income; c.lastWages = wages; c.lastUpkeep = upkeep
+            if (c.isUser && c.shopLevel > 0) kitsF += kitsWeekly(c)
 
             val sp = c.sponsor
             if (sp != null) {
@@ -1635,6 +1636,7 @@ class Game(seed: Long) : Serializable {
         clausesEndSeason(notes)
 
         for (p in uc.players) careerAdd(p, "S|$season|${p.age}|${p.ovr}|${p.goals}|${p.assists}|${p.apps}")
+        hofUpdate(notes)
 
         // envejecimiento, progresión, contratos y retiros
         val allPlayers = ArrayList<Player>()
@@ -2262,7 +2264,7 @@ class Game(seed: Long) : Serializable {
     fun academyCap(): Int = 8 + userClub.youthLevel * 2
     fun youthLog(): List<String> = youthLogF ?: emptyList()
     fun academyStrength(): Double {
-        val xi = acad().sortedByDescending { it.ovr }.take(11)
+        val xi = acad().filter { it.youthLoan == 0 }.sortedByDescending { it.ovr }.take(11)
         if (xi.isEmpty()) return 0.0
         return (xi.sumOf { it.ovr } + (11 - xi.size) * 25) / 11.0
     }
@@ -2283,6 +2285,7 @@ class Game(seed: Long) : Serializable {
     /** Ascender un juvenil al primer equipo (máx. 30 jugadores). */
     fun promoteYouth(id: Int): OfferResult {
         val a = acad(); val p = a.firstOrNull { it.id == id } ?: return OfferResult(false, "Juvenil no encontrado.")
+        if (p.youthLoan != 0) return OfferResult(false, "${p.name} está cedido esta temporada. Llámalo de vuelta primero.")
         val uc = userClub
         if (uc.players.size >= 30) return OfferResult(false, "Plantilla llena (máx. 30).")
         a.remove(p)
@@ -2298,14 +2301,34 @@ class Game(seed: Long) : Serializable {
 
     fun releaseYouth(id: Int): OfferResult {
         val a = acad(); val p = a.firstOrNull { it.id == id } ?: return OfferResult(false, "Juvenil no encontrado.")
+        if (p.youthLoan != 0) return OfferResult(false, "${p.name} está cedido esta temporada.")
         a.remove(p)
         return OfferResult(true, "${p.name} deja la cantera.")
+    }
+
+    /** Cede un juvenil a otro club por la temporada: no juega en tu Sub-20 pero crece más rápido. */
+    fun loanYouth(id: Int): OfferResult {
+        val a = acad(); val p = a.firstOrNull { it.id == id } ?: return OfferResult(false, "Juvenil no encontrado.")
+        if (p.youthLoan != 0) return OfferResult(false, "${p.name} ya está cedido.")
+        if (p.pot - p.ovr < 4) return OfferResult(false, "${p.name} ya casi no tiene margen: no le sirve la cesión.")
+        if (p.age >= 19) return OfferResult(false, "A los 19 ya es tarde para ceder; asciéndelo o déjalo en la cantera.")
+        if (a.count { it.youthLoan != 0 } >= 3) return OfferResult(false, "Máximo 3 juveniles cedidos a la vez.")
+        p.youthLoan = max(1, season)
+        log("Cantera: ${p.name} cedido por la temporada")
+        return OfferResult(true, "${p.name} se va cedido; volverá al terminar la temporada con más nivel.")
+    }
+
+    fun recallYouth(id: Int): OfferResult {
+        val p = acad().firstOrNull { it.id == id } ?: return OfferResult(false, "Juvenil no encontrado.")
+        if (p.youthLoan == 0) return OfferResult(false, "${p.name} no está cedido.")
+        p.youthLoan = 0
+        return OfferResult(true, "${p.name} vuelve a la cantera (sin el empujón de la cesión).")
     }
 
     /** Un partido juvenil por cada partido del primer equipo. */
     private fun youthMatch(opp: Club) {
         if (academyF == null) seedAcademy()
-        val ac = acad(); if (ac.isEmpty()) return
+        val ac = acad().filter { it.youthLoan == 0 }; if (ac.isEmpty()) return
         val xi = ac.sortedByDescending { it.ovr }.take(11)
         val mine = academyStrength()
         val theirs = teamStrength(opp) - 13.0 + gauss() * 2.0
@@ -2354,13 +2377,19 @@ class Game(seed: Long) : Serializable {
         }
         youthW = 0; youthD = 0; youthL = 0; youthGF = 0; youthGA = 0
         for (p in ArrayList(ac)) {
+            if (p.youthLoan != 0) {
+                val gap = p.pot - p.ovr
+                val up = min(gap, 1 + rnd.nextInt(0, 3) + (if (p.age < 18) 1 else 0) + (if (gap >= 15) 1 else 0))
+                if (up > 0) { p.ovr += up; notes.add("Cesión: ${p.name} vuelve más maduro (+$up, ahora ${p.ovr}/${p.pot}).") }
+                p.youthLoan = 0
+            }
             p.age++; p.goals = 0; p.apps = 0
             if (p.age >= 20) { ac.remove(p); notes.add("${p.name} (${p.ovr}/${p.pot}) dejó la cantera por edad; asciéndelos antes de los 20.") }
             else if (p.age >= 19 && p.pot - p.ovr > 0) p.ovr = min(p.pot, p.ovr + 1 + rnd.nextInt(0, 3))
         }
         // plantilla corta: la cantera sube a los mejores para que el club pueda competir
         while (userClub.players.size < 18 && ac.isNotEmpty()) {
-            val best = ac.maxByOrNull { it.ovr } ?: break
+            val best = ac.filter { it.youthLoan == 0 }.maxByOrNull { it.ovr } ?: break
             if (promoteYouth(best.id).accepted) notes.add("Plantilla corta: ${best.name} asciende desde la cantera.") else break
         }
         val n = 3 + (if (userClub.youthLevel >= 3) 1 else 0) + (if (userClub.youthLevel >= 5) 1 else 0)
@@ -3055,7 +3084,7 @@ class Game(seed: Long) : Serializable {
     }
     fun foodIncome(c: Club, att: Int): Int = (att * c.ticketPrice * 0.10 * c.foodLevel).toInt()
     fun passesActive(c: Club): Int = if (c.passSeason == season) c.passHolders else 0
-    fun gateIncome(c: Club, att: Int): Int = ((max(0, att - passesActive(c)) * c.ticketPrice + vipIncome(c, att) + foodIncome(c, att)) * (if (c.isUser) 1.0 + 0.03 * skillLevel(5) else 1.0)).toInt()
+    fun gateIncome(c: Club, att: Int): Int = ((max(0, att - passesActive(c)) * c.ticketPrice + vipIncome(c, att) + foodIncome(c, att)) * (if (c.isUser) 1.0 + 0.03 * skillLevel(5) + 0.025 * zoneLevel(2, c) else 1.0)).toInt()
     fun homeGames(c: Club): Int = max(1, clubs.count { it.tier == c.tier } - 1)
     fun passPrice(c: Club, discount: Int): Int = (c.ticketPrice * homeGames(c) * (1.0 - discount / 100.0)).toInt()
     fun passHoldersFor(c: Club, discount: Int): Int =
@@ -3077,8 +3106,84 @@ class Game(seed: Long) : Serializable {
         if (c.isUser) (namingF?.let { "${it.brand} Arena" } ?: stadiumNameF ?: c.sponsor3?.let { "${it.name} Arena" } ?: "Estadio ${c.name}")
         else (c.sponsor3?.let { "${it.name} Arena" } ?: "Estadio ${c.name}")
     fun expectedGate(c: Club = userClub): Int = gateIncome(c, attendance(c))
-    fun shopWeekly(c: Club): Int = if (c.shopLevel == 0) 0 else (c.shopLevel * Economy.tv[c.tier - 1] * 0.3 * (0.6 + c.reputation / 100.0)).toInt()
-    fun commercialUpkeep(c: Club): Int = ((c.vipLevel + c.shopLevel + c.foodLevel) * 25 * Economy.scale[c.tier - 1]).toInt()
+    fun shopWeekly(c: Club): Int = if (c.shopLevel == 0) 0 else (c.shopLevel * Economy.tv[c.tier - 1] * 0.3 * (0.6 + c.reputation / 100.0) * kitFactor(c)).toInt()
+    /** Las camisetas se venden más con una estrella en el once y con buena racha (solo tu club; el resto no cambia). */
+    fun kitFactor(c: Club): Double {
+        if (!c.isUser) return 1.0
+        val star = (kitStar(c)?.ovr ?: 0) - Economy.tierMean[c.tier - 1]
+        val form = if (c.form.isEmpty()) 0.5 else c.form.takeLast(5).map { when (it) { 'W' -> 1.0; 'D' -> 0.4; else -> 0.0 } }.average()
+        return (1.0 + star / 80.0 + (form - 0.5) * 0.3).coerceIn(0.8, 1.5)
+    }
+    fun kitStar(c: Club = userClub): Player? = c.players.maxByOrNull { it.ovr * 2 + (if (it.age <= 29) 3 else 0) }
+    fun kitsWeekly(c: Club): Int = (shopWeekly(c) / (3.0 * Economy.scale[c.tier - 1].coerceAtLeast(0.2))).toInt().coerceAtLeast(1)
+    private var kitsF = 0L
+
+    // ------------------------------------------------------------------ salón de la fama
+    private var hofF: ArrayList<HofEntry>? = null
+    fun hallOfFame(): List<HofEntry> = (hofF ?: emptyList<HofEntry>()).sortedByDescending { it.score }
+    /** Tras cerrar la temporada: registra a las leyendas del club (a partir de su trayectoria guardada). */
+    private fun hofUpdate(notes: MutableList<String>) {
+        val l = hofF ?: ArrayList<HofEntry>().also { hofF = it }
+        val ids = userClub.players.map { it.id }.toHashSet()
+        val top = userClub.players.sortedByDescending { it.ovr }.take(5).map { it.id }.toHashSet()
+        for (e in l) if (e.id !in ids) e.status = 1
+        for (p in userClub.players) {
+            var seasons = 0; var goals = 0; var assists = 0; var apps = 0; var best = 0; var first = Int.MAX_VALUE; var peak = p.ovr
+            for (ln in playerCareer(p)) {
+                val s = ln.split("|"); if (s.size < 7 || s[0] != "S") continue
+                seasons++; goals += s[4].toIntOrNull() ?: 0; assists += s[5].toIntOrNull() ?: 0; apps += s[6].toIntOrNull() ?: 0
+                best = max(best, s[4].toIntOrNull() ?: 0); peak = max(peak, s[3].toIntOrNull() ?: 0); first = min(first, s[1].toIntOrNull() ?: season)
+            }
+            val worthy = (seasons >= 3 && (p.id in top || goals >= 20) && (peak >= Economy.tierMean[userClub.tier - 1].toInt() + 10 || goals >= 20 || apps >= 74)) || (peak >= Economy.tierMean[userClub.tier - 1].toInt() + 22 && seasons >= 2) || p.awards >= 2
+            val e = l.firstOrNull { it.id == p.id } ?: if (worthy) HofEntry(p.id, p.name, p.pos.label).also { l.add(it); notes.add("🏛 ${p.name} entra al Salón de la fama del club.") } else null
+            if (e != null) {
+                e.name = p.name; e.peak = max(e.peak, peak); e.goals = goals; e.assists = assists; e.apps = apps; e.seasons = seasons
+                e.bestSeasonGoals = max(e.bestSeasonGoals, best); e.first = if (first == Int.MAX_VALUE) season else first; e.last = season; e.status = 0; e.awards = p.awards
+            }
+        }
+    }
+    /** Récords del club en frases. */
+    fun clubRecords(): List<String> {
+        val out = ArrayList<String>()
+        out.add("🏆 Títulos: ${userClub.titles} de liga · ${userClub.cups} de copa · ${trophies().size} trofeos en la vitrina")
+        val bestFin = history.filter { it.rank > 0 }.minWithOrNull(compareBy<SeasonSummary>({ it.tier }, { it.rank }))
+        if (bestFin != null) out.add("📈 Mejor final: ${bestFin.rank}º en ${divName(bestFin.tier)} (temporada ${bestFin.season})")
+        out.add("🔥 Mejor racha: $bestWinStreak victorias seguidas")
+        if (biggestWin > 0) out.add("💥 Mayor goleada: +$biggestWin goles de diferencia")
+        out.add("⚽ $totGoals goles en $totMatches partidos · $totWins victorias")
+        val sc = hallOfFame().maxByOrNull { it.bestSeasonGoals }
+        if (sc != null && sc.bestSeasonGoals > 0) out.add("🥇 Máximo goleador en una temporada: ${sc.name} (${sc.bestSeasonGoals})")
+        val ap = hallOfFame().maxByOrNull { it.apps }
+        if (ap != null && ap.apps > 0) out.add("🧱 Más partidos: ${ap.name} (${ap.apps})")
+        return out
+    }
+    fun kitsSold(): Long = kitsF
+
+    // zonas del estadio
+    val zoneNames = listOf("Césped híbrido", "Cubierta del estadio", "Pantallas y sonido", "Museo y tours")
+    val zoneInfo = listOf("Menos lesiones en los partidos (−5% por nivel)", "Más público (+2% de llenado por nivel)", "Más ingresos por entradas (+2,5% por nivel)", "Ingreso semanal por visitas al museo")
+    fun zoneMax() = 5
+    fun zoneLevel(z: Int, c: Club = userClub): Int = c.zones?.getOrNull(z) ?: 0
+    fun zoneCost(z: Int): Int {
+        val n = zoneLevel(z) + 1
+        val base = doubleArrayOf(7000.0, 8000.0, 6000.0, 5000.0)[z]
+        return (base * Economy.scale[userClub.tier - 1] * Math.pow(n.toDouble(), 1.5)).toInt()
+    }
+    fun museumWeekly(c: Club): Int = if (zoneLevel(3, c) == 0) 0 else (zoneLevel(3, c) * Economy.tv[c.tier - 1] * 0.12 * (0.6 + c.reputation / 100.0)).toInt()
+    fun zoneUpkeep(c: Club): Int = ((c.zones?.sum() ?: 0) * 20 * Economy.scale[c.tier - 1]).toInt()
+    fun upgradeZone(z: Int): OfferResult {
+        val c = userClub
+        if (z !in 0..3) return OfferResult(false, "Opción inválida")
+        if (zoneLevel(z) >= zoneMax()) return OfferResult(false, "Ya está al nivel máximo.")
+        val cost = zoneCost(z)
+        if (c.money < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
+        c.money -= cost
+        val a = c.zones ?: IntArray(4).also { c.zones = it }
+        a[z]++
+        log("Estadio: ${zoneNames[z]} sube al nivel ${a[z]}")
+        return OfferResult(true, "${zoneNames[z]} sube al nivel ${a[z]}")
+    }
+    fun commercialUpkeep(c: Club): Int = ((c.vipLevel + c.shopLevel + c.foodLevel) * 25 * Economy.scale[c.tier - 1]).toInt() + zoneUpkeep(c)
     fun commercialCost(kind: Int): Int {
         val n = commercialLevel(kind) + 1
         val base = doubleArrayOf(9000.0, 5000.0, 6000.0)[kind]
