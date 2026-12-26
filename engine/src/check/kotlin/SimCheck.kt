@@ -770,6 +770,7 @@ fun matchCalibrationSafe() {
     spotPrefCheck()
     formationKeepCheck()
     worldMixCheck()
+    lineupKeepCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1762,4 +1763,27 @@ fun worldMixCheck() {
     check(kinds >= 10, "hay al menos 10 nacionalidades ($kinds)")
     val mk = g.marketSearch(null, Int.MAX_VALUE, 0, 45)
     check(mk.map { it.nat }.toSet().size >= 6, "el mercado muestra varias nacionalidades (${mk.map { it.nat }.toSet().size})")
+}
+
+fun lineupKeepCheck() {
+    println("== Un titular lesionado no cambia tu once ==")
+    val g = Game.create(55); g.startOwnClub("M", 1, "L FC", 1_000_000_000_000L)
+    val uc = g.userClub
+    g.resolveLineup(uc)
+    val orig = uc.lineup.copyOf()
+    val star = uc.players.first { it.id == orig[5] }
+    star.injured = 3
+    val xi = g.resolveLineup(uc)
+    check(xi.none { it.id == star.id } && xi.size == 11, "el lesionado no juega y el once está completo")
+    check(uc.lineup.contentEquals(orig), "tu alineación guardada no cambia")
+    g.resolveLineup(uc); g.resolveLineup(uc)
+    check(uc.lineup.contentEquals(orig), "sigue igual tras repetir")
+    star.injured = 0
+    val xi2 = g.resolveLineup(uc)
+    check(xi2.any { it.id == star.id } && xi2.map { it.id } == orig.toList(), "al recuperarse vuelve a su puesto")
+    // vendido: sí se rellena
+    val gone = uc.players.first { it.id == orig[2] }
+    uc.players.remove(gone)
+    val xi3 = g.resolveLineup(uc)
+    check(xi3.size == 11 && uc.lineup.none { it == gone.id }, "si ya no está en el club, se sustituye")
 }

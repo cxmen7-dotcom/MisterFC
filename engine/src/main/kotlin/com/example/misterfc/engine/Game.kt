@@ -539,7 +539,12 @@ class Game(seed: Long) : Serializable {
             chosen[i] = best; rest.remove(best); used.add(best.id)
         }
         val res = chosen.filterNotNull().toMutableList()
-        for (i in 0 until 11) club.lineup[i] = if (i < res.size) res[i].id else -1
+        for (i in 0 until 11) {
+            val orig = club.lineup[i]
+            // un titular lesionado o sancionado se reemplaza solo para ese partido: tu once no se toca y él vuelve cuando se recupere
+            val keep = orig >= 0 && i < res.size && res[i].id != orig && club.players.any { it.id == orig && !it.available }
+            if (!keep) club.lineup[i] = if (i < res.size) res[i].id else -1
+        }
         return res
     }
 
