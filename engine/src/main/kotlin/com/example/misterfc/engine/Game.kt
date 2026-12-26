@@ -3756,6 +3756,24 @@ class Game(seed: Long) : Serializable {
         log("🏆 ¡${t.title}! Premio: ${money(t.prize)}.")
     }
 
+    // ------------------------------------------------------------------ ligas de otros países
+
+    private var foreignF: ArrayList<ForeignLeague>? = null
+
+    /** Jornadas de liga ya jugadas esta temporada. */
+    private fun leagueRoundsPlayed(): Int = if (!careerStarted) 0 else calendar.take(slotIndex).count { !it.isCup }
+
+    fun foreignCountries(): List<Country> = Countries.all.filter { it.id != country }
+
+    /** Liga de otro país, puesta al día con la jornada actual. */
+    fun foreignLeague(countryId: Int, fullSeason: Boolean = false): ForeignLeague? {
+        if (countryId == country || Countries.get(countryId) == null) return null
+        val list = foreignF ?: ArrayList<ForeignLeague>().also { foreignF = it }
+        val fl = list.firstOrNull { it.countryId == countryId } ?: ForeignLeague(countryId, season).also { list.add(it) }
+        fl.sync(season, if (fullSeason) ForeignLeague.ROUNDS else leagueRoundsPlayed())
+        return fl
+    }
+
     // ------------------------------------------------------------------ copas internacionales de clubes
 
     private var intlF: ArrayList<IntlCup>? = null
@@ -3776,7 +3794,7 @@ class Game(seed: Long) : Serializable {
         val gd get() = gf - ga
     }
 
-    private fun intlClub(nat: Int, idx: Int, level: Double, r: java.util.Random, used: HashSet<String>): Club {
+    private fun intlClub(nat: Int, idx: Int, level: Double, r: java.util.Random, used: HashSet<String>, forcedName: String? = null): Club {
         val c = Countries.get(nat)
         var name: String
         var tries = 0
@@ -3784,6 +3802,7 @@ class Game(seed: Long) : Serializable {
             name = if (c != null) Countries.clubName(c, c.places[r.nextInt(c.places.size)], c.prefixes[r.nextInt(c.prefixes.size)]) else "Club ${r.nextInt(900)}"
             tries++
         } while (name in used && tries < 30)
+        if (forcedName != null) name = forcedName
         used.add(name)
         val club = Club(-10_000 - idx, name, 1)
         val plan = listOf(Pos.GK to 3, Pos.DEF to 7, Pos.MID to 7, Pos.FWD to 5)
@@ -3850,7 +3869,10 @@ class Game(seed: Long) : Serializable {
         val others = Countries.all.filter { it.id != country }
         for ((i, c) in others.withIndex()) {
             val offset = java.util.Random(c.id * 7919L + 2).nextGaussian() * 2.0
-            teams.add(IT(intlClub(c.id, 40 + i, base + 1.0 + offset + r.nextGaussian() * 1.5, r, used), Countries.flag(c.id)))
+            val fl = foreignLeague(c.id, true)
+            val ch = fl?.table(1)?.firstOrNull()
+            // el campeón de la liga de ese país es el que juega (con su nombre y su nivel)
+            teams.add(IT(intlClub(c.id, 40 + i, if (fl != null && ch != null) fl.str[ch] + 1.5 + base - Economy.tierMean[0] else base + 1.0 + offset + r.nextGaussian() * 1.5, r, used, fl?.names?.getOrNull(ch ?: -1)), Countries.flag(c.id)))
         }
         var wild = 0
         fun wildcard(userIn: Boolean) {

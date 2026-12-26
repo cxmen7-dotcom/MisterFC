@@ -771,6 +771,7 @@ fun matchCalibrationSafe() {
     formationKeepCheck()
     worldMixCheck()
     lineupKeepCheck()
+    foreignLeagueCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1786,4 +1787,50 @@ fun lineupKeepCheck() {
     uc.players.remove(gone)
     val xi3 = g.resolveLineup(uc)
     check(xi3.size == 11 && uc.lineup.none { it == gone.id }, "si ya no está en el club, se sustituye")
+}
+
+fun foreignLeagueCheck() {
+    println("== Ligas de otros países ==")
+    val g = Game.create(61); g.startOwnClub("M", 2, "F FC", 1_000_000_000_000L)
+    check(g.foreignCountries().size == Countries.all.size - 1 && g.foreignLeague(g.country) == null, "13 países extranjeros, el propio no cuenta")
+    val c0 = g.foreignCountries()[0]
+    val fl = g.foreignLeague(c0.id)!!
+    check(fl.members(1).size == 10 && fl.members(4).size == 10 && fl.names.toSet().size == 40, "4 divisiones de 10 clubes con nombres únicos")
+    check(fl.round == 0 && fl.table(1).size == 10, "al inicio no hay partidos jugados")
+    // avanzar el calendario de verdad y comprobar que la liga extranjera sigue la jornada
+    var n = 0
+    while (g.season == 1 && g.slotIndex < 10 && n++ < 100) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    val f2 = g.foreignLeague(c0.id)!!
+    val played = g.calendar.take(g.slotIndex).count { !it.isCup }
+    check(f2.round == played && f2.table(1).all { f2.pl[it] == played }, "la liga extranjera juega ${played} jornadas igual que la tuya (${f2.round})")
+    check(f2.table(1).sumOf { f2.pts[it] } >= played * 5 * 2, "puntos repartidos")
+    check(f2.gf.sum() == f2.ga.sum() && f2.topScorers(1).isNotEmpty() && f2.topScorers(1)[0].third >= 1, "goles coherentes y hay goleadores")
+    val sorted = f2.table(1)
+    check(sorted.zipWithNext().all { (a, b) -> f2.pts[a] >= f2.pts[b] }, "tabla ordenada")
+    // temporadas completas
+    val h = Game.create(62); h.startOwnClub("N", 3, "G FC", 1_000_000_000_000L)
+    val cid = h.foreignCountries()[2].id
+    h.foreignLeague(cid)
+    var guard = 0
+    while (h.season < 3 && guard++ < 3000) { h.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; h.advance() }
+    val f3 = h.foreignLeague(cid)!!
+    check(f3.season == h.season, "misma temporada que el juego (${f3.season}/${h.season})")
+    check(f3.hist.size >= 8, "historial con campeones de cada división (${f3.hist.size})")
+    check(f3.members(1).size == 10 && f3.members(2).size == 10 && f3.members(3).size == 10 && f3.members(4).size == 10, "ascensos y descensos mantienen 10 clubes por división")
+    check(f3.moves.isNotEmpty(), "hay ascensos y descensos")
+    // saltar varias temporadas sin consultar
+    val k = Game.create(63); k.startOwnClub("K", 4, "K FC", 1_000_000_000_000L)
+    guard = 0
+    while (k.season < 4 && guard++ < 4000) { k.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; k.advance() }
+    val f4 = k.foreignLeague(k.foreignCountries()[5].id)!!
+    check(f4.season == k.season && f4.hist.size >= 4, "se pone al día tras varias temporadas sin consultar (${f4.season}, ${f4.hist.size})")
+    // guardado
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(f3) }
+    val back = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).readObject() as ForeignLeague
+    check(back.table(1) == f3.table(1) && back.hist == f3.hist, "se guarda y se carga")
+    // determinismo
+    val a = ForeignLeague(1, 1); a.sync(1, 18)
+    val b = ForeignLeague(1, 1); b.sync(1, 9); b.sync(1, 18)
+    check(a.pts.toList() == b.pts.toList(), "resultado independiente de cuándo se consulte")
+    println("  info: campeón ${a.names[a.table(1)[0]]} con ${a.pts[a.table(1)[0]]} pts")
 }
