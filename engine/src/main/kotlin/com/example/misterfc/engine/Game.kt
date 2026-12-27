@@ -1588,7 +1588,7 @@ class Game(seed: Long) : Serializable {
     private fun sponsorOffersFor(c: Club): List<Sponsor> {
         val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0) * (if (c.isUser) USER_SPONSOR_MULT else 1.0)
         val names = Names.sponsors.shuffled(rnd)
-        if (c.isUser) return userSponsorOffers(names, base, 0.6, 0.25)
+        if (c.isUser) return userSponsorOffers(pickBrands(c, 3), base, 0.6, 0.25) + listOfNotNull(globalDeal(c, base))
         return listOf(
             Sponsor(names[0], (base * 1.15).toInt(), 12, (base * 0.6).toInt()),
             Sponsor(names[1], base.toInt(), 23, (base * 0.25).toInt()),
@@ -1597,16 +1597,54 @@ class Game(seed: Long) : Serializable {
     }
 
     /** Ofertas del usuario: contratos de 1, 2 y 3 temporadas; pagan por cada partido jugado (los cortos pagan más y dan bono). */
-    private fun userSponsorOffers(names: List<String>, base: Double, bonus1: Double, bonus2: Double): List<Sponsor> {
-        fun mk(n: String, k: Double, seasons: Int, b: Double) = Sponsor(n, (base * k).toInt(), 999, (base * b).toInt()).also { it.seasonsLeft = seasons }
-        return listOf(mk(names[0], 1.9, 1, bonus1), mk(names[1], 1.7, 2, bonus2), mk(names[2], 1.5, 3, 0.0))
+    private fun userSponsorOffers(brands: List<Names.Brand>, base: Double, bonus1: Double, bonus2: Double): List<Sponsor> {
+        fun mk(b: Names.Brand, k: Double, seasons: Int, bn: Double) = Sponsor(b.name, (base * k * brandMult(b.tier)).toInt(), 999, (base * bn * brandMult(b.tier)).toInt()).also { it.seasonsLeft = seasons; it.cat1 = b.cat + 1; it.tierB = b.tier }
+        val ks = listOf(1.9 to bonus1, 1.7 to bonus2, 1.5 to 0.0)
+        return brands.take(3).mapIndexed { i, b -> mk(b, ks[i].first, i + 1, ks[i].second) }
+    }
+
+    private fun brandMult(tier: Int) = when (tier) { 2 -> 1.35; 3 -> 1.8; else -> 1.0 }
+    fun brandTierName(t: Int) = when (t) { 3 -> "Marca global"; 2 -> "Marca nacional"; else -> "Marca local" }
+    fun sponsorTag(s: Sponsor): String? = if (s.exclusive) "👑 SOCIO GLOBAL · exclusividad total (pecho + mangas + estadio)" else if (s.tierB >= 2) "${brandTierName(s.tierB)} · ${brandCatName(s)}" else if (s.cat1 > 0) "${brandTierName(s.tierB.coerceAtLeast(1))} · ${brandCatName(s)}" else null
+    fun brandCatName(s: Sponsor): String = Names.CAT_NAMES.getOrNull(s.cat1 - 1) ?: ""
+
+    /** Marcas para las ofertas del usuario: más prestigio atrae marcas más grandes, y no se repite categoría con tus otros patrocinadores. */
+    private fun pickBrands(c: Club, n: Int): List<Names.Brand> {
+        val taken = listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).map { it.name }.toSet() + (namingF?.brand?.let { setOf(it) } ?: emptySet())
+        val takenCats = (listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).map { it.cat1 - 1 } + listOfNotNull(namingF?.brand).mapNotNull { b -> Names.brands.firstOrNull { it.name == b }?.cat }).toSet()
+        val rep = c.reputation
+        val wt = when { rep >= 65 -> doubleArrayOf(0.15, 0.40, 0.45); rep >= 40 -> doubleArrayOf(0.55, 0.45, 0.0); else -> doubleArrayOf(1.0, 0.0, 0.0) }
+        val pool = Names.brands.filter { it.name !in taken && it.cat !in takenCats }.toMutableList()
+        val out = ArrayList<Names.Brand>()
+        repeat(n) {
+            val usedCats = out.map { b -> b.cat }.toSet()
+            val cand = pool.filter { it.cat !in usedCats && wt[it.tier - 1] > 0 }.ifEmpty { pool.filter { wt[it.tier - 1] > 0 } }.ifEmpty { pool }
+            if (cand.isEmpty()) return out
+            val tot = cand.sumOf { wt[it.tier - 1].coerceAtLeast(0.01) }
+            var r = rnd.nextDouble() * tot
+            var pick = cand.last()
+            for (b in cand) { r -= wt[b.tier - 1].coerceAtLeast(0.01); if (r <= 0) { pick = b; break } }
+            out.add(pick); pool.remove(pick)
+        }
+        return out
+    }
+
+    /** Oferta de socio global (marca grande, exclusividad total): paga más que tres patrocinadores separados. */
+    private fun globalDeal(c: Club, base: Double): Sponsor? {
+        if (c.reputation < 62 || c.sponsor2 != null || c.sponsor3 != null || namingF != null) return null
+        val taken = listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).map { it.name }.toSet()
+        val b = Names.brands.filter { it.tier == 3 && it.name !in taken }.randomOrNull(rnd) ?: return null
+        return Sponsor(b.name, (base * 4.6 * brandMult(3)).toInt(), 999, (base * 1.2 * brandMult(3)).toInt()).also { it.seasonsLeft = 3; it.cat1 = b.cat + 1; it.tierB = 3; it.exclusive = true }
     }
 
     fun sponsorContract(s: Sponsor): String = if (s.seasonsLeft > 0) (if (s.seasonsLeft == 1) "1 temporada" else "${s.seasonsLeft} temporadas") else "${s.weeksLeft} sem."
 
+    fun sponsorOffersForTest(): List<Sponsor> { sponsorOffers = ArrayList(sponsorOffersFor(userClub)); return sponsorOffers }
+
     fun chooseSponsor(index: Int): OfferResult {
         if (sponsorOffers.isEmpty() || userClub.sponsor != null) return OfferResult(false, "No hay ofertas pendientes")
         val s = sponsorOffers[index.coerceIn(0, sponsorOffers.size - 1)]
+        if (s.exclusive && (userClub.sponsor2 != null || userClub.sponsor3 != null || namingF != null)) return OfferResult(false, "El socio global exige exclusividad: primero deben acabar tus otros patrocinios y el del estadio.")
         userClub.sponsor = s
         sponsorOffers = ArrayList()
         return OfferResult(true, "Firmaste con ${s.name}")
@@ -3129,9 +3167,8 @@ class Game(seed: Long) : Serializable {
         val c = userClub
         val k = if (slot == 1) 0.45 else 0.35
         val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0) * k * USER_SPONSOR_MULT
-        val taken = listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).map { it.name }.toSet()
-        val names = Names.sponsors.filter { it !in taken }.shuffled(rnd)
-        extraOffersF = ArrayList(userSponsorOffers(names, base, 0.5, 0.2))
+        if (c.sponsor?.exclusive == true) return OfferResult(false, "${c.sponsor!!.name} tiene la exclusividad total: no puedes firmar otros patrocinadores.")
+        extraOffersF = ArrayList(userSponsorOffers(pickBrands(c, 3), base, 0.5, 0.2))
         extraOffersSlotF = slot
         return OfferResult(true, "Tienes 3 ofertas para ${extraSlotNames[slot]}.")
     }
@@ -3207,7 +3244,7 @@ class Game(seed: Long) : Serializable {
     }
     /** Nombre del estadio: si vendes los derechos al patrocinador del hueco Estadio, lleva su marca. */
     fun stadiumName(c: Club = userClub): String =
-        if (c.isUser) (namingF?.let { "${it.brand} Arena" } ?: stadiumNameF ?: c.sponsor3?.let { "${it.name} Arena" } ?: "Estadio ${c.name}")
+        if (c.isUser) (namingF?.let { "${it.brand} Arena" } ?: stadiumNameF ?: c.sponsor?.takeIf { it.exclusive }?.let { "${it.name} Arena" } ?: c.sponsor3?.let { "${it.name} Arena" } ?: "Estadio ${c.name}")
         else (c.sponsor3?.let { "${it.name} Arena" } ?: c.stadium ?: "Estadio ${c.name}")
     fun expectedGate(c: Club = userClub): Int = gateIncome(c, attendance(c))
     fun shopWeekly(c: Club): Int = if (c.shopLevel == 0) 0 else (c.shopLevel * Economy.tv[c.tier - 1] * 0.3 * (0.6 + c.reputation / 100.0) * kitFactor(c)).toInt()
@@ -4155,17 +4192,13 @@ class Game(seed: Long) : Serializable {
     }
 
     fun requestNamingOffers(): OfferResult {
+        if (userClub.sponsor?.exclusive == true) return OfferResult(false, "${userClub.sponsor!!.name} tiene la exclusividad total: ya da nombre al estadio.")
         if (!namingUnlocked()) return OfferResult(false, "Necesitas un estadio de al menos 2.500 de aforo.")
         if (namingF != null) return OfferResult(false, "Ya tienes un patrocinador del estadio.")
         val c = userClub
         val base = Economy.sponsorBase[c.tier - 1] * (0.7 + c.reputation / 125.0) * USER_SPONSOR_MULT * kotlin.math.sqrt(c.capacity / Economy.baseCap[c.tier - 1].toDouble()) * 0.7
-        val taken = listOfNotNull(c.sponsor, c.sponsor2, c.sponsor3).map { it.name }.toSet()
-        val names = Names.sponsors.filter { it !in taken }.shuffled(rnd)
-        namingOffersF = arrayListOf(
-            NamingDeal(names[0], (base * 1.2).toInt(), 23),
-            NamingDeal(names[1], base.toInt(), 46),
-            NamingDeal(names[2], (base * 0.9).toInt(), 69)
-        )
+        val bs = pickBrands(c, 3)
+        namingOffersF = ArrayList(bs.mapIndexed { i, b -> NamingDeal(b.name, (base * listOf(1.2, 1.0, 0.9)[i] * brandMult(b.tier)).toInt(), listOf(23, 46, 69)[i]) })
         return OfferResult(true, "Tienes 3 ofertas por el nombre del estadio.")
     }
 

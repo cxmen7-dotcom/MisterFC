@@ -781,6 +781,7 @@ fun matchCalibrationSafe() {
     inboxScoutCheck()
     windowsTraitsJobsCheck()
     envFansCheck()
+    sponsorBrandsCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -2105,4 +2106,39 @@ fun envFansCheck() {
         for (m in g.inbox().filter { it.kind in 4..5 && !it.answered }) { fan = true; check(g.answerMsg(m.id, 0).accepted || g.userClub.money < 1_000, "responder a la afición") }
     }
     println("   mensajes de afición vistos: $fan")
+}
+
+fun sponsorBrandsCheck() {
+    println("== Patrocinios: marcas y exclusividad ==")
+    val g = Game.create(97); g.startOwnClub("S", 1, "Marca FC", 1_000_000_000_000L)
+    val c = g.userClub
+    c.reputation = 85
+    c.sponsor = null; c.sponsor2 = null; c.sponsor3 = null
+    // fuerza nuevas ofertas del principal terminando el contrato actual
+    val ofs = g.sponsorOffersForTest()
+    println("   ofertas: " + ofs.joinToString { it.name + "(T" + it.tierB + (if (it.exclusive) ",EXCL" else "") + " " + it.weekly + ")" })
+    check(ofs.size >= 3 && ofs.any { it.tierB >= 2 }, "con prestigio alto aparecen marcas grandes")
+    check(ofs.any { it.exclusive }, "hay oferta de socio global exclusivo")
+    val ex = ofs.first { it.exclusive }
+    val normalBest = ofs.filter { !it.exclusive }.maxOf { it.weekly }
+    check(ex.weekly > normalBest * 2, "el socio global paga mucho más que un patrocinio normal")
+    c.reputation = 20
+    val low = g.sponsorOffersForTest()
+    check(low.none { it.exclusive } && low.all { it.tierB == 1 }, "con poco prestigio solo marcas locales")
+    c.reputation = 85
+    g.sponsorOffersForTest()
+    check(g.chooseSponsor(g.sponsorOffers.indexOfFirst { it.exclusive }).accepted, "firma el socio global")
+    check(g.userClub.sponsor!!.exclusive && !g.requestExtraOffers(1).accepted && !g.requestNamingOffers().accepted, "exclusividad: no se pueden firmar otros")
+    check(g.stadiumName().endsWith("Arena"), "el socio global da nombre al estadio (${g.stadiumName()})")
+    val c2 = g.userClub
+    var n = 0
+    while (g.season < 4 && n++ < 3000) { c2.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    check(g.userClub.sponsor == null || g.userClub.sponsor!!.seasonsLeft in 0..3, "el contrato de socio global avanza por temporadas")
+    // categorías únicas
+    val g2 = Game.create(98); g2.startOwnClub("T", 1, "Cat FC", 1_000_000_000_000L)
+    g2.userClub.reputation = 70
+    g2.userClub.sponsor = Sponsor("Banco Vallés", 100, 999, 0).also { it.cat1 = 1; it.seasonsLeft = 2; it.tierB = 1 }
+    g2.userClub.sponsor2 = null
+    g2.requestExtraOffers(1)
+    check(g2.extraOffers().none { it.cat1 == 1 }, "no se repite la categoría de otro patrocinador")
 }
