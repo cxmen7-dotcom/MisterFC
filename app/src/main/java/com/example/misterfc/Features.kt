@@ -509,6 +509,10 @@ fun PlayerSheet(vm: GameViewModel, g: Game, id: Int, onClose: () -> Unit) {
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                g.traitName(p)?.let { tn ->
+                    Text("⭐ Rasgo: $tn", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Gold)
+                    Text(g.traitInfo(p), color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+                }
                 run {
                     val prim = com.example.misterfc.engine.Spots.primary(p)
                     val alts = com.example.misterfc.engine.Spots.alts(p)

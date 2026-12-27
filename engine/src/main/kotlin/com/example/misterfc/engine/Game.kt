@@ -137,6 +137,8 @@ class Game(seed: Long) : Serializable {
     fun acknowledgeAd() { matchesSinceAd = 0 }
 
     companion object {
+        val TRAIT_NAMES = listOf("", "Líder", "Conflictivo", "Jugador de equipo", "Profesional", "Imán de camisetas", "Ambicioso")
+        val TRAIT_INFO = listOf("", "Mejora el vestuario y puede ser capitán.", "Se pelea más y a veces baja la moral del grupo.", "Su moral se recupera sola.", "Se recupera antes de las lesiones.", "Vende más camisetas si juega.", "Pide aumentos y minutos con más frecuencia.")
         val SKILLS = listOf(
             SkillDef("🔭", "Ojeo", "Informes de jugadores más baratos.", "−8% al coste de ojear por nivel"),
             SkillDef("🌱", "Cantera", "Mejores promesas en tu academia.", "+1 de potencial a los juveniles nuevos por nivel"),
@@ -970,6 +972,7 @@ class Game(seed: Long) : Serializable {
             else if (le == null && slotIndex % 4 == 1 && rnd.nextDouble() < (if (chemistry() < 65) 0.7 else 0.35)) genLocker()
             inboxWeekly()
             scoutTripWeekly()
+            if (slotIndex > 8 && jobsF != null) jobsF = null
         }
         namingF?.let { d -> d.weeksLeft--; if (d.weeksLeft <= 0) { log("🏟 Terminó el patrocinio del nombre del estadio con ${d.brand}."); namingF = null } }
         refreshFreeAgents()
@@ -1218,6 +1221,7 @@ class Game(seed: Long) : Serializable {
 
     /** Intercambio propuesto por el usuario: su jugador + dinero por un jugador de otro club. */
     fun makeSwapOffer(targetId: Int, myPlayerId: Int, cash: Int): OfferResult {
+        windowGuard()?.let { return it }
         val t = findPlayer(targetId) ?: return OfferResult(false, "Jugador no encontrado")
         if (t.clubId < 0 || t.clubId == userClubId) return OfferResult(false, "No disponible para intercambio")
         val uc = userClub
@@ -1321,6 +1325,7 @@ class Game(seed: Long) : Serializable {
     }
 
     fun makeOffer(playerId: Int, fee: Int): OfferResult {
+        windowGuard()?.let { return it }
         val p = findPlayer(playerId) ?: return OfferResult(false, "Jugador no encontrado")
         val buyer = userClub
         if (p.clubId < 0) return OfferResult(false, "Es agente libre: ficha directamente")
@@ -1806,7 +1811,7 @@ class Game(seed: Long) : Serializable {
         } else if (boardConfidence <= 0) {
             fired = true
             log("La directiva te ha despedido.")
-        } else setupSeason()
+        } else { setupSeason(); genJobOffers(notes) }
         return summary
     }
 
@@ -2155,6 +2160,7 @@ class Game(seed: Long) : Serializable {
     }
 
     fun placeBid(auctionId: Int, amount: Int, now: Long = System.currentTimeMillis()): OfferResult {
+        windowGuard()?.let { return it }
         auctionTick(now)
         val a = auctions.firstOrNull { it.id == auctionId } ?: return OfferResult(false, "La subasta ya terminó")
         val p = auctionPlayer(a) ?: return OfferResult(false, "Jugador no disponible")
@@ -3187,7 +3193,9 @@ class Game(seed: Long) : Serializable {
         if (!c.isUser) return 1.0
         val star = (kitStar(c)?.ovr ?: 0) - Economy.tierMean[c.tier - 1]
         val form = if (c.form.isEmpty()) 0.5 else c.form.takeLast(5).map { when (it) { 'W' -> 1.0; 'D' -> 0.4; else -> 0.0 } }.average()
-        return (1.0 + star / 80.0 + (form - 0.5) * 0.3).coerceIn(0.8, 1.5)
+        val xi = c.lineup.toSet()
+        val imanes = c.players.count { it.id in xi && traitOf(it) == 5 }.coerceAtMost(3) * 0.05
+        return (1.0 + star / 80.0 + (form - 0.5) * 0.3 + imanes).coerceIn(0.8, 1.6)
     }
     fun kitStar(c: Club = userClub): Player? = c.players.maxByOrNull { it.ovr * 2 + (if (it.age <= 29) 3 else 0) }
     fun kitsWeekly(c: Club): Int = (shopWeekly(c) / (3.0 * Economy.scale[c.tier - 1].coerceAtLeast(0.2))).toInt().coerceAtLeast(1)
@@ -3537,7 +3545,7 @@ class Game(seed: Long) : Serializable {
     fun lockerEvent(): LockerEvent? = lockerF
 
     fun leadership(p: Player): Int =
-        (35 + (p.age - 21).coerceIn(-3, 16) * 2.2 + ((p.id.toLong() * 2654435761L) ushr 7) % 25 + min(p.caps, 20) * 0.6 + min(p.apps, 30) * 0.2).toInt().coerceIn(10, 99)
+        (35 + (p.age - 21).coerceIn(-3, 16) * 2.2 + ((p.id.toLong() * 2654435761L) ushr 7) % 25 + min(p.caps, 20) * 0.6 + min(p.apps, 30) * 0.2 + (if (traitOf(p) == 1) 18 else 0)).toInt().coerceIn(10, 99)
 
     fun captain(): Player? {
         val uc = userClub
@@ -3575,6 +3583,72 @@ class Game(seed: Long) : Serializable {
     }
     fun chemistryFactor(): Double = (1.0 + (chemistry() - 60) / 40.0 * 0.008).coerceIn(0.985, 1.012)
 
+    // ------------------------------------------------------------------ ventanas de fichajes
+    private var windowsOffF = false
+    fun windowsDisabledForTest(off: Boolean) { windowsOffF = off }
+    /** 0 cerrada, 1 ventana de verano, 2 ventana de invierno. Fuera de ventana solo se ficha a agentes libres. */
+    fun transferWindow(): Int = if (!careerStarted || windowsOffF) 1 else when { slotIndex <= 6 -> 1; slotIndex in 11..15 -> 2; else -> 0 }
+    fun windowText(): String = when (transferWindow()) {
+        1 -> "☀ Ventana de verano abierta · quedan ${7 - slotIndex} turnos"
+        2 -> "❄ Ventana de invierno abierta · quedan ${16 - slotIndex} turnos"
+        else -> "🔒 Mercado cerrado · abre la ventana de ${if (slotIndex < 11) "invierno" else "verano"} en ${if (slotIndex < 11) 11 - slotIndex else calendar.size - slotIndex} turnos"
+    }
+    private fun windowGuard(): OfferResult? = if (transferWindow() == 0) OfferResult(false, "Mercado cerrado. " + windowText().removePrefix("🔒 ") + ". Solo puedes fichar agentes libres.") else null
+
+    // ------------------------------------------------------------------ rasgos de jugador
+    fun traitOf(p: Player): Int {
+        val h = Math.floorMod(((p.id.toLong() * 40503L + 11L) * 2654435761L) ushr 9, 100L).toInt()
+        return when { h < 40 -> 0; h < 50 -> 1; h < 58 -> 2; h < 68 -> 3; h < 78 -> 4; h < 86 -> 5; else -> 6 }
+    }
+    fun traitName(p: Player): String? = TRAIT_NAMES.getOrNull(traitOf(p))?.takeIf { it.isNotEmpty() }
+    fun traitInfo(p: Player): String = TRAIT_INFO.getOrNull(traitOf(p)) ?: ""
+
+    // ------------------------------------------------------------------ ofertas de trabajo
+    private var jobsF: ArrayList<JobOffer>? = null
+    fun jobOffers(): List<JobOffer> = jobsF ?: emptyList()
+    private fun genJobOffers(notes: MutableList<String>) {
+        jobsF = null
+        if (boardConfidence < 62 || fired) return
+        val u = userClub
+        val cands = clubs.filter { !it.isUser }
+        val up = if (u.tier > 1) cands.filter { it.tier == u.tier - 1 }.shuffled(rnd).take(2) else emptyList()
+        val same = cands.filter { it.tier == u.tier && it.reputation >= u.reputation + 8 }.shuffled(rnd).take(if (up.isEmpty()) 2 else 1)
+        val l = ArrayList<JobOffer>()
+        for (c in up + same) {
+            val avg = if (c.players.isEmpty()) 0 else c.players.sortedByDescending { it.ovr }.take(11).map { it.ovr }.average().toInt()
+            l.add(JobOffer(c.id, "${c.name} · ${divName(c.tier)} · plantilla media $avg · caja ${money(c.money)}"))
+        }
+        if (l.isEmpty()) return
+        jobsF = l
+        notes.add("📩 Otros clubes quieren ficharte como entrenador. Míralos en Más → Directiva y vestuario.")
+        pushMsg(0, "📩", "Ofertas para ser su entrenador", "Tu trabajo ha llamado la atención: ${l.size} clubes te quieren. Tienes unos turnos para decidir (Más → Directiva y vestuario).")
+    }
+    fun debugJobOffers() { boardConfidence = 80; genJobOffers(ArrayList()) }
+    fun declineJobs() { jobsF = null }
+    /** Aceptar una oferta: pasas a dirigir ese club (se conserva tu cantera y tu árbol de entrenador). */
+    fun acceptJob(clubId: Int): OfferResult {
+        val o = jobOffers().firstOrNull { it.clubId == clubId } ?: return OfferResult(false, "La oferta ya no está disponible.")
+        if (fired || slotIndex > 8) return OfferResult(false, "La oferta ya caducó.")
+        val old = userClub
+        val nw = clubs[o.clubId]
+        old.isUser = false
+        nw.isUser = true
+        userClubId = nw.id
+        for (a in auctions) { a.userBid = false; a.outbid = false }
+        nw.trainingLevel = max(nw.trainingLevel, 1)
+        boardConfidence = 55; boardWarned = 0
+        captainIdF = 0
+        jobsF = null
+        inboxF?.forEach { if (!it.answered && it.opts.isNotEmpty()) { it.answered = true; it.result = "Ya no eres su entrenador." } }
+        idleF = null; promiseF = null
+        resolveLineup(nw)
+        drawCup()
+        computeObjective()
+        log("${managerName} deja ${old.name} y firma por ${nw.name}")
+        pushMsg(0, "🆕", "Nuevo club: ${nw.name}", "Aceptaste la oferta. La junta de ${nw.name} espera resultados: confianza inicial 55.")
+        return OfferResult(true, "¡Ahora diriges a ${nw.name}!")
+    }
+
     // ------------------------------------------------------------------ buzón: junta directiva y vestuario
     private var inboxF: ArrayList<InboxMsg>? = null
     private var inboxSeq = 0
@@ -3603,6 +3677,11 @@ class Game(seed: Long) : Serializable {
             val st = idle.getOrPut(p.id) { intArrayOf(p.apps, 0) }
             if (p.apps > st[0] && p.injured == 0) st[1] = 0 else if (p.injured == 0) st[1]++
             st[0] = p.apps
+            when (traitOf(p)) {
+                2 -> if (rnd.nextDouble() < 0.15) p.mood = (p.mood - 2).coerceIn(-50, 30)
+                3 -> if (p.mood < 5) p.mood = (p.mood + 1).coerceIn(-50, 30)
+                4 -> if (p.injured > 0 && rnd.nextDouble() < 0.2) p.injured--
+            }
         }
         idle.keys.retainAll(uc.players.map { it.id }.toSet())
         // promesas de minutos
@@ -3637,8 +3716,10 @@ class Game(seed: Long) : Serializable {
                 listOf("Prometerle minutos (5 partidos)", "Que se los gane", "Decirle que puede irse"))
             return
         }
-        val raise = top.take(6).filter { it.contract >= 1 && it.moral >= 55 && !it.wantsOut && (asked[it.id] ?: -99) < slotIndex - 30 }
-        if (raise.isNotEmpty() && rnd.nextDouble() < 0.25) {
+        val raiseAll = top.take(6).filter { it.contract >= 1 && it.moral >= 55 && !it.wantsOut && (asked[it.id] ?: -99) < slotIndex - 30 }
+        val amb = raiseAll.filter { traitOf(it) == 6 }
+        val raise = if (amb.isNotEmpty() && rnd.nextDouble() < 0.6) amb else raiseAll
+        if (raise.isNotEmpty() && rnd.nextDouble() < (if (amb.isNotEmpty()) 0.45 else 0.25)) {
             val p = raise.random(rnd); asked[p.id] = slotIndex
             val nw = (p.wage * 1.2).toInt()
             pushMsg(2, "💰", "${p.name} pide un aumento", "Cree que rinde por encima de su sueldo. Pide ${money(nw)} por semana (ahora ${money(p.wage)}).", p.id,
@@ -3686,7 +3767,8 @@ class Game(seed: Long) : Serializable {
         val roll = rnd.nextInt(100)
         val cap = captain()
         if (roll < 45) {
-            val a = pl[rnd.nextInt(pl.size)]
+            val trouble = pl.filter { traitOf(it) == 2 }
+            val a = if (trouble.isNotEmpty() && rnd.nextDouble() < 0.5) trouble.random(rnd) else pl[rnd.nextInt(pl.size)]
             val b = pl.filter { it.id != a.id && it.pos == a.pos }.ifEmpty { pl.filter { it.id != a.id } }.random(rnd)
             lockerF = LockerEvent(0, a.id, b.id, "⚡ ${a.name} y ${b.name} discutieron fuerte en el entrenamiento.",
                 arrayListOf("🤝 Mediar${cap?.let { " (capitán ${it.name})" } ?: ""}", "💸 Multar a los dos", "🙈 Ignorarlo"), 0, slotIndex)
@@ -3945,6 +4027,7 @@ class Game(seed: Long) : Serializable {
     }
 
     fun loanIn(playerId: Int): OfferResult {
+        windowGuard()?.let { return it }
         val o = loanOffers().firstOrNull { it.playerId == playerId } ?: return OfferResult(false, "La oferta ya no está disponible.")
         val uc = userClub
         if (loanCount(true) >= 3) return OfferResult(false, "Máximo 3 cedidos recibidos a la vez.")
@@ -3980,6 +4063,7 @@ class Game(seed: Long) : Serializable {
     }
 
     fun buyLoan(playerId: Int): OfferResult {
+        windowGuard()?.let { return it }
         val l = loans().firstOrNull { it.playerId == playerId && it.inbound } ?: return OfferResult(false, "No es un cedido tuyo.")
         val uc = userClub
         if (uc.money < l.buyPrice) return OfferResult(false, "Necesitas ${money(l.buyPrice)}.")

@@ -46,11 +46,11 @@ fun MarketHeader(g: Game) {
             Column(Modifier.weight(1f)) {
                 Text("MERCADO DE FICHAJES", color = C.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(g.leagueName(), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Display, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${g.clubs.size} clubes en el mundo", color = C.Dim, fontSize = 12.sp)
+                Text(g.windowText(), color = if (g.transferWindow() == 0) C.Red else C.Dim, fontSize = 12.sp)
             }
             Column(horizontalAlignment = Alignment.End) {
                 Box(Modifier.clip(RoundedCornerShape(50)).background(C.Accent.copy(alpha = 0.16f)).border(1.dp, C.Accent.copy(alpha = 0.5f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    Text("Abierto", color = C.Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(if (g.transferWindow() == 0) "Cerrado" else "Abierto", color = if (g.transferWindow() == 0) C.Red else C.Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(g.money(animatedMoney(c.money)), color = C.Gold, fontWeight = FontWeight.ExtraBold, fontFamily = Display, fontSize = 24.sp)

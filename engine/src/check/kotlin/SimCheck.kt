@@ -779,6 +779,7 @@ fun matchCalibrationSafe() {
     hofCheck()
     packCheck()
     inboxScoutCheck()
+    windowsTraitsJobsCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1946,7 +1947,7 @@ fun zonesKitCheck() {
     g.upgradeCommercial(1)
     val base = g.shopWeekly(c)
     c.players.maxByOrNull { it.ovr }!!.ovr = 99
-    check(g.shopWeekly(c) > base && g.kitFactor(c) <= 1.5, "una superestrella vende más camisetas")
+    check(g.shopWeekly(c) > base && g.kitFactor(c) <= 1.6, "una superestrella vende más camisetas")
     var n = 0
     while (g.slotIndex < 6 && n++ < 100) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
     check(g.kitsSold() > 0 && g.kitStar() != null, "se cuentan camisetas vendidas (${g.kitsSold()})")
@@ -2028,4 +2029,41 @@ fun inboxScoutCheck() {
     val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
     val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
     check(g2.inbox().size == g.inbox().size && g2.scoutTrip() != null, "buzón y viaje se guardan")
+}
+
+fun windowsTraitsJobsCheck() {
+    println("== Ventanas, rasgos y ofertas de trabajo ==")
+    val g = Game.create(95); g.startOwnClub("V", 1, "Ventana FC", 1_000_000_000_000L)
+    g.userClub.money = 1_000_000_000_000L
+    check(g.transferWindow() == 1 && g.windowText().contains("verano"), "ventana de verano al inicio")
+    var n = 0
+    while (g.slotIndex < 8 && n++ < 50) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    check(g.transferWindow() == 0, "mercado cerrado a mitad (slot ${g.slotIndex})")
+    val tgt = g.clubs.first { !it.isUser }.players.first()
+    val r = g.makeOffer(tgt.id, 1000)
+    check(!r.accepted && r.message.contains("cerrado"), "no se puede fichar de otros clubes con el mercado cerrado")
+    check(g.freeAgents.isNotEmpty(), "los agentes libres siguen disponibles")
+    while (g.slotIndex < 11 && n++ < 80) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    check(g.transferWindow() == 2 && g.windowText().contains("invierno"), "ventana de invierno")
+    // rasgos
+    val all = g.clubs.flatMap { it.players }
+    val counts = (0..6).map { t -> all.count { g.traitOf(it) == t } }
+    println("   rasgos: $counts")
+    check(counts[0] in (all.size * 30 / 100)..(all.size * 50 / 100) && (1..6).all { counts[it] > 0 }, "reparto de rasgos")
+    check(all.take(50).all { g.traitOf(it) == g.traitOf(it) }, "rasgo estable por jugador")
+    // ofertas de trabajo
+    g.windowsDisabledForTest(true)
+    while (g.season < 3 && n++ < 3000) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    g.debugJobOffers()
+    val offers = g.jobOffers()
+    check(offers.isNotEmpty(), "hay ofertas de trabajo (${offers.size})")
+    val oldId = g.userClub.id; val target = offers.first().clubId
+    check(g.acceptJob(target).accepted && g.userClub.id == target && !g.clubs[oldId].isUser, "cambio de club")
+    check(g.clubs.count { it.isUser } == 1, "solo un club de usuario")
+    val s0 = g.season
+    while (g.season < s0 + 2 && n++ < 6000) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    check(g.season >= s0 + 2 && !g.fired, "dos temporadas más en el nuevo club sin errores")
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.userClub.id == target && g2.traitOf(g2.userClub.players.first()) >= 0, "se guarda tras cambiar de club")
 }

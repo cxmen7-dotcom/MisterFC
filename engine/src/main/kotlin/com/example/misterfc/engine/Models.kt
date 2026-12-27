@@ -477,6 +477,11 @@ class ScoutTrip(val country: Int, val startSlot: Int, val readySlot: Int) : Seri
     companion object { private const val serialVersionUID = 1L }
 }
 
+/** Oferta de trabajo de otro club para el entrenador. */
+class JobOffer(val clubId: Int, val text: String) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
 /** Titular de prensa. */
 class PressItem(val season: Int, val week: Int, val icon: String, val title: String, val body: String) : Serializable {
     companion object { private const val serialVersionUID = 1L }

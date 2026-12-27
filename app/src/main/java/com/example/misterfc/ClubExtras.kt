@@ -122,6 +122,16 @@ fun InboxPage(vm: GameViewModel, g: Game) {
         KeyValue("Confianza de la junta", "${g.boardConfidence}/100", g.boardConfidence >= 50)
         Text("Química del vestuario: ${g.chemistry()}/100", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
     }
+    val jobs = g.jobOffers()
+    if (jobs.isNotEmpty()) {
+        SectionTitle("📩 Ofertas de otros clubes")
+        for (o in jobs) Panel {
+            Text(o.text, fontSize = 13.sp)
+            Button(onClick = { vm.doAction { it.acceptJob(o.clubId) } }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Aceptar y dirigir este club") }
+        }
+        Text("Si aceptas, dejas tu club actual. Conservas tu cantera y tu árbol de entrenador. Las ofertas caducan en unos turnos.", color = C.Dim, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp))
+        androidx.compose.material3.TextButton(onClick = { vm.doAction { it.declineJobs(); com.example.misterfc.engine.OfferResult(true, "Ofertas rechazadas.") } }) { Text("Rechazarlas todas") }
+    }
     val l = g.inbox()
     if (l.isEmpty()) Text("Sin mensajes por ahora. La junta y los jugadores te escribirán cuando haya algo importante.", color = C.Dim, modifier = Modifier.padding(8.dp))
     for (m in l) Panel {
