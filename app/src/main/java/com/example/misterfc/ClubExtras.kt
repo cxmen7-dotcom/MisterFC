@@ -199,3 +199,81 @@ fun ScoutTripPage(vm: GameViewModel, g: Game) {
         }
     }
 }
+
+/** Banco: créditos con intereses y cuotas semanales. */
+@Composable
+fun BankPage(vm: GameViewModel, g: Game) {
+    var seasons by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(2) }
+    Panel {
+        Text("🏦 Banco del club", fontWeight = FontWeight.Black, fontSize = 16.sp)
+        Text("Pide dinero para fichar o ampliar, y págalo en cuotas cada semana con intereses. Si te quedas en números rojos la junta pierde confianza. Si lo saldas antes, el banco perdona la mitad de los intereses que faltan.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("Deuda actual: ${g.money(g.bankDebt())} · Disponible: ${g.money(g.loanAvailable())} · Interés: ${"%.1f".format(g.loanRate() * 100)}% por temporada", color = C.Accent, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+    SectionTitle("Tus créditos")
+    if (g.bankLoans().isEmpty()) Panel { Text("No tienes créditos.", color = C.Dim) }
+    for (l in g.bankLoans()) Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Crédito de ${g.money(l.principal)}", fontWeight = FontWeight.Bold)
+                Text("Debes ${g.money(l.remaining)} · cuota ${g.money(l.weeklyPay)}/semana · faltan ${l.weeksLeft} semanas", color = C.Dim, fontSize = 12.sp)
+            }
+            Button(onClick = { vm.doAction { it.repayLoan(l.id) } }) { Text("Saldar ${g.money(g.loanPayoffCost(l))}", fontSize = 12.sp) }
+        }
+    }
+    SectionTitle("Pedir un crédito")
+    Panel {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (s in 1..3) {
+                if (s == seasons) Button(onClick = { seasons = s }) { Text("$s temp.") }
+                else androidx.compose.material3.OutlinedButton(onClick = { seasons = s }) { Text("$s temp.") }
+            }
+        }
+        val avail = g.loanAvailable()
+        if (avail <= 0) Text("El banco no te presta más por ahora.", color = C.Dim, modifier = Modifier.padding(top = 8.dp))
+        for (pct in listOf(25, 50, 100)) {
+            val amt = avail * pct / 100
+            if (amt <= 0) continue
+            val (total, pay) = g.loanQuote(amt, seasons)
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Pedir ${g.money(amt)}", fontWeight = FontWeight.Medium)
+                    Text("Pagas ${g.money(pay)}/semana · total ${g.money(total)}", color = C.Dim, fontSize = 12.sp)
+                }
+                Button(onClick = { vm.doAction { it.takeLoan(amt, seasons) } }) { Text("Pedir") }
+            }
+        }
+    }
+}
+
+/** Cantera filial en otro país. */
+@Composable
+fun FilialPage(vm: GameViewModel, g: Game) {
+    val fc = g.filialCountry
+    Panel {
+        Text("🌍 Cantera filial", fontWeight = FontWeight.Black, fontSize = 16.sp)
+        Text("Abre una academia afiliada en otro país: cada temporada te envía jóvenes de esa nacionalidad (más cuanto mayor sea su nivel) y amplía los cupos de tu cantera. Tiene un costo semanal.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+    if (fc != 0) {
+        Panel {
+            Text("${com.example.misterfc.engine.Countries.flag(fc)} Filial en ${com.example.misterfc.engine.Countries.get(fc)?.name} · nivel ${g.filialLevel}/3", fontWeight = FontWeight.Bold)
+            Text("Envía ${g.filialLevel} joven(es) por temporada · costo ${g.money(g.filialUpkeep())}/semana · +${g.filialLevel * 2} cupos de cantera", color = C.Dim, fontSize = 12.sp)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (g.filialLevel < 3) Button(onClick = { vm.doAction { it.upgradeFilial() } }) { Text("Mejorar ${g.money(g.filialUpgradeCost())}", fontSize = 12.sp) }
+                androidx.compose.material3.OutlinedButton(onClick = { vm.doAction { it.closeFilial() } }) { Text("Cerrar", fontSize = 12.sp) }
+            }
+        }
+        return
+    }
+    SectionTitle("Elegir país (${g.money(g.filialOpenCost())})")
+    for (c in com.example.misterfc.engine.Countries.all) {
+        if (c.id == g.country) continue
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(c.flag, fontSize = 22.sp)
+                Spacer(Modifier.width(10.dp))
+                Text(c.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                Button(onClick = { vm.doAction { it.openFilial(c.id) } }) { Text("Abrir") }
+            }
+        }
+    }
+}

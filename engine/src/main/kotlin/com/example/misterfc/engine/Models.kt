@@ -484,6 +484,11 @@ class ScoutTrip(val country: Int, val startSlot: Int, val readySlot: Int) : Seri
     companion object { private const val serialVersionUID = 1L }
 }
 
+/** Crédito bancario: se paga en cuotas semanales con intereses. */
+class BankLoan(val id: Int, val principal: Int, val weeks: Int, val rate: Double, var remaining: Int, val weeklyPay: Int, var weeksLeft: Int) : Serializable {
+    companion object { private const val serialVersionUID = 1L }
+}
+
 /** Oferta de trabajo de otro club para el entrenador. */
 class JobOffer(val clubId: Int, val text: String) : Serializable {
     companion object { private const val serialVersionUID = 1L }

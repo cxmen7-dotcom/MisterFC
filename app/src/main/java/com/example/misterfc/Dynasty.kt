@@ -208,6 +208,8 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 "hof" -> HallOfFamePage(g)
                 "inbox" -> InboxPage(vm, g)
                 "scouttrip" -> ScoutTripPage(vm, g)
+                "bank" -> BankPage(vm, g)
+                "filial" -> FilialPage(vm, g)
                 "awards" -> AwardsPage(g)
                 "skills" -> SkillsPage(vm, g)
                 "stats" -> StatsPage(g)
@@ -257,6 +259,8 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             MenuItem("🏟", "Estadio", "Capacidad ${c.capacity} · entradas €${c.ticketPrice}") { page = "stadium" },
             MenuItem("📬", "Directiva y vestuario", if (g.inboxPending() > 0) "${g.inboxPending()} mensajes nuevos" else "Junta, peticiones de jugadores") { page = "inbox" },
             MenuItem("🔭", "Ojeadores por país", "Viajes de ojeo y promesas del mundo") { page = "scouttrip" },
+            MenuItem("🏦", "Banco", if (g.bankDebt() > 0) "Deuda ${g.money(g.bankDebt())}" else "Créditos para fichar y ampliar") { page = "bank" },
+            MenuItem("🌍", "Cantera filial", if (g.filialCountry != 0) "Nivel ${g.filialLevel} en ${com.example.misterfc.engine.Countries.get(g.filialCountry)?.name}" else "Academia afiliada en otro país") { page = "filial" },
             MenuItem("🏛", "Salón de la fama", "${g.hallOfFame().size} leyendas · récords del club") { page = "hof" },
             MenuItem("🏆", "Museo del club", "${c.titles} ligas · ${c.cups} copas") { page = "museum" },
             MenuItem("🏅", "Premios individuales", g.awardHistory().lastOrNull()?.entries?.firstOrNull { it.title == "Balón de Oro" }?.let { "Balón de Oro T${g.awardHistory().last().season}: ${it.winner}" } ?: "Balón de Oro, Bota, Guante y más", if (g.awardCount > 0) "${g.awardCount} tuyos" else "") { page = "awards" },

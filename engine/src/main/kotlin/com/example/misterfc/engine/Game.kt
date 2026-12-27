@@ -995,6 +995,7 @@ class Game(seed: Long) : Serializable {
             else if (le == null && slotIndex % 4 == 1 && rnd.nextDouble() < (if (chemistry() < 65) 0.7 else 0.35)) genLocker()
             inboxWeekly()
             scoutTripWeekly()
+            financeWeekly()
             if (slotIndex > 8 && jobsF != null) jobsF = null
         }
         namingF?.let { d -> d.weeksLeft--; if (d.weeksLeft <= 0) { log("🏟 Terminó el patrocinio del nombre del estadio con ${d.brand}."); namingF = null } }
@@ -2350,7 +2351,7 @@ class Game(seed: Long) : Serializable {
 
     private fun acad(): ArrayList<Player> { var a = academyF; if (a == null) { a = ArrayList(); academyF = a }; return a }
     fun academy(): List<Player> = (academyF ?: ArrayList<Player>()).sortedWith(compareByDescending<Player> { it.ovr }.thenByDescending { it.pot })
-    fun academyCap(): Int = 8 + userClub.youthLevel * 2
+    fun academyCap(): Int = 8 + userClub.youthLevel * 2 + filialLevel * 2
     fun youthLog(): List<String> = youthLogF ?: emptyList()
     fun academyStrength(): Double {
         val xi = acad().filter { it.youthLoan == 0 }.sortedByDescending { it.ovr }.take(11)
@@ -2501,6 +2502,120 @@ class Game(seed: Long) : Serializable {
 
     fun discardScoutReport() { tripF = tripF?.takeIf { !it.done } }
 
+    // ------------------------------------------------------------------ créditos bancarios y cantera filial
+    private var bankLoansF: ArrayList<BankLoan>? = null
+    private var bankLoanSeq = 0
+    var missedPayments = 0; private set
+    var filialCountry = 0; private set
+    var filialLevel = 0; private set
+
+    fun bankLoans(): List<BankLoan> = bankLoansF ?: emptyList()
+    fun bankDebt(): Int = bankLoans().sumOf { it.remaining }
+    /** Máximo de deuda total según el tamaño del club y la confianza de la junta. */
+    fun loanLimit(): Int = (45000 * Economy.scale[userClub.tier - 1] * (0.5 + boardConfidence / 100.0)).toInt()
+    fun loanAvailable(): Int = (loanLimit() - bankDebt()).coerceAtLeast(0)
+    /** Interés por temporada: sube si la junta desconfía o el club está en rojo. */
+    fun loanRate(): Double = (0.06 + (100 - boardConfidence) * 0.0012 + (if (userClub.money < 0) 0.04 else 0.0)).coerceIn(0.06, 0.20)
+    fun loanQuote(amount: Int, seasons: Int): Pair<Int, Int> {
+        val weeks = 23 * seasons
+        val total = (amount * (1.0 + loanRate() * seasons)).toInt()
+        return Pair(total, (total + weeks - 1) / weeks)
+    }
+
+    fun takeLoan(amount: Int, seasons: Int): OfferResult {
+        if (seasons !in 1..3) return OfferResult(false, "Plazo no válido.")
+        if (amount <= 0) return OfferResult(false, "Monto no válido.")
+        if (bankLoans().size >= 3) return OfferResult(false, "Máximo 3 créditos a la vez.")
+        if (amount > loanAvailable()) return OfferResult(false, "El banco solo te presta hasta ${money(loanAvailable())} ahora.")
+        val (total, pay) = loanQuote(amount, seasons)
+        val l = bankLoansF ?: ArrayList<BankLoan>().also { bankLoansF = it }
+        l.add(BankLoan(++bankLoanSeq, amount, 23 * seasons, loanRate(), total, pay, 23 * seasons))
+        userClub.money += amount
+        log("Banco: crédito de ${money(amount)} a $seasons temporada(s)")
+        return OfferResult(true, "El banco te presta ${money(amount)}. Pagarás ${money(pay)} por semana (total ${money(total)}).")
+    }
+
+    fun loanPayoffCost(l: BankLoan): Int {
+        val princLeft = (l.principal.toLong() * l.weeksLeft / l.weeks).toInt().coerceAtMost(l.remaining)
+        return princLeft + (l.remaining - princLeft) / 2
+    }
+
+    fun repayLoan(id: Int): OfferResult {
+        val l = bankLoans().firstOrNull { it.id == id } ?: return OfferResult(false, "Crédito no encontrado.")
+        val cost = loanPayoffCost(l)
+        if (userClub.money - blockedMoney() < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
+        userClub.money -= cost
+        bankLoansF?.remove(l)
+        log("Banco: crédito saldado por ${money(cost)}")
+        return OfferResult(true, "Saldas el crédito por ${money(cost)} (el banco perdona la mitad de los intereses que faltaban).")
+    }
+
+    private fun financeWeekly() {
+        val l = bankLoansF
+        if (l != null && l.isNotEmpty()) {
+            for (x in ArrayList(l)) {
+                val pay = min(x.weeklyPay, x.remaining)
+                userClub.money -= pay
+                x.remaining -= pay; x.weeksLeft--
+                if (x.remaining <= 0 || x.weeksLeft <= 0) {
+                    if (x.remaining > 0) userClub.money -= x.remaining
+                    l.remove(x)
+                    pushMsg(0, "🏦", "Crédito pagado", "Terminaste de pagar tu crédito. El banco te felicita.")
+                }
+            }
+            if (userClub.money < 0) {
+                missedPayments++
+                boardConfidence = (boardConfidence - 1).coerceAtLeast(0)
+                if (missedPayments % 5 == 1) pushMsg(0, "⚠️", "El banco aprieta", "Las cuotas te dejaron en números rojos. La junta no está contenta: vende jugadores o salda deuda.")
+            }
+        }
+        if (filialCountry != 0) {
+            userClub.money -= filialUpkeep()
+        }
+    }
+
+    fun filialUpkeep(): Int = (80 * filialLevel * Economy.scale[userClub.tier - 1]).toInt()
+    fun filialOpenCost(): Int = (25000 * Economy.scale[userClub.tier - 1]).toInt()
+    fun filialUpgradeCost(): Int = (20000 * (filialLevel + 1) * Economy.scale[userClub.tier - 1]).toInt()
+
+    fun openFilial(countryId: Int): OfferResult {
+        if (filialCountry != 0) return OfferResult(false, "Ya tienes una filial en ${Countries.get(filialCountry)?.name}.")
+        if (countryId == country) return OfferResult(false, "La filial debe estar en otro país.")
+        if (Countries.get(countryId) == null) return OfferResult(false, "País no válido.")
+        val cost = filialOpenCost()
+        if (userClub.money - blockedMoney() < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
+        userClub.money -= cost
+        filialCountry = countryId; filialLevel = 1
+        log("Cantera filial abierta en ${Countries.get(countryId)?.name}")
+        return OfferResult(true, "Abres una cantera filial en ${Countries.get(countryId)?.name}. Cada temporada enviará jóvenes de allí.")
+    }
+
+    fun upgradeFilial(): OfferResult {
+        if (filialCountry == 0) return OfferResult(false, "No tienes filial.")
+        if (filialLevel >= 3) return OfferResult(false, "La filial ya está al máximo.")
+        val cost = filialUpgradeCost()
+        if (userClub.money - blockedMoney() < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
+        userClub.money -= cost; filialLevel++
+        return OfferResult(true, "Filial mejorada al nivel $filialLevel.")
+    }
+
+    fun closeFilial(): OfferResult {
+        if (filialCountry == 0) return OfferResult(false, "No tienes filial.")
+        filialCountry = 0; filialLevel = 0
+        return OfferResult(true, "Cierras la cantera filial.")
+    }
+
+    private fun filialProspect(): Player {
+        val age = rnd.nextInt(15, 18)
+        val pos = Pos.values()[weighted(doubleArrayOf(0.6, 2.0, 2.0, 1.6))]
+        val mu = youthMean(userClub.youthLevel) + filialLevel * 3
+        val pot = (mu + gauss() * 10.0).roundToInt().coerceIn(38, 95)
+        val ovr = (pot * 0.5 + 6 + (age - 15) * 2 + rnd.nextInt(-3, 4)).roundToInt().coerceIn(24, pot)
+        val p = Player(nextPlayerId++, genName(filialCountry), age, pos, ovr, pot, 0, 3, -2)
+        p.nat = filialCountry; p.youth = true; p.wage = Economy.wageFor(p)
+        return p
+    }
+
     /** Primera hornada de la cantera (carreras nuevas y partidas viejas sin cantera). */
     private fun seedAcademy() {
         if (academyF != null) return
@@ -2540,6 +2655,14 @@ class Game(seed: Long) : Serializable {
             if (ac.size >= academyCap()) return@repeat
             val p = newProspect(rnd.nextInt(15, 18)); p.pot = min(99, p.pot + skillLevel(1)); ac.add(p)
             newOnes.add("${p.name} (${p.pos.label}, ${p.ovr})")
+        }
+        if (filialCountry != 0) {
+            val fn = ArrayList<String>()
+            repeat(filialLevel) {
+                if (ac.size >= academyCap()) return@repeat
+                val p = filialProspect(); ac.add(p); fn.add("${p.name} (${p.pos.label}, ${p.ovr}/${p.pot})")
+            }
+            if (fn.isNotEmpty()) notes.add("Filial de ${Countries.get(filialCountry)?.name}: " + fn.joinToString())
         }
         notes.add(if (newOnes.isEmpty()) "Cantera llena: sube de nivel las instalaciones para más cupos." else "Cantera: " + newOnes.joinToString())
     }

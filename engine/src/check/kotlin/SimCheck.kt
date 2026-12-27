@@ -782,6 +782,7 @@ fun matchCalibrationSafe() {
     windowsTraitsJobsCheck()
     envFansCheck()
     sponsorBrandsCheck()
+    loansFilialCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -2141,4 +2142,38 @@ fun sponsorBrandsCheck() {
     g2.userClub.sponsor2 = null
     g2.requestExtraOffers(1)
     check(g2.extraOffers().none { it.cat1 == 1 }, "no se repite la categoría de otro patrocinador")
+}
+
+
+fun loansFilialCheck() {
+    println("== Créditos y filial ==")
+    val g = Game.create(97); g.startOwnClub("L", 1, "Credito FC", 1_000_000_000_000L)
+    g.userClub.money = 100_000L
+    val lim = g.loanLimit()
+    check(lim > 0 && g.loanAvailable() == lim, "límite de crédito $lim")
+    check(!g.takeLoan(lim + 1, 1).accepted, "no presta más del límite")
+    val m0 = g.userClub.money
+    val amt = lim / 2
+    check(g.takeLoan(amt, 2).accepted && g.userClub.money == m0 + amt, "toma crédito")
+    val l = g.bankLoans()[0]
+    check(l.remaining > amt && l.weeklyPay * l.weeks >= l.remaining, "intereses y cuota")
+    val debt0 = g.bankDebt()
+    for (i in 0 until 3) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    check(g.bankDebt() < debt0, "las cuotas bajan la deuda (${g.bankDebt()} < $debt0)")
+    check(g.loanPayoffCost(g.bankLoans()[0]) < g.bankDebt(), "saldar antes perdona intereses")
+    g.userClub.money = 1_000_000_000L
+    check(g.repayLoan(g.bankLoans()[0].id).accepted && g.bankLoans().isEmpty(), "salda el crédito")
+    check(!g.openFilial(g.country).accepted, "filial no puede ser en el mismo país")
+    val other = if (g.country == 3) 4 else 3
+    val cap0 = g.academyCap()
+    check(g.openFilial(other).accepted && g.filialLevel == 1 && g.academyCap() == cap0 + 2, "abre filial")
+    check(g.upgradeFilial().accepted && g.filialLevel == 2, "mejora filial")
+    g.userClub.money = 1_000_000_000_000L
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.filialCountry == other && g2.filialLevel == 2, "filial se guarda")
+    var n = 0
+    while (g.season == 1 && n++ < 400) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    check(g.academy().count { it.nat == other } >= 1, "la filial envía jóvenes de ese país")
+    check(g.closeFilial().accepted && g.academyCap() == cap0, "cierra filial")
 }
