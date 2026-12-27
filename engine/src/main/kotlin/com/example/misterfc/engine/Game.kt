@@ -581,6 +581,7 @@ class Game(seed: Long) : Serializable {
 
     /** Solo para pruebas. */
     fun sheetForTest(c: Club): TeamSheet = sheet(c)
+    fun fixturesForTest(tier: Int): List<List<Fixture>> = fixtures[tier] ?: emptyList()
 
     private fun sheet(c: Club): TeamSheet {
         val xi = resolveLineup(c)
@@ -728,11 +729,27 @@ class Game(seed: Long) : Serializable {
         return max((c.capacity * fill).toInt(), passesActive(c).coerceAtMost(c.capacity))
     }
 
+    /** Clima, árbitro y ambiente del partido: se decide de forma determinista por partido. */
+    fun envFor(fx: Fixture): MatchEnv {
+        val home = clubs[fx.home]
+        val h = Math.floorMod((season * 131L + slotIndex * 17L + fx.home * 7L + fx.away * 3L) * 2654435761L ushr 7, 1_000_000L).toInt()
+        val w = h % 100
+        val weather = when { w < 52 -> 0; w < 68 -> 1; w < 83 -> 2; w < 91 -> 3; else -> 4 }
+        val z = zoneLevel(0, home)
+        val wmod = when (weather) { 2 -> 1.0 - 0.07 * (1.0 - 0.15 * z); 3 -> 0.97; 4 -> 0.96; else -> 1.0 }
+        val strict = 0.7 + ((h / 100) % 7) * 0.1
+        val bias = (((h / 700) % 9) - 4) / 4.0
+        val ref = Names.first[(h / 6300) % Names.first.size] + " " + Names.last[(h / 6300 / 7) % Names.last.size]
+        val hm = if (home.isUser) 1.0 + (hype() - 50) / 50.0 * 0.012 else 1.0
+        return MatchEnv(weather, wmod, ref, strict, bias, hm)
+    }
+
     private fun playFixture(fx: Fixture, cup: Boolean, comp: String, roundName: String, lm: Sim.LiveMatch? = null): MatchReport? {
         val home = clubs[fx.home]
         val away = clubs[fx.away]
         val hs = lm?.h ?: sheet(home)
         val aw = lm?.a ?: sheet(away)
+        if (hs.env == null) hs.env = envFor(fx)
         for (c in listOf(home, away)) for (p in c.players) if (p.suspended > 0) p.suspended--
         val res = lm?.finish() ?: Sim.play(hs, aw, rnd, cup)
         if (home.isUser || away.isUser) userPlayedF = true
@@ -814,6 +831,11 @@ class Game(seed: Long) : Serializable {
         val names = HashMap<Int, String>()
         for (p in byId.values) names[p.id] = p.name
         val rep = MatchReport(comp, roundName, home.name, away.name, home.isUser, res, att, gate, names, home.id, away.id)
+        rep.envText = hs.env?.text ?: ""
+        if (res.events.any { it.text.startsWith("📺") }) {
+            val e = res.events.first { it.text.startsWith("📺") }
+            pushPress("📺", "Polémica con el VAR", "${home.name} - ${away.name}: ${e.text.removePrefix("📺 ")}. ${hs.env?.refName?.let { "Árbitro: $it." } ?: ""}")
+        }
         rep.classic = classic
         if (classic) classicStats(home, away, res, att)
         val score = "${res.homeGoals}-${res.awayGoals}" + (if (res.penHome >= 0) " (pen. ${res.penHome}-${res.penAway})" else "")
@@ -875,7 +897,8 @@ class Game(seed: Long) : Serializable {
     fun liveStyle(st: Style) { live?.let { it.match.changeStyle(it.userHome, st) } }
 
     private fun beginLive(slotNo: Int, fx: Fixture, cup: Boolean, comp: String, label: String, drawn: List<Fixture>?) {
-        val m = Sim.LiveMatch(sheet(clubs[fx.home]), sheet(clubs[fx.away]), rnd, cup)
+        val hsl = sheet(clubs[fx.home]); hsl.env = envFor(fx)
+        val m = Sim.LiveMatch(hsl, sheet(clubs[fx.away]), rnd, cup)
         m.interactiveSide = if (clubs[fx.home].isUser) 0 else 1
         m.runTo(45)
         live = LiveSession(slotNo, fx, cup, comp, label, m, clubs[fx.home].isUser, drawn)
@@ -3705,6 +3728,19 @@ class Game(seed: Long) : Serializable {
         if (bc >= 50) boardMsgF = boardMsgF and 2.inv()
         if (bc >= 85 && (boardMsgF and 1) == 0) { boardMsgF = boardMsgF or 1; pushMsg(3, "🌟", "La junta está encantada contigo", "La confianza de la directiva es de $bc. Te ofrecen un premio por el trabajo bien hecho.", opts = listOf("Pedir dinero para fichajes (${money(boardBonus())})", "Agradecer y seguir")) }
         if (bc < 70) boardMsgF = boardMsgF and 1.inv()
+        // afición: protestas y peñas
+        val fanOpen = inboxF?.any { !it.answered && it.kind in 4..5 } ?: false
+        if (!fanOpen) {
+            if (hype() < 30 && rnd.nextDouble() < 0.25) {
+                pushMsg(5, "📣", "La afición protesta", "La hinchada está descontenta (ilusión ${hype()}/100) y pide cambios en las gradas y en el equipo.", opts = listOf("Bajar las entradas (menos ingresos, más ilusión)", "Prometer refuerzos", "Ignorarlos"))
+                return
+            }
+            if (hype() >= 45 && rnd.nextDouble() < 0.06) {
+                val cost = (2000 * Economy.scale[uc.tier - 1]).toInt()
+                pushMsg(4, "🎺", "Los ultras preparan un tifo", "La peña quiere un gran tifo para el próximo partido en casa. Cuesta ${money(cost)}.", opts = listOf("Apoyar el tifo (${money(cost)})", "Rechazarlo"))
+                return
+            }
+        }
         // peticiones de jugadores
         val open = inboxF?.count { !it.answered && it.opts.isNotEmpty() && it.kind in 1..2 } ?: 0
         if (open >= 3 || rnd.nextDouble() > 0.5) return
@@ -3752,6 +3788,12 @@ class Game(seed: Long) : Serializable {
                     1 -> { mood(-6); res = "${p.name} se queja de tu decisión." }
                     else -> { mood(-1); res = "${p.name} esperará a final de temporada." }
                 }
+            }
+            4 -> if (choice == 0) { val cost = (2000 * Economy.scale[userClub.tier - 1]).toInt(); if (userClub.money < cost) return OfferResult(false, "No tienes fondos (${money(cost)})."); userClub.money -= cost; hypeDev = (hypeDev + 5).coerceIn(-50, 50); res = "¡Tifo espectacular! La ilusión de la hinchada sube." } else { hypeDev = (hypeDev - 2).coerceIn(-50, 50); res = "La peña se lo toma a mal." }
+            5 -> when (choice) {
+                0 -> { userClub.ticketPrice = max(1, userClub.ticketPrice - 1); hypeDev = (hypeDev + 6).coerceIn(-50, 50); res = "Entradas más baratas: la grada lo agradece (precio ${userClub.ticketPrice})." }
+                1 -> { hypeDev = (hypeDev + 3).coerceIn(-50, 50); boardConfidence = (boardConfidence - 2).coerceAtLeast(0); res = "Prometiste refuerzos: la afición espera, y la junta toma nota." }
+                else -> { hypeDev = (hypeDev - 4).coerceIn(-50, 50); res = "Ignoraste a la hinchada: el ambiente se enfría." }
             }
             3 -> if (choice == 0) { userClub.money += boardBonus(); res = "La junta ingresa ${money(boardBonus())} para fichajes." } else { boardConfidence = (boardConfidence + 2).coerceAtMost(100); res = "La junta valora tu gesto (+2 de confianza)." }
             else -> res = "Hecho."

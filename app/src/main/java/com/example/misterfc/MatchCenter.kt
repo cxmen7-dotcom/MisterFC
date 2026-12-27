@@ -89,6 +89,7 @@ fun MatchCenter(r: MatchReport, g: Game?, startMinute: Int = 0, onContinue: () -
                         Text("  EN VIVO", color = C.Red, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
                     }
                 }
+                if (r.envText.isNotEmpty()) Text(r.envText, color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 // Marcador
                 Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(26.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFF1A2A4A), Color(0xFF0F2D2A)))).border(1.dp, Color(0xFF2C3A57), RoundedCornerShape(26.dp)).padding(16.dp)) {

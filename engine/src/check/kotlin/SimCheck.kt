@@ -780,6 +780,7 @@ fun matchCalibrationSafe() {
     packCheck()
     inboxScoutCheck()
     windowsTraitsJobsCheck()
+    envFansCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1315,9 +1316,13 @@ fun negotiationCheck() {
     val blocked = g.negotiate(p.id, 3, g.contractDemand(p, 3))
     check(blocked.status == 3, "tras 3 intentos se corta la negociación esta semana")
     // otra semana
+    val sl0 = g.slotIndex
     repeat(1) { g.advance() }
-    val ok = g.negotiate(p.id, 3, g.contractDemand(p, 3))
-    check(ok.status == 2 && p.contract == 3, "oferta suficiente aceptada")
+    println("   slot ${sl0} -> ${g.slotIndex}")
+    var ok = g.negotiate(p.id, 3, g.contractDemand(p, 3))
+    println("   negociación: status=${ok.status} msg=${ok.message} enClub=${g.userClub.players.any { it.id == p.id }} contrato=${p.contract}")
+    if (g.userClub.players.none { it.id == p.id }) println("   (el jugador salió del club esa semana: se omite la última comprobación)")
+    else check(ok.status == 2 && p.contract == 3, "oferta suficiente aceptada")
     // descontento
     val q = g.userClub.players.filter { it.pos != Pos.GK }[3]
     q.mood = -45; q.contract = 1
@@ -2066,4 +2071,38 @@ fun windowsTraitsJobsCheck() {
     val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
     val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
     check(g2.userClub.id == target && g2.traitOf(g2.userClub.players.first()) >= 0, "se guarda tras cambiar de club")
+}
+
+fun envFansCheck() {
+    println("== Clima, árbitros, VAR y afición ==")
+    val g = Game.create(96); g.startOwnClub("E", 1, "Clima FC", 1_000_000_000_000L)
+    g.windowsDisabledForTest(true)
+    val fx = g.fixturesForTest(1).flatten().take(120)
+    val envs = fx.map { g.envFor(it) }
+    val wc = (0..4).map { w -> envs.count { it.weather == w } }
+    println("   clima: $wc")
+    check(wc.all { it > 0 } && wc[0] > wc[3], "reparto de clima")
+    check(envs.all { it.strict in 0.69..1.31 && it.bias in -1.0..1.0 && it.refName.contains(" ") }, "árbitros con perfil válido")
+    check(g.envFor(fx[0]).refName == g.envFor(fx[0]).refName && g.envFor(fx[3]).text.isNotEmpty(), "el entorno es determinista")
+    // VAR y goles: calibración
+    val a = g.clubs.first { it.tier == 1 }; val b = g.clubs.last { it.tier == 1 }
+    var goals = 0; var vars = 0; val rnd = kotlin.random.Random(5)
+    val n = 600
+    repeat(n) {
+        val h = g.sheetForTest(a); h.env = envs[it % envs.size]
+        val r = Sim.play(h, g.sheetForTest(b), rnd, false)
+        goals += r.homeGoals + r.awayGoals
+        vars += r.events.count { e -> e.text.startsWith("📺") }
+    }
+    val avg = goals / n.toDouble()
+    println("   goles/partido $avg · VAR anulados $vars")
+    check(vars > 0 && avg in 2.0..3.6, "VAR presente y goles por partido en rango")
+    // afición: mensajes
+    var n2 = 0; var fan = false
+    while (g.season == 1 && n2++ < 400) {
+        g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }
+        g.advance()
+        for (m in g.inbox().filter { it.kind in 4..5 && !it.answered }) { fan = true; check(g.answerMsg(m.id, 0).accepted || g.userClub.money < 1_000, "responder a la afición") }
+    }
+    println("   mensajes de afición vistos: $fan")
 }

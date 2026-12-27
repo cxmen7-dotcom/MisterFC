@@ -40,7 +40,17 @@ class TeamSheet(
     val setPieces: IntArray = intArrayOf(-1, -1, -1),
     /** Instrucciones individuales: id → 1 ofensivo / 2 defensivo. */
     val instr: Map<Int, Int> = emptyMap()
-)
+) {
+    /** Clima y árbitro (solo se rellena en partidos de liga y copa del país). */
+    var env: MatchEnv? = null
+}
+
+/** Condiciones del partido: clima, árbitro y ánimo de la afición local. */
+class MatchEnv(val weather: Int, val wmod: Double, val refName: String, val strict: Double, val bias: Double, val homeMul: Double) {
+    val weatherName: String get() = listOf("Despejado", "Nublado", "Lluvia", "Calor", "Viento")[weather.coerceIn(0, 4)]
+    val weatherIcon: String get() = listOf("☀", "☁", "🌧", "🥵", "💨")[weather.coerceIn(0, 4)]
+    val text: String get() = "$weatherIcon $weatherName · 👨‍⚖️ ${refName} (${if (strict >= 1.15) "estricto" else if (strict <= 0.85) "permisivo" else "normal"}${if (bias >= 0.5) ", favorece al local" else if (bias <= -0.5) ", favorece al visitante" else ""})"
+}
 
 class TeamRatings(val att: Double, val mid: Double, val def: Double, val gk: Double)
 
@@ -309,19 +319,26 @@ object Sim {
             val rh = sides[0].ratings!!
             val ra = sides[1].ratings!!
 
-            val mh = rh.mid * 1.045
+            val env = h.env
+            val mh = rh.mid * 1.045 * (env?.homeMul ?: 1.0)
             val pH = mh.pow(2.0) / (mh.pow(2.0) + ra.mid.pow(2.0))
             val ai = if (rng.nextDouble() < pH) 0 else 1
             ctl[ai]++
             val att = if (ai == 0) rh else ra
             val dfn = if (ai == 0) ra else rh
             val mul = if (ai == 0) 1.06 else 1.0
-            val pChance = (0.105 * (att.att * mul / dfn.def).pow(2.0)).coerceIn(0.02, 0.40)
+            val pChance = (0.105 * (att.att * mul / dfn.def).pow(2.0) * (env?.wmod ?: 1.0)).coerceIn(0.02, 0.40)
             if (rng.nextDouble() < pChance) {
                 shots[ai]++
-                if (rng.nextDouble() < 0.03 && sides[ai].sheet.xi.size >= 8) awardPenalty(ai, m) else {
-                val pGoal = (0.245 * (att.att * mul / dfn.gk).pow(1.1)).coerceIn(0.05, 0.60)
+                val penP = 0.03 * (1.0 + 0.35 * (env?.bias ?: 0.0) * (if (ai == 0) 1.0 else -1.0))
+                if (rng.nextDouble() < penP && sides[ai].sheet.xi.size >= 8) awardPenalty(ai, m) else {
+                val pGoal = (0.245 / 0.955 * (att.att * mul / dfn.gk).pow(1.1)).coerceIn(0.05, 0.60)
                 if (rng.nextDouble() < pGoal) {
+                  if (rng.nextDouble() < 0.045) {
+                    val vs = sides[ai].sheet
+                    val who = vs.xi.filter { x -> x.pos != Pos.GK }.randomOrNull(rng)
+                    ev.add(MatchEvent(m, EventType.SUB, ai == 0, "📺 VAR: gol anulado a ${vs.club.name}${who?.let { " (${it.name})" } ?: ""} por fuera de juego"))
+                  } else {
                     val s = sides[ai].sheet
                     val w = DoubleArray(s.xi.size) { i ->
                         val base = when (s.slots[i]) { Pos.FWD -> 5.0; Pos.MID -> 2.2; Pos.DEF -> 0.7; Pos.GK -> 0.0 }
@@ -361,6 +378,7 @@ object Sim {
                         "¡GOL${how} de ${s.club.name}! ${scorer.name}" +
                             (if (assist != null) " (asistencia de ${assist.name})" else "") +
                             " — ${score[0]}-${score[1]}"))
+                  }
                 }
                 }
             }
@@ -369,7 +387,7 @@ object Sim {
                 val side = sides[si]
                 val s = side.sheet
                 if (s.xi.size < 8) continue
-                if (rng.nextDouble() < 0.011) {
+                if (rng.nextDouble() < 0.011 * (env?.strict ?: 1.0)) {
                     val w = DoubleArray(s.xi.size) { i ->
                         val b = when (s.slots[i]) { Pos.DEF -> 1.3; Pos.MID -> 1.2; Pos.FWD -> 0.8; Pos.GK -> 0.1 }
                         if (side.yellowed.contains(s.xi[i].id)) b * 0.35 else b

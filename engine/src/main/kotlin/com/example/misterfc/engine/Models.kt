@@ -291,6 +291,8 @@ class MatchReport(
     val userLost: Boolean get() = if (userIsHome) result.awayWon else result.homeWon
     /** Clásico contra tu rival histórico. */
     var classic: Boolean = false
+    /** Clima y árbitro del partido (vacío si no aplica). */
+    var envText: String = ""
 }
 
 /** Resultado de jugar los partidos que ya tocaron según el reloj (calendario automático). */

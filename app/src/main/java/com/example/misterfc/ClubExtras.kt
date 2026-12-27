@@ -121,6 +121,8 @@ fun InboxPage(vm: GameViewModel, g: Game) {
         Text("🏢 Directiva", fontWeight = FontWeight.Black, fontSize = 16.sp)
         KeyValue("Confianza de la junta", "${g.boardConfidence}/100", g.boardConfidence >= 50)
         Text("Química del vestuario: ${g.chemistry()}/100", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        KeyValue("Ilusión de la afición", "${g.hype()}/100", g.hype() >= 50)
+        Text("Una afición ilusionada da un pequeño empujón en casa; si se enfría, protesta.", color = C.Dim, fontSize = 11.sp)
     }
     val jobs = g.jobOffers()
     if (jobs.isNotEmpty()) {
