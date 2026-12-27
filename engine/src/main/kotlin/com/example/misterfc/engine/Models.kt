@@ -461,6 +461,22 @@ class LockerEvent(val kind: Int, val aId: Int, val bId: Int, val text: String, v
 }
 
 
+/** Mensaje del buzón (junta directiva o vestuario). kind: 0 aviso de la junta, 1 minutos, 2 aumento, 3 premio de la junta. */
+class InboxMsg(val id: Int, val kind: Int, val icon: String, val title: String, val text: String, val playerId: Int, val opts: ArrayList<String>, val season: Int, val week: Int) : Serializable {
+    var answered = false
+    var read = false
+    var result = ""
+    companion object { private const val serialVersionUID = 1L }
+}
+
+/** Viaje de ojeo a un país: tras unas semanas trae una lista de promesas para la cantera. */
+class ScoutTrip(val country: Int, val startSlot: Int, val readySlot: Int) : Serializable {
+    var done = false
+    val found = ArrayList<Player>()
+    val fees = ArrayList<Int>()
+    companion object { private const val serialVersionUID = 1L }
+}
+
 /** Titular de prensa. */
 class PressItem(val season: Int, val week: Int, val icon: String, val title: String, val body: String) : Serializable {
     companion object { private const val serialVersionUID = 1L }

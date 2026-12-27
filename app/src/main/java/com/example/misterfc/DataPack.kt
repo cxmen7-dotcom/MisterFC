@@ -52,6 +52,7 @@ object DataPack {
     fun import(ctx: Context, uri: Uri): String {
         val need = neededIds(ctx)
         if (need.isEmpty()) return "Esta versión de la app no trae el mapa de clubes."
+        val compNeed = compLines(ctx).flatMap { l -> l.split("|").drop(1).flatMap { it.split(",").mapNotNull { x -> x.trim().toIntOrNull() } } }.toSet()
         val tmp = File(ctx.filesDir, "datapack_tmp"); tmp.deleteRecursively(); File(tmp, "logos").mkdirs()
         var clubsTxt: String? = null; var stadTxt: String? = null; var compTxt: String? = null; var logos = 0
         try {
@@ -66,6 +67,10 @@ object DataPack {
                         base == "clubs.csv" -> clubsTxt = z.readBytes().toString(Charsets.UTF_8)
                         base == "stadiums.csv" -> stadTxt = z.readBytes().toString(Charsets.UTF_8)
                         base == "competitions.csv" -> compTxt = z.readBytes().toString(Charsets.UTF_8)
+                        n.contains("competition_logos/") && base.endsWith(".webp") -> {
+                            val id = base.removeSuffix(".webp").toIntOrNull()
+                            if (id != null && id in compNeed) { File(tmp, "logos/c$id.webp").outputStream().use { o -> z.copyTo(o) }; logos++ }
+                        }
                         n.contains("club_logos/") && base.endsWith(".webp") -> {
                             val id = base.removeSuffix(".webp").toIntOrNull()
                             if (id != null && id in need) { File(tmp, "logos/$id.webp").outputStream().use { o -> z.copyTo(o) }; logos++ }
@@ -118,6 +123,24 @@ object DataPack {
     }
 
     private fun clean(n: String) = n.removeSuffix(" Apertura").removeSuffix(" Clausura").trim()
+
+    /** Ids de los logos de competición de las 4 divisiones de un país (0 = ninguno). */
+    fun compLogoIds(ctx: Context, countryId: Int): List<Int>? {
+        if (!installed()) return null
+        val line = compLines(ctx).firstOrNull { it.substringBefore('|').trim() == countryId.toString() } ?: return null
+        val ids = (line.split("|").getOrNull(2) ?: "").split(",").map { it.trim().toIntOrNull() ?: 0 }
+        val ok = (0 until 4).map { i -> ids.getOrNull(i)?.takeIf { it != 0 && File(dir(), "logos/c$it.webp").exists() } ?: 0 }
+        return if (ok.all { it == 0 }) null else ok
+    }
+
+    fun compLogo(id: Int): ImageBitmap? {
+        if (id == 0) return null
+        val key = -id
+        if (cache.containsKey(key)) return cache[key]
+        val b = try { dir()?.let { File(it, "logos/c$id.webp") }?.takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() } } catch (e: Exception) { null }
+        cache[key] = b
+        return b
+    }
 
     fun logo(id: Int): ImageBitmap? {
         if (id == 0) return null

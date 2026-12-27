@@ -26,6 +26,13 @@ private fun Col(text: String, w: Int, color: Color = C.Dim, bold: Boolean = fals
 fun LeagueTable(vm: GameViewModel, g: Game, tier: Int) {
     val tab = g.standings(tier)
     Panel {
+        DataPack.compLogo(g.divLogo(tier))?.let { lg ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.Image(bitmap = lg, contentDescription = null, modifier = Modifier.size(34.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(g.divName(tier), fontWeight = FontWeight.Black, fontSize = 15.sp)
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(36.dp))
             Text("Club", Modifier.weight(1f), color = C.Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)

@@ -69,6 +69,9 @@ class Game(seed: Long) : Serializable {
     fun countryInfo(): Country? = Countries.get(country)
     private var leagueF: String? = null
     private var divsF: Array<String>? = null
+    private var divLogosF: IntArray? = null
+    /** Id del logo de competición del paquete para una división (0 = ninguno). */
+    fun divLogo(tier: Int): Int = divLogosF?.getOrNull(tier - 1) ?: 0
     fun leagueName(): String = leagueF ?: countryInfo()?.league ?: "Liga Legend"
     fun divName(tier: Int): String = divsF?.getOrNull(tier - 1)?.takeIf { it.isNotBlank() } ?: countryInfo()?.divisions?.getOrNull(tier - 1) ?: "División $tier"
 
@@ -430,10 +433,11 @@ class Game(seed: Long) : Serializable {
      * Crea el mundo del país elegido y a tu club propio en la última división,
      * con una plantilla aleatoria de jugadores de ese país.
      */
-    fun startOwnClub(manager: String, countryId: Int, clubName: String, now: Long = System.currentTimeMillis(), pack: List<List<PackClub>>? = null, comps: List<String>? = null, world: Map<Int, List<List<PackClub>>>? = null) {
+    fun startOwnClub(manager: String, countryId: Int, clubName: String, now: Long = System.currentTimeMillis(), pack: List<List<PackClub>>? = null, comps: List<String>? = null, world: Map<Int, List<List<PackClub>>>? = null, compLogos: List<Int>? = null) {
         check(!careerStarted) { "La carrera ya empezó" }
         packTmp = pack
         worldPackF = world?.let { HashMap(it) }
+        divLogosF = compLogos?.takeIf { l -> l.any { it != 0 } }?.let { l -> IntArray(4) { l.getOrNull(it) ?: 0 } }
         leagueF = comps?.getOrNull(0)?.takeIf { it.isNotBlank() }
         divsF = comps?.let { l -> Array(4) { l.getOrNull(it + 1) ?: "" } }
         require(Countries.get(countryId) != null) { "País desconocido" }
@@ -964,6 +968,8 @@ class Game(seed: Long) : Serializable {
             val le = lockerF
             if (le != null && slotIndex - le.weekCreated > 8) { lockerF = null }
             else if (le == null && slotIndex % 4 == 1 && rnd.nextDouble() < (if (chemistry() < 65) 0.7 else 0.35)) genLocker()
+            inboxWeekly()
+            scoutTripWeekly()
         }
         namingF?.let { d -> d.weeksLeft--; if (d.weeksLeft <= 0) { log("🏟 Terminó el patrocinio del nombre del estadio con ${d.brand}."); namingF = null } }
         refreshFreeAgents()
@@ -2375,6 +2381,59 @@ class Game(seed: Long) : Serializable {
         }
     }
 
+    // ------------------------------------------------------------------ ojeadores por país
+    private var tripF: ScoutTrip? = null
+    fun scoutTrip(): ScoutTrip? = tripF
+    fun scoutTripCost(countryId: Int): Int = (7000 * Economy.scale[userClub.tier - 1] * (if (countryId == country) 0.6 else 1.0) * (1.0 - 0.08 * skillLevel(0))).toInt()
+    fun scoutTripWeeks(): Int = (4 - userClub.scoutLevel / 2).coerceIn(2, 4)
+
+    fun startScoutTrip(countryId: Int): OfferResult {
+        val t = tripF
+        if (t != null && !t.done) return OfferResult(false, "Tus ojeadores ya están de viaje.")
+        if (t != null && t.found.isNotEmpty()) return OfferResult(false, "Primero decide qué hacer con los jóvenes del último informe (o descártalos).")
+        if (Countries.get(countryId) == null) return OfferResult(false, "País no válido.")
+        val cost = scoutTripCost(countryId)
+        if (userClub.money - blockedMoney() < cost) return OfferResult(false, "No tienes fondos (${money(cost)}).")
+        userClub.money -= cost
+        tripF = ScoutTrip(countryId, slotIndex, slotIndex + scoutTripWeeks())
+        log("Ojeadores: viaje a ${Countries.get(countryId)?.name}")
+        return OfferResult(true, "Tus ojeadores viajan a ${Countries.get(countryId)?.name}. Volverán en ${scoutTripWeeks()} semanas.")
+    }
+
+    private fun scoutTripWeekly() {
+        val t = tripF ?: return
+        if (t.done || slotIndex < t.readySlot) return
+        t.done = true
+        val n = (3 + userClub.scoutLevel / 2).coerceAtMost(6)
+        val mu = youthMean(userClub.youthLevel) + 4 + userClub.scoutLevel * 2
+        repeat(n) {
+            val age = rnd.nextInt(15, 19)
+            val pos = Pos.values()[weighted(doubleArrayOf(0.6, 2.0, 2.0, 1.6))]
+            val pot = (mu + gauss() * 9.0).roundToInt().coerceIn(40, 95)
+            val ovr = (pot * 0.5 + 6 + (age - 15) * 2 + rnd.nextInt(-3, 4)).roundToInt().coerceIn(24, pot)
+            val p = Player(nextPlayerId++, genName(t.country), age, pos, ovr, pot, 0, 3, -2)
+            p.nat = t.country; p.youth = true; p.wage = Economy.wageFor(p)
+            t.found.add(p); t.fees.add(((pot - 38).coerceAtLeast(4) * 700 * Economy.scale[userClub.tier - 1]).toInt())
+        }
+        log("Ojeadores: informe de ${Countries.get(t.country)?.name} listo")
+        pushMsg(0, "🔭", "Informe de tus ojeadores", "Volvieron de ${Countries.get(t.country)?.name} con ${t.found.size} jóvenes. Míralos en Más → Ojeadores.")
+    }
+
+    fun signProspect(index: Int): OfferResult {
+        val t = tripF ?: return OfferResult(false, "No hay informe.")
+        val p = t.found.getOrNull(index) ?: return OfferResult(false, "Jugador no disponible.")
+        if (acad().size >= academyCap()) return OfferResult(false, "La cantera está llena (${academyCap()}). Libera o asciende a alguien.")
+        val fee = t.fees[index]
+        if (userClub.money - blockedMoney() < fee) return OfferResult(false, "No tienes fondos (${money(fee)}).")
+        userClub.money -= fee
+        acad().add(p)
+        t.found.removeAt(index); t.fees.removeAt(index)
+        log("Cantera: ficha a ${p.name} (${Countries.get(p.nat)?.name}) por ${money(fee)}")
+        return OfferResult(true, "${p.name} (${p.ovr}/${p.pot}) se une a la cantera.")
+    }
+
+    fun discardScoutReport() { tripF = tripF?.takeIf { !it.done } }
+
     /** Primera hornada de la cantera (carreras nuevas y partidas viejas sin cantera). */
     private fun seedAcademy() {
         if (academyF != null) return
@@ -3515,6 +3574,110 @@ class Game(seed: Long) : Serializable {
         return (0.45 * avgMoral + 0.2 * leaders + 0.15 * cohesion + 0.2 * stability).roundToInt().coerceIn(0, 100)
     }
     fun chemistryFactor(): Double = (1.0 + (chemistry() - 60) / 40.0 * 0.008).coerceIn(0.985, 1.012)
+
+    // ------------------------------------------------------------------ buzón: junta directiva y vestuario
+    private var inboxF: ArrayList<InboxMsg>? = null
+    private var inboxSeq = 0
+    private var idleF: HashMap<Int, IntArray>? = null
+    private var promiseF: HashMap<Int, IntArray>? = null
+    private var askedF: HashMap<Int, Int>? = null
+    private var boardMsgF = 0
+
+    fun inbox(): List<InboxMsg> = (inboxF ?: emptyList<InboxMsg>()).sortedByDescending { it.id }
+    /** Mensajes sin responder o sin leer. */
+    fun inboxPending(): Int = inboxF?.count { !it.answered && (it.opts.isNotEmpty() || !it.read) } ?: 0
+    fun readMsg(id: Int) { inboxF?.firstOrNull { it.id == id }?.let { if (it.opts.isEmpty()) it.read = true } }
+    fun readAllInfo() { inboxF?.forEach { if (it.opts.isEmpty()) it.read = true } }
+
+    private fun pushMsg(kind: Int, icon: String, title: String, text: String, playerId: Int = -1, opts: List<String> = emptyList()) {
+        val l = inboxF ?: ArrayList<InboxMsg>().also { inboxF = it }
+        l.add(InboxMsg(++inboxSeq, kind, icon, title, text, playerId, ArrayList(opts), season, slotIndex))
+        while (l.size > 40) { val old = l.firstOrNull { it.answered || (it.opts.isEmpty() && it.read) } ?: l.first(); l.remove(old) }
+    }
+
+    private fun inboxWeekly() {
+        val uc = userClub
+        val idle = idleF ?: HashMap<Int, IntArray>().also { idleF = it }
+        val asked = askedF ?: HashMap<Int, Int>().also { askedF = it }
+        for (p in uc.players) {
+            val st = idle.getOrPut(p.id) { intArrayOf(p.apps, 0) }
+            if (p.apps > st[0] && p.injured == 0) st[1] = 0 else if (p.injured == 0) st[1]++
+            st[0] = p.apps
+        }
+        idle.keys.retainAll(uc.players.map { it.id }.toSet())
+        // promesas de minutos
+        val pr = promiseF
+        if (pr != null) {
+            for ((pid, st) in pr.entries.toList()) {
+                val p = uc.players.firstOrNull { it.id == pid }
+                if (p == null) { pr.remove(pid); continue }
+                st[1]--
+                if (st[1] <= 0) {
+                    pr.remove(pid)
+                    val got = (p.apps - st[0]).coerceAtLeast(0)
+                    if (got >= 3) { p.mood = (p.mood + 4).coerceIn(-50, 30); pushMsg(0, "🤝", "${p.name} agradece que cumplas", "Has contado con él en $got partidos desde tu promesa. Está más contento.") }
+                    else { p.mood = (p.mood - 12).coerceIn(-50, 30); pushMsg(0, "😤", "${p.name} se siente engañado", "Le prometiste minutos y solo jugó $got partidos. Su moral cae.") }
+                }
+            }
+        }
+        // junta
+        val bc = boardConfidence
+        if (bc <= 30 && (boardMsgF and 2) == 0) { boardMsgF = boardMsgF or 2; pushMsg(0, "📉", "La junta pide resultados", "La confianza de la directiva ha bajado a $bc. Si no mejoran los resultados, tu puesto corre peligro.") }
+        if (bc >= 50) boardMsgF = boardMsgF and 2.inv()
+        if (bc >= 85 && (boardMsgF and 1) == 0) { boardMsgF = boardMsgF or 1; pushMsg(3, "🌟", "La junta está encantada contigo", "La confianza de la directiva es de $bc. Te ofrecen un premio por el trabajo bien hecho.", opts = listOf("Pedir dinero para fichajes (${money(boardBonus())})", "Agradecer y seguir")) }
+        if (bc < 70) boardMsgF = boardMsgF and 1.inv()
+        // peticiones de jugadores
+        val open = inboxF?.count { !it.answered && it.opts.isNotEmpty() && it.kind in 1..2 } ?: 0
+        if (open >= 3 || rnd.nextDouble() > 0.5) return
+        val top = uc.players.sortedByDescending { it.ovr }.take(9)
+        val bench = top.filter { (idle[it.id]?.get(1) ?: 0) >= 3 && !it.wantsOut && it.injured == 0 && (asked[it.id] ?: -99) < slotIndex - 16 }
+        if (bench.isNotEmpty() && rnd.nextDouble() < 0.6) {
+            val p = bench.random(rnd); asked[p.id] = slotIndex
+            pushMsg(1, "🪑", "${p.name} quiere jugar más", "${p.name} (${p.ovr}) lleva ${idle[p.id]!![1]} semanas sin jugar y pide minutos.", p.id,
+                listOf("Prometerle minutos (5 partidos)", "Que se los gane", "Decirle que puede irse"))
+            return
+        }
+        val raise = top.take(6).filter { it.contract >= 1 && it.moral >= 55 && !it.wantsOut && (asked[it.id] ?: -99) < slotIndex - 30 }
+        if (raise.isNotEmpty() && rnd.nextDouble() < 0.25) {
+            val p = raise.random(rnd); asked[p.id] = slotIndex
+            val nw = (p.wage * 1.2).toInt()
+            pushMsg(2, "💰", "${p.name} pide un aumento", "Cree que rinde por encima de su sueldo. Pide ${money(nw)} por semana (ahora ${money(p.wage)}).", p.id,
+                listOf("Subirle el sueldo 20%", "Negarse", "Hablarlo a final de temporada"))
+        }
+    }
+
+    private fun boardBonus(): Int = (6000 * Economy.scale[userClub.tier - 1]).toInt()
+
+    fun answerMsg(id: Int, choice: Int): OfferResult {
+        val m = inboxF?.firstOrNull { it.id == id } ?: return OfferResult(false, "Mensaje no encontrado.")
+        if (m.answered || m.opts.isEmpty()) return OfferResult(false, "Este mensaje ya está resuelto.")
+        if (choice !in m.opts.indices) return OfferResult(false, "Opción inválida.")
+        val p = userClub.players.firstOrNull { it.id == m.playerId }
+        fun mood(d: Int) { p?.let { it.mood = (it.mood + d).coerceIn(-50, 30) } }
+        val res: String
+        when (m.kind) {
+            1 -> {
+                if (p == null) { m.answered = true; m.result = "El jugador ya no está en el club."; return OfferResult(false, m.result) }
+                when (choice) {
+                    0 -> { mood(8); (promiseF ?: HashMap<Int, IntArray>().also { promiseF = it })[p.id] = intArrayOf(p.apps, 5); res = "Le prometiste minutos: tendrás que alinearlo en 3 de los próximos 5 partidos." }
+                    1 -> { mood(-2); res = "${p.name} acepta ganarse el puesto, aunque no le gustó." }
+                    else -> { mood(-6); p.wantsOut = true; res = "${p.name} ahora quiere irse. Puedes venderlo desde su ficha." }
+                }
+            }
+            2 -> {
+                if (p == null) { m.answered = true; m.result = "El jugador ya no está en el club."; return OfferResult(false, m.result) }
+                when (choice) {
+                    0 -> { p.wage = (p.wage * 1.2).toInt(); mood(10); res = "Sueldo subido a ${money(p.wage)} por semana. ${p.name} está feliz." }
+                    1 -> { mood(-6); res = "${p.name} se queja de tu decisión." }
+                    else -> { mood(-1); res = "${p.name} esperará a final de temporada." }
+                }
+            }
+            3 -> if (choice == 0) { userClub.money += boardBonus(); res = "La junta ingresa ${money(boardBonus())} para fichajes." } else { boardConfidence = (boardConfidence + 2).coerceAtMost(100); res = "La junta valora tu gesto (+2 de confianza)." }
+            else -> res = "Hecho."
+        }
+        m.answered = true; m.read = true; m.result = res
+        return OfferResult(true, res)
+    }
 
     private fun genLocker() {
         val uc = userClub

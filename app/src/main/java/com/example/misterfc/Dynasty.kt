@@ -206,6 +206,8 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 }
                 "museum" -> MuseumPage(g)
                 "hof" -> HallOfFamePage(g)
+                "inbox" -> InboxPage(vm, g)
+                "scouttrip" -> ScoutTripPage(vm, g)
                 "awards" -> AwardsPage(g)
                 "skills" -> SkillsPage(vm, g)
                 "stats" -> StatsPage(g)
@@ -253,6 +255,8 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
         }
         MenuGroup("Club", listOf(
             MenuItem("🏟", "Estadio", "Capacidad ${c.capacity} · entradas €${c.ticketPrice}") { page = "stadium" },
+            MenuItem("📬", "Directiva y vestuario", if (g.inboxPending() > 0) "${g.inboxPending()} mensajes nuevos" else "Junta, peticiones de jugadores") { page = "inbox" },
+            MenuItem("🔭", "Ojeadores por país", "Viajes de ojeo y promesas del mundo") { page = "scouttrip" },
             MenuItem("🏛", "Salón de la fama", "${g.hallOfFame().size} leyendas · récords del club") { page = "hof" },
             MenuItem("🏆", "Museo del club", "${c.titles} ligas · ${c.cups} copas") { page = "museum" },
             MenuItem("🏅", "Premios individuales", g.awardHistory().lastOrNull()?.entries?.firstOrNull { it.title == "Balón de Oro" }?.let { "Balón de Oro T${g.awardHistory().last().season}: ${it.winner}" } ?: "Balón de Oro, Bota, Guante y más", if (g.awardCount > 0) "${g.awardCount} tuyos" else "") { page = "awards" },
@@ -310,7 +314,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
 }
 
 private fun pageTitle(p: String) = when (p) {
-    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "hof" -> "Salón de la fama"; "awards" -> "Premios individuales"; "skills" -> "Árbol del técnico"; "stats" -> "Estadísticas y comparador"; "preseason" -> "Gira de pretemporada"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "youth" -> "Equipo juvenil Sub-20"; "press" -> "Prensa e hinchada"; "selector" -> "Seleccionador"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"; "legend" -> "Modo leyenda"
+    "stadium" -> "Estadio"; "museum" -> "Museo del club"; "hof" -> "Salón de la fama"; "inbox" -> "Directiva y vestuario"; "scouttrip" -> "Ojeadores por país"; "awards" -> "Premios individuales"; "skills" -> "Árbol del técnico"; "stats" -> "Estadísticas y comparador"; "preseason" -> "Gira de pretemporada"; "rivalry" -> "Rivalidad y clásicos"; "medical" -> "Parte médico"; "locker" -> "Vestuario y capitán"; "loans" -> "Cesiones"; "youth" -> "Equipo juvenil Sub-20"; "press" -> "Prensa e hinchada"; "selector" -> "Seleccionador"; "ach" -> "Logros"; "tournament" -> "Torneos especiales"; "history" -> "Historia del club"; "finance" -> "Finanzas"; "legend" -> "Modo leyenda"
     "facilities" -> "Instalaciones"; "sponsor" -> "Patrocinadores"; "staff" -> "Cuerpo técnico"; "contracts" -> "Contratos"; "transfers" -> "Mis transferencias"
     "calendar" -> "Calendario"; "academy" -> "Academia"; "training" -> "Entrenamiento"; "guide" -> "Guía del mánager"
     "account" -> "Código, copia y carrera"; else -> "Más"

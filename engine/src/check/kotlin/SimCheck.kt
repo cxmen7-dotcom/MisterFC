@@ -778,6 +778,7 @@ fun matchCalibrationSafe() {
     zonesKitCheck()
     hofCheck()
     packCheck()
+    inboxScoutCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1975,7 +1976,7 @@ fun packCheck() {
     println("== Paquete de datos (clubes reales importados) ==")
     val pack = (1..4).map { t -> (1..10).map { PackClub(t * 100 + it, "Real T$t N$it", if (it % 2 == 0) "Estadio R$t$it" else null) } }.toMutableList()
     pack[3] = pack[3].take(5) // solo 5 clubes reales en la última división
-    val g = Game.create(91); g.startOwnClub("P", 1, "Mi Club", 1_000_000_000_000L, pack = pack, comps = listOf("Liga X", "Div A", "Div B", "", ""))
+    val g = Game.create(91); g.startOwnClub("P", 1, "Mi Club", 1_000_000_000_000L, pack = pack, comps = listOf("Liga X", "Div A", "Div B", "", ""), compLogos = listOf(7, 8, 0, 0))
     val t1 = g.clubs.filter { it.tier == 1 }
     check(t1.all { it.name.startsWith("Real T1") && it.logo in 101..110 }, "los clubes de primera usan nombres y escudo del paquete")
     check(g.stadiumName(t1.first { it.logo % 2 == 0 }).startsWith("Estadio R1"), "estadio real")
@@ -1986,6 +1987,7 @@ fun packCheck() {
     val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
     check(g2.clubs.first { it.tier == 1 }.logo > 0, "el paquete se guarda con la partida")
     check(g.leagueName() == "Liga X" && g.divName(1) == "Div A" && g.divName(2) == "Div B" && g.divName(3) == "Segunda" && g.divName(4) == "Tercera", "nombres de competición del paquete (y respaldo si faltan)")
+    check(g.divLogo(1) == 7 && g.divLogo(2) == 8 && g.divLogo(3) == 0, "logos de competición del paquete")
     val wp = mapOf(2 to listOf((1..10).map { PackClub(900 + it, "Club Mundial $it", null) }))
     val gw = Game.create(93); gw.startOwnClub("W", 1, "Mundo", 1_000_000_000_000L, world = wp)
     val fl = gw.foreignLeague(2)!!
@@ -1996,4 +1998,34 @@ fun packCheck() {
     check(gw2.foreignLeague(2)!!.logo(1) == 902, "ligas del mundo con paquete se guardan")
     val h = Game.create(92); h.startOwnClub("Q", 1, "Otro", 1_000_000_000_000L)
     check(h.clubs.all { it.logo == 0 && it.stadium == null }, "sin paquete todo sigue igual")
+}
+
+fun inboxScoutCheck() {
+    println("== Buzón y ojeadores por país ==")
+    val g = Game.create(94); g.startOwnClub("B", 1, "Buzon FC", 1_000_000_000_000L)
+    g.userClub.money = 1_000_000_000_000L
+    check(g.startScoutTrip(3).accepted && !g.startScoutTrip(4).accepted, "un solo viaje a la vez")
+    var n = 0
+    var sawReq = false; var sawBoard = false
+    while (g.season == 1 && n++ < 400) {
+        g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }
+        g.advance()
+        if (g.inbox().any { it.kind in 1..2 && !it.answered }) {
+            sawReq = true
+            for (m in g.inbox().filter { it.kind in 1..3 && !it.answered }) check(g.answerMsg(m.id, 0).accepted, "responder mensaje")
+        }
+    }
+    val t = g.scoutTrip()!!
+    check(t.done && t.found.isNotEmpty() && t.found.all { it.nat == 3 && it.age in 15..18 }, "el informe trae jóvenes del país (${t.found.size})")
+    val before = g.academy().size
+    val r = g.signProspect(0)
+    check(r.accepted && g.academy().size == before + 1, "ficha un juvenil ojeado")
+    check(g.startScoutTrip(4).accepted.not() || t.found.isEmpty(), "no se viaja con informe pendiente")
+    println("   mensajes en buzón: ${g.inbox().size} · peticiones vistas: $sawReq")
+    check(g.inbox().isNotEmpty(), "el buzón recibe mensajes")
+    check(g.inboxPending() >= 0, "contador de buzón")
+    g.readAllInfo()
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.inbox().size == g.inbox().size && g2.scoutTrip() != null, "buzón y viaje se guardan")
 }

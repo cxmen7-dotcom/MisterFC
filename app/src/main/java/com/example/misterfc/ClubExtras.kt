@@ -112,3 +112,78 @@ fun DataPackCard() {
         if (msg.isNotEmpty()) Text(msg, color = C.Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
+
+/** Buzón: mensajes de la junta directiva y del vestuario. */
+@Composable
+fun InboxPage(vm: GameViewModel, g: Game) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { g.readAllInfo() }
+    Panel {
+        Text("🏢 Directiva", fontWeight = FontWeight.Black, fontSize = 16.sp)
+        KeyValue("Confianza de la junta", "${g.boardConfidence}/100", g.boardConfidence >= 50)
+        Text("Química del vestuario: ${g.chemistry()}/100", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+    val l = g.inbox()
+    if (l.isEmpty()) Text("Sin mensajes por ahora. La junta y los jugadores te escribirán cuando haya algo importante.", color = C.Dim, modifier = Modifier.padding(8.dp))
+    for (m in l) Panel {
+        Row(verticalAlignment = Alignment.Top) {
+            Text(m.icon, fontSize = 24.sp)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(m.title, fontWeight = FontWeight.Bold)
+                Text(m.text, color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                if (m.answered) Text("✔ ${m.result}", color = C.Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                else if (m.opts.isNotEmpty()) {
+                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        m.opts.forEachIndexed { i, o ->
+                            androidx.compose.material3.OutlinedButton(onClick = { vm.doAction { it.answerMsg(m.id, i) } }, modifier = Modifier.fillMaxWidth()) { Text(o, fontSize = 13.sp) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Ojeadores por país: viajes de ojeo y lista de promesas. */
+@Composable
+fun ScoutTripPage(vm: GameViewModel, g: Game) {
+    val t = g.scoutTrip()
+    Panel {
+        Text("🔭 Ojeadores por país", fontWeight = FontWeight.Black, fontSize = 16.sp)
+        Text("Envía a tus ojeadores a otro país: tras ${g.scoutTripWeeks()} semanas traen jóvenes de 15 a 18 años de ahí. Con mejor nivel de ojeadores y cantera salen más y mejores. Los que ficha van a tu cantera.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+    if (t != null && !t.done) {
+        Panel {
+            Text("✈️ De viaje a ${com.example.misterfc.engine.Countries.get(t.country)?.name}", fontWeight = FontWeight.Bold)
+            val left = (t.readySlot - g.slotIndex).coerceAtLeast(0)
+            Text("Vuelven en $left semana(s).", color = C.Accent, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        return
+    }
+    if (t != null && t.found.isNotEmpty()) {
+        SectionTitle("Informe de ${com.example.misterfc.engine.Countries.get(t.country)?.name}")
+        t.found.forEachIndexed { i, p ->
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${com.example.misterfc.engine.Countries.flag(p.nat)} ${p.name}", fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${p.pos.label} · ${p.age} años · media ${p.ovr} · potencial ${p.pot}${if (p.pot >= 80) " 💎" else ""}", color = if (p.pot >= 80) C.Gold else C.Dim, fontSize = 12.sp)
+                    }
+                    Button(onClick = { vm.doAction { it.signProspect(i) } }) { Text(g.money(t.fees[i])) }
+                }
+            }
+        }
+        androidx.compose.material3.TextButton(onClick = { vm.doAction { it.discardScoutReport(); com.example.misterfc.engine.OfferResult(true, "Informe descartado.") } }) { Text("Descartar informe y volver a enviar") }
+        return
+    }
+    SectionTitle("Elegir destino")
+    val all = com.example.misterfc.engine.Countries.all
+    for (c in all) Panel {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(c.flag, fontSize = 22.sp)
+            Spacer(Modifier.width(10.dp))
+            Text(c.name + if (c.id == g.country) " (tu país)" else "", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Button(onClick = { vm.doAction { it.startScoutTrip(c.id) } }) { Text(g.money(g.scoutTripCost(c.id))) }
+        }
+    }
+}
