@@ -996,6 +996,8 @@ class Game(seed: Long) : Serializable {
             inboxWeekly()
             scoutTripWeekly()
             financeWeekly()
+            bondsWeekly()
+            mentorsWeekly()
             if (slotIndex > 8 && jobsF != null) jobsF = null
         }
         namingF?.let { d -> d.weeksLeft--; if (d.weeksLeft <= 0) { log("🏟 Terminó el patrocinio del nombre del estadio con ${d.brand}."); namingF = null } }
@@ -1003,7 +1005,7 @@ class Game(seed: Long) : Serializable {
         if (careerStarted && slotIndex % 3 == 0) genLoanOffers()
         for (c in clubs) {
             val sponsorIncome = if (c.isUser && !userPlayedF) 0 else (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0)
-            val income = sponsorIncome + Economy.tv[c.tier - 1] + shopWeekly(c) + museumWeekly(c) + (if (c.isUser) namingWeekly() else 0)
+            val income = sponsorIncome + Economy.tv[c.tier - 1] + shopWeekly(c) + museumWeekly(c) + (if (c.isUser) namingWeekly() + ambassadorWeekly() else 0)
             val wages = c.players.sumOf { it.wage }
             val upkeep = Economy.upkeep(c) + staffWages(c) + commercialUpkeep(c)
             c.money += (income - wages - upkeep).toLong()
@@ -1066,7 +1068,7 @@ class Game(seed: Long) : Serializable {
             }
             var g = rate * (0.5 + rnd.nextDouble()) * (1 + 0.12 * (c.trainingLevel - 1)) * c.intensity.growth
             if (c.focus == p.pos) g *= 1.25
-            if (c.isUser) g *= 0.35
+            if (c.isUser) { g *= 0.35; g *= mentorMul(p) }
             p.progress += g
             if (p.progress >= 1.0) { p.progress -= 1.0; p.ovr += 1 }
         }
@@ -1815,6 +1817,7 @@ class Game(seed: Long) : Serializable {
 
         // cantera: equipo juvenil propio
         academyEndSeason(notes)
+        mentorsEndSeason(notes)
         pushPress("🏁", "Fin de la temporada $season", "Se cierra el curso. Revisa el resumen y planifica la próxima campaña.")
         for (c in clubs) if (!c.isUser) {
             repeat(2) {
@@ -2444,7 +2447,7 @@ class Game(seed: Long) : Serializable {
             val gap = p.pot - p.ovr
             if (gap <= 0) continue
             val g = (0.20 + lvl * 0.03 + staff * 0.03 + (if (p in xi) 0.06 else 0.0)) * (if (p.age >= 18) 0.75 else 1.0) * min(1.0, gap / 6.0 + 0.2)
-            p.progress += g
+            p.progress += g * mentorMul(p)
             if (p.progress >= 1.0) { p.progress -= 1.0; p.ovr = min(p.pot, p.ovr + 1) }
         }
     }
@@ -2879,6 +2882,143 @@ class Game(seed: Long) : Serializable {
     private var legendsF: ArrayList<String>? = null
     fun legends(): List<String> = legendsF ?: emptyList()
 
+    // ------------------------------------------------------------------ mentores, relaciones y leyendas retiradas
+    private var mentorsF: HashMap<Int, Int>? = null
+    private var bondsF: ArrayList<Bond>? = null
+    private var bondSeq = 0
+    private var starsF: ArrayList<RetiredStar>? = null
+
+    fun mentorPairs(): Map<Int, Int> = mentorsF ?: emptyMap()
+    fun mentorOf(menteeId: Int): Player? { val mid = mentorsF?.get(menteeId) ?: return null; return userClub.players.firstOrNull { it.id == mid } }
+    fun isMentor(p: Player): Boolean = mentorsF?.containsValue(p.id) == true
+    fun mentorCandidates(): List<Player> = userClub.players.filter { it.age >= 27 && leadership(it) >= 55 && traitOf(it) != 2 && !isMentor(it) }.sortedByDescending { leadership(it) }
+    fun menteeCandidates(): List<Player> = (userClub.players.filter { it.age <= 22 && it.ovr < it.pot } + academy().filter { it.youthLoan == 0 && it.ovr < it.pot }).filter { mentorsF?.containsKey(it.id) != true }.sortedByDescending { it.pot }
+    fun mentorMul(p: Player): Double {
+        val m = mentorOf(p.id) ?: return 1.0
+        return if (traitOf(m) == 1 || traitOf(m) == 4) 1.5 else 1.3
+    }
+
+    fun assignMentor(menteeId: Int, mentorId: Int = 0): OfferResult {
+        val mp = mentorsF ?: HashMap<Int, Int>().also { mentorsF = it }
+        if (mp.size >= 2 + skillLevel(1) / 2) return OfferResult(false, "Máximo ${2 + skillLevel(1) / 2} parejas de mentoría a la vez.")
+        val mentee = menteeCandidates().firstOrNull { it.id == menteeId } ?: return OfferResult(false, "Joven no disponible.")
+        val mentor = (if (mentorId == 0) mentorCandidates().firstOrNull { it.id != menteeId } else mentorCandidates().firstOrNull { it.id == mentorId })
+            ?: return OfferResult(false, "No tienes veteranos con liderazgo suficiente (27+ años y liderazgo 55+) sin ocupar.")
+        mp[mentee.id] = mentor.id
+        mentor.mood = (mentor.mood + 2).coerceIn(-50, 30)
+        log("Mentoría: ${mentor.name} apadrina a ${mentee.name}")
+        return OfferResult(true, "${mentor.name} apadrina a ${mentee.name}: crecerá ${if (mentorMul(mentee) >= 1.5) "50" else "30"}% más rápido.")
+    }
+
+    fun endMentor(menteeId: Int): OfferResult {
+        if (mentorsF?.remove(menteeId) == null) return OfferResult(false, "No hay mentoría.")
+        return OfferResult(true, "Mentoría terminada.")
+    }
+
+    fun bonds(): List<Bond> = bondsF?.filter { !it.broken } ?: emptyList()
+    fun bondsOf(p: Player): List<Bond> = bonds().filter { it.a == p.id || it.b == p.id }
+    fun bondName(b: Bond, meId: Int): String { val o = if (b.a == meId) b.b else b.a; return userClub.players.firstOrNull { it.id == o }?.name ?: "?" }
+
+    /** Ajuste a la química: amigos juntos en el once suman, rivales juntos restan. */
+    fun bondChemistry(): Double {
+        val xi = userClub.lineup.toSet()
+        var s = 0.0
+        for (b in bonds()) if (b.a in xi && b.b in xi) s += if (b.kind == 1) 1.2 else -1.8
+        return s.coerceIn(-6.0, 6.0)
+    }
+
+    private fun mentorsWeekly() {
+        val mp = mentorsF ?: return
+        val acadIds = academy().map { it.id }.toSet()
+        val inClub = userClub.players.map { it.id }.toSet()
+        for ((mentee, mentor) in HashMap(mp)) if (mentor !in inClub || (mentee !in inClub && mentee !in acadIds)) mp.remove(mentee)
+    }
+
+    private fun mentorsEndSeason(notes: MutableList<String>) {
+        val mp = mentorsF ?: return
+        for ((menteeId, mentorId) in HashMap(mp)) {
+            val mentee = userClub.players.firstOrNull { it.id == menteeId } ?: academy().firstOrNull { it.id == menteeId }
+            val mentor = userClub.players.firstOrNull { it.id == mentorId }
+            if (mentee == null || mentor == null) { mp.remove(menteeId); continue }
+            if (mentee.ovr < mentee.pot && rnd.nextDouble() < 0.25) { mentee.pot = min(99, mentee.pot + 1); notes.add("Mentoría: ${mentor.name} le transmitió su oficio a ${mentee.name} (+1 de potencial, ahora ${mentee.pot}).") }
+            if (mentee.age >= 23 || mentee.ovr >= mentee.pot) { mp.remove(menteeId); notes.add("Mentoría terminada: ${mentee.name} ya no necesita padrino.") }
+        }
+    }
+
+    private fun bondsWeekly() {
+        val uc = userClub; val pl = uc.players
+        val list = bondsF ?: ArrayList<Bond>().also { bondsF = it }
+        // vínculos rotos: si un amigo se va, el otro lo extraña
+        for (b in list) {
+            if (b.broken) continue
+            val pa = pl.firstOrNull { it.id == b.a }; val pb = pl.firstOrNull { it.id == b.b }
+            if (pa != null && pb != null) continue
+            b.broken = true
+            val left = pa ?: pb
+            if (b.kind == 1 && left != null) { left.mood = (left.mood - 4).coerceIn(-50, 30); pushMsg(0, "💔", "${left.name} extraña a un amigo", "Su amigo dejó el club y anda desanimado (moral −4).") }
+        }
+        while (list.size > 40) list.removeAt(0)
+        if (pl.size < 10 || slotIndex % 3 != 2) return
+        repeat(3) {
+        val active = list.filter { !it.broken }
+        if (active.size < 10 && rnd.nextDouble() < 0.6) {
+            val a = pl[rnd.nextInt(pl.size)]; val b = pl[rnd.nextInt(pl.size)]
+            if (a.id != b.id && active.none { (it.a == a.id && it.b == b.id) || (it.a == b.id && it.b == a.id) } && active.count { it.a == a.id || it.b == a.id } < 2 && active.count { it.a == b.id || it.b == b.id } < 2) {
+                val friendly = (a.nat == b.nat && a.nat != 0 && rnd.nextDouble() < 0.5) || traitOf(a) == 3 || traitOf(b) == 3
+                val rivalry = a.pos == b.pos && min(a.ovr, b.ovr) >= 60 && (traitOf(a) == 2 || traitOf(b) == 2 || traitOf(a) == 6 || traitOf(b) == 6 || rnd.nextDouble() < 0.25)
+                val kind = when { rivalry && !friendly -> 2; friendly && a.pos != b.pos -> 1; friendly -> 1; else -> 0 }
+                if (kind != 0) list.add(Bond(++bondSeq, a.id, b.id, kind, season))
+            }
+        }
+        }
+        // roces entre rivales
+        val riv = list.filter { !it.broken && it.kind == 2 }
+        if (riv.isNotEmpty() && rnd.nextDouble() < 0.12) {
+            val r = riv[rnd.nextInt(riv.size)]
+            val pa = pl.first { it.id == r.a }; val pb = pl.first { it.id == r.b }
+            if (inboxF?.none { it.kind == 7 && !it.answered } != false)
+                pushMsg(7, "⚔️", "Roce entre ${pa.name} y ${pb.name}", "Compiten por el mismo puesto y el ambiente en el vestuario se calienta. ¿Qué haces?", r.id, listOf("Reunirlos y mediar", "Que compitan: el mejor juega", "Ignorarlo"))
+        }
+    }
+
+    private fun answerRivalry(m: InboxMsg, choice: Int): String {
+        val b = bondsF?.firstOrNull { it.id == m.playerId && !it.broken } ?: return "Ya se habían arreglado solos."
+        val pa = userClub.players.firstOrNull { it.id == b.a }; val pb = userClub.players.firstOrNull { it.id == b.b }
+        if (pa == null || pb == null) return "Uno de los dos ya no está en el club."
+        fun mood(d: Int) { pa.mood = (pa.mood + d).coerceIn(-50, 30); pb.mood = (pb.mood + d).coerceIn(-50, 30) }
+        return when (choice) {
+            0 -> if (rnd.nextDouble() < 0.6 + leadership(captain() ?: pa) / 400.0) { b.kind = 1; mood(4); "Hablaron, se dieron la mano y ahora se llevan bien. ¡Rivalidad convertida en amistad!" } else { mood(-2); "La charla no funcionó: siguen enfrentados." }
+            1 -> { pa.xp += 6; pb.xp += 6; mood(-1); "Ambos se motivan para ganarse el puesto (+XP), aunque la tensión sigue." }
+            else -> { mood(-4); "Ignoraste el problema: los dos están más enojados (moral −4)." }
+        }
+    }
+
+    fun retiredStars(): List<RetiredStar> = starsF ?: emptyList()
+    fun retiredNumbers(): Set<Int> = starsF?.filter { it.jerseyRetired }?.map { it.number }?.toSet() ?: emptySet()
+    fun ambassadors(): List<RetiredStar> = starsF?.filter { it.ambassador } ?: emptyList()
+    fun ambassadorWeekly(): Int = (ambassadors().size * 18 * Economy.scale[userClub.tier - 1]).toInt()
+
+    private fun answerStar(m: InboxMsg, choice: Int): String {
+        val s = starsF?.firstOrNull { it.id == m.playerId } ?: return "Hecho."
+        return when (choice) {
+            0 -> {
+                s.jerseyRetired = true
+                userClub.players.filter { it.number == s.number }.forEach { it.number = 0 }
+                ensureNumbers(userClub)
+                hypeDev = (hypeDev + 4).coerceIn(-50, 50)
+                pushPress("👕", "El ${s.number} de ${s.name} ya no se usará más", "El club retira la camiseta de ${s.name}. La emoción desborda la grada.")
+                "La camiseta ${s.number} queda retirada para siempre en honor a ${s.name}."
+            }
+            1 -> if (ambassadors().size >= 3) "Ya tienes 3 embajadores." else {
+                s.ambassador = true; hypeDev = (hypeDev + 2).coerceIn(-50, 50)
+                "${s.name} será embajador del club: trae ${money(ambassadorWeekly().toLong() / ambassadors().size)} por semana en eventos y patrocinios."
+            }
+            else -> "Se queda en un homenaje sencillo."
+        }
+    }
+
+    fun debugRetireForTest(p: Player) { retireTribute(p, ArrayList()) }
+
     private fun retireTribute(p: Player, notes: MutableList<String>) {
         if (p.ovr < 62 && p.caps == 0 && p.age < 37) return
         val uc = userClub
@@ -2889,6 +3029,10 @@ class Game(seed: Long) : Serializable {
         l.add(0, "${p.name} · ${Spots.primary(p).label} · media ${p.ovr} · se retiró a los ${p.age} (T$season)")
         notes.add("🎖 Homenaje a ${p.name}: partido de despedida con taquilla de ${money(gate.toLong())}.")
         pushPress("🎖", "Adiós a una leyenda: ${p.name}", "La afición llena el estadio para despedir a ${p.name} (${p.age} años). Su nombre entra en el salón de leyendas del club.")
+        val sl = starsF ?: ArrayList<RetiredStar>().also { starsF = it }
+        val star = RetiredStar(sl.size + 1, p.name, p.number, Spots.primary(p).label, p.ovr, season)
+        sl.add(star)
+        if (p.number > 0 && p.ovr >= 70) pushMsg(6, "🎖", "Homenaje a ${p.name}", "${p.name} (dorsal ${p.number}) cuelga las botas. ¿Cómo lo despide el club?", star.id, listOf("Retirar su camiseta (${p.number})", "Nombrarlo embajador del club", "Solo el homenaje"))
     }
 
     // ------------------------------------------------------------------ favoritos, ojeadores, dorsales
@@ -2958,6 +3102,7 @@ class Game(seed: Long) : Serializable {
 
     fun ensureNumbers(c: Club) {
         val used = HashSet<Int>()
+        if (c.isUser) used.addAll(retiredNumbers())
         for (p in c.players) if (p.number > 0 && !used.add(p.number)) p.number = 0
         val pref = mapOf(Pos.GK to listOf(1, 13, 25, 12), Pos.DEF to listOf(2, 3, 4, 5, 15, 16, 22, 23), Pos.MID to listOf(6, 8, 10, 14, 18, 20, 21), Pos.FWD to listOf(7, 9, 11, 17, 19, 24))
         for (p in c.players.sortedByDescending { it.ovr }) if (p.number == 0) {
@@ -2971,6 +3116,7 @@ class Game(seed: Long) : Serializable {
         val c = userClub
         val p = c.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
         if (n !in 1..99) return OfferResult(false, "El dorsal debe estar entre 1 y 99.")
+        if (n in retiredNumbers()) return OfferResult(false, "El ${n} está retirado en honor a una leyenda del club.")
         ensureNumbers(c)
         val other = c.players.firstOrNull { it.number == n && it.id != p.id }
         if (other != null) other.number = p.number
@@ -3762,7 +3908,7 @@ class Game(seed: Long) : Serializable {
         val topNat = pl.groupBy { it.nat }.maxOf { it.value.size } / pl.size.toDouble()
         val cohesion = 40 + topNat * 60
         val stability = pl.count { it.contract >= 2 } * 100.0 / pl.size
-        return (0.45 * avgMoral + 0.2 * leaders + 0.15 * cohesion + 0.2 * stability).roundToInt().coerceIn(0, 100)
+        return (0.45 * avgMoral + 0.2 * leaders + 0.15 * cohesion + 0.2 * stability + bondChemistry()).roundToInt().coerceIn(0, 100)
     }
     fun chemistryFactor(): Double = (1.0 + (chemistry() - 60) / 40.0 * 0.008).coerceIn(0.985, 1.012)
 
@@ -3956,6 +4102,8 @@ class Game(seed: Long) : Serializable {
                 else -> { hypeDev = (hypeDev - 4).coerceIn(-50, 50); res = "Ignoraste a la hinchada: el ambiente se enfría." }
             }
             3 -> if (choice == 0) { userClub.money += boardBonus(); res = "La junta ingresa ${money(boardBonus())} para fichajes." } else { boardConfidence = (boardConfidence + 2).coerceAtMost(100); res = "La junta valora tu gesto (+2 de confianza)." }
+            6 -> res = answerStar(m, choice)
+            7 -> res = answerRivalry(m, choice)
             else -> res = "Hecho."
         }
         m.answered = true; m.read = true; m.result = res

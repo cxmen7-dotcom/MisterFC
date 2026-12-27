@@ -277,3 +277,57 @@ fun FilialPage(vm: GameViewModel, g: Game) {
         }
     }
 }
+
+/** Vestuario: mentores, relaciones entre compañeros y leyendas del club. */
+@Composable
+fun LockerBondsPage(vm: GameViewModel, g: Game) {
+    Panel {
+        Text("🤝 Vestuario", fontWeight = FontWeight.Black, fontSize = 16.sp)
+        Text("Los veteranos con liderazgo pueden apadrinar a un joven para que crezca más rápido. Los amigos juntos en el once mejoran la química; los rivales en la misma posición la empeoran.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        Text("Química del vestuario: ${g.chemistry()}", color = C.Accent, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+    SectionTitle("Mentorías")
+    val pairs = g.mentorPairs()
+    if (pairs.isEmpty()) Panel { Text("Sin parejas de mentoría.", color = C.Dim) }
+    for ((menteeId, mentorId) in pairs) {
+        val mentee = g.userClub.players.firstOrNull { it.id == menteeId } ?: g.academy().firstOrNull { it.id == menteeId }
+        val mentor = g.userClub.players.firstOrNull { it.id == mentorId }
+        if (mentee == null || mentor == null) continue
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${mentor.name} → ${mentee.name}", fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("${mentee.age} años · ${mentee.ovr}/${mentee.pot} · crece ${((g.mentorMul(mentee) - 1) * 100).toInt()}% más rápido", color = C.Dim, fontSize = 12.sp)
+                }
+                androidx.compose.material3.OutlinedButton(onClick = { vm.doAction { it.endMentor(menteeId) } }) { Text("Quitar", fontSize = 12.sp) }
+            }
+        }
+    }
+    val cands = g.menteeCandidates().take(8)
+    if (cands.isNotEmpty()) {
+        SectionTitle("Jóvenes que pueden tener padrino")
+        for (p in cands) Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text("${p.pos.label} · ${p.age} años · ${p.ovr}/${p.pot}${if (p.youth && p.clubId != g.userClubId) " · cantera" else ""}", color = C.Dim, fontSize = 12.sp)
+                }
+                Button(onClick = { vm.doAction { it.assignMentor(p.id) } }) { Text("Apadrinar", fontSize = 12.sp) }
+            }
+        }
+    }
+    SectionTitle("Relaciones")
+    val bonds = g.bonds()
+    if (bonds.isEmpty()) Panel { Text("Todavía no hay amistades ni rivalidades marcadas.", color = C.Dim) }
+    for (b in bonds) {
+        val a = g.userClub.players.firstOrNull { it.id == b.a } ?: continue
+        Panel { Text((if (b.kind == 1) "🤝 " else "⚔️ ") + a.name + " y " + g.bondName(b, a.id), fontSize = 14.sp, maxLines = 2) }
+    }
+    SectionTitle("Leyendas del club")
+    val stars = g.retiredStars()
+    if (stars.isEmpty()) Panel { Text("Aún no se ha retirado ninguna leyenda.", color = C.Dim) }
+    for (s in stars.reversed()) Panel {
+        Text(s.name + (if (s.jerseyRetired) " · 👕 camiseta ${s.number} retirada" else "") + (if (s.ambassador) " · 🎩 embajador" else ""), fontWeight = FontWeight.Medium)
+        Text("${s.pos} · media ${s.ovr} · se retiró en la temporada ${s.season}", color = C.Dim, fontSize = 12.sp)
+    }
+}

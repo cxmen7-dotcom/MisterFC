@@ -489,6 +489,19 @@ class BankLoan(val id: Int, val principal: Int, val weeks: Int, val rate: Double
     companion object { private const val serialVersionUID = 1L }
 }
 
+/** Relación entre dos compañeros: kind 1 amigos, 2 rivales. */
+class Bond(val id: Int, val a: Int, val b: Int, var kind: Int, val season: Int) : Serializable {
+    var broken = false
+    companion object { private const val serialVersionUID = 1L }
+}
+
+/** Leyenda retirada del club: puede tener la camiseta retirada y/o ser embajador. */
+class RetiredStar(val id: Int, val name: String, val number: Int, val pos: String, val ovr: Int, val season: Int) : Serializable {
+    var jerseyRetired = false
+    var ambassador = false
+    companion object { private const val serialVersionUID = 1L }
+}
+
 /** Oferta de trabajo de otro club para el entrenador. */
 class JobOffer(val clubId: Int, val text: String) : Serializable {
     companion object { private const val serialVersionUID = 1L }

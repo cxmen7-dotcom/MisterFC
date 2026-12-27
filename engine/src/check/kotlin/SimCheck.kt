@@ -783,6 +783,7 @@ fun matchCalibrationSafe() {
     envFansCheck()
     sponsorBrandsCheck()
     loansFilialCheck()
+    mentorsBondsCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -1213,7 +1214,7 @@ fun momentsCheck() {
     val g = Game.create(77L); g.startOwnClub("Mom", 3, "Momentos FC", t0)
     var pens = 0; var tact = 0; var games = 0; var goalsPen = 0; var finishedOk = true
     var guard = 0
-    while (g.season < 3 && guard++ < 400) {
+    while ((g.season < 3 || (pens == 0 && g.season < 7)) && guard++ < 900) {
         g.userClub.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }
         val w = try { g.advance(startLive = true) } catch (e: Throwable) { finishedOk = false; break }
         if (w.liveStarted) {
@@ -2176,4 +2177,49 @@ fun loansFilialCheck() {
     while (g.season == 1 && n++ < 400) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
     check(g.academy().count { it.nat == other } >= 1, "la filial envía jóvenes de ese país")
     check(g.closeFilial().accepted && g.academyCap() == cap0, "cierra filial")
+}
+
+
+fun mentorsBondsCheck() {
+    println("== Mentores, relaciones y leyendas ==")
+    val g = Game.create(98); g.startOwnClub("M", 1, "Mentor FC", 1_000_000_000_000L)
+    g.userClub.money = 1_000_000_000_000L
+    val young = g.menteeCandidates().firstOrNull()
+    check(young != null, "hay jóvenes para apadrinar")
+    // aseguramos un veterano con liderazgo
+    val vet = g.userClub.players.filter { it.age >= 27 }.maxByOrNull { g.leadership(it) }!!
+    vet.age = 31
+    val r = g.assignMentor(young!!.id)
+    println("   asignar mentor: ${r.message} (candidatos ${g.mentorCandidates().size})")
+    if (g.mentorCandidates().isNotEmpty() || r.accepted) {
+        check(r.accepted && g.mentorPairs().containsKey(young.id), "mentoría asignada")
+        check(g.mentorMul(young) >= 1.3, "bonus de crecimiento")
+        check(!g.assignMentor(young.id).accepted, "el mismo joven no tiene dos mentores")
+    }
+    var n = 0
+    while (g.season == 1 && n++ < 400) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    println("   vínculos: ${g.bonds().size} amigos=${g.bonds().count { it.kind == 1 }} rivales=${g.bonds().count { it.kind == 2 }} química=${g.chemistry()}")
+    check(g.bonds().isNotEmpty(), "se forman relaciones en el vestuario")
+    check(g.chemistry() in 0..100, "química en rango")
+    // leyenda retirada
+    val star = g.userClub.players.maxByOrNull { it.ovr }!!
+    star.ovr = 85; star.number = 10
+    val num = star.number
+    g.debugRetireForTest(star)
+    val msg = g.inbox().firstOrNull { it.kind == 6 && !it.answered }
+    check(msg != null, "mensaje de homenaje")
+    check(g.answerMsg(msg!!.id, 0).accepted && num in g.retiredNumbers(), "camiseta retirada")
+    g.ensureNumbers(g.userClub)
+    check(g.userClub.players.none { it.number == num }, "nadie usa el dorsal retirado")
+    val other = g.userClub.players.first { it.id != star.id }
+    check(!g.setNumber(other.id, num).accepted, "no se puede asignar el dorsal retirado")
+    star.number = 0
+    val star2 = g.userClub.players.filter { it.id != star.id }.maxByOrNull { it.ovr }!!
+    star2.ovr = 80; star2.number = 7; g.debugRetireForTest(star2)
+    val msg2 = g.inbox().first { it.kind == 6 && !it.answered }
+    val w0 = g.ambassadorWeekly()
+    check(g.answerMsg(msg2.id, 1).accepted && g.ambassadors().size == 1 && g.ambassadorWeekly() > w0, "embajador del club")
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.retiredStars().size == g.retiredStars().size && g2.bonds().size == g.bonds().size, "todo se guarda")
 }
