@@ -1005,7 +1005,7 @@ class Game(seed: Long) : Serializable {
         if (careerStarted && slotIndex % 3 == 0) genLoanOffers()
         for (c in clubs) {
             val sponsorIncome = if (c.isUser && !userPlayedF) 0 else (c.sponsor?.weekly ?: 0) + (c.sponsor2?.weekly ?: 0) + (c.sponsor3?.weekly ?: 0)
-            val income = sponsorIncome + Economy.tv[c.tier - 1] + shopWeekly(c) + museumWeekly(c) + (if (c.isUser) namingWeekly() + ambassadorWeekly() else 0)
+            val income = sponsorIncome + Economy.tv[c.tier - 1] + shopWeekly(c) + museumWeekly(c) + (if (c.isUser) namingWeekly() + ambassadorWeekly() + heroWeekly() else 0)
             val wages = c.players.sumOf { it.wage }
             val upkeep = Economy.upkeep(c) + staffWages(c) + commercialUpkeep(c)
             c.money += (income - wages - upkeep).toLong()
@@ -1068,7 +1068,7 @@ class Game(seed: Long) : Serializable {
             }
             var g = rate * (0.5 + rnd.nextDouble()) * (1 + 0.12 * (c.trainingLevel - 1)) * c.intensity.growth
             if (c.focus == p.pos) g *= 1.25
-            if (c.isUser) { g *= 0.35; g *= mentorMul(p) }
+            if (c.isUser) { g *= 0.35; g *= mentorMul(p) * heroMul(p) }
             p.progress += g
             if (p.progress >= 1.0) { p.progress -= 1.0; p.ovr += 1 }
         }
@@ -1670,6 +1670,7 @@ class Game(seed: Long) : Serializable {
 
     private fun endSeason(): SeasonSummary? {
         val notes = ArrayList<String>()
+        heroRecord(notes)
         val tables = HashMap<Int, List<Standing>>()
         for (t in 1..4) tables[t] = standings(t)
         val uc = userClub
@@ -1755,6 +1756,7 @@ class Game(seed: Long) : Serializable {
                 var leave = false
                 if (p.age >= 35 && rnd.nextDouble() < min(0.9, (p.age - 34) * 0.3)) {
                     leave = true
+                    if (heroIdF != 0 && p.id == heroIdF - 1 && !heroRetired) heroRetire(p, notes)
                     if (c.isUser) { notes.add("${p.name} (${p.age}) se retira del fútbol."); retireTribute(p, notes) }
                 } else {
                     p.contract--
@@ -2395,6 +2397,7 @@ class Game(seed: Long) : Serializable {
     fun releaseYouth(id: Int): OfferResult {
         val a = acad(); val p = a.firstOrNull { it.id == id } ?: return OfferResult(false, "Juvenil no encontrado.")
         if (p.youthLoan != 0) return OfferResult(false, "${p.name} está cedido esta temporada.")
+        if (heroIdF != 0 && p.id == heroIdF - 1) return OfferResult(false, "${p.name} es tu leyenda: no puedes echarlo de la cantera.")
         a.remove(p)
         return OfferResult(true, "${p.name} deja la cantera.")
     }
@@ -2447,7 +2450,7 @@ class Game(seed: Long) : Serializable {
             val gap = p.pot - p.ovr
             if (gap <= 0) continue
             val g = (0.20 + lvl * 0.03 + staff * 0.03 + (if (p in xi) 0.06 else 0.0)) * (if (p.age >= 18) 0.75 else 1.0) * min(1.0, gap / 6.0 + 0.2)
-            p.progress += g * mentorMul(p)
+            p.progress += g * mentorMul(p) * heroMul(p)
             if (p.progress >= 1.0) { p.progress -= 1.0; p.ovr = min(p.pot, p.ovr + 1) }
         }
     }
@@ -2644,7 +2647,8 @@ class Game(seed: Long) : Serializable {
                 p.youthLoan = 0
             }
             p.age++; p.goals = 0; p.apps = 0
-            if (p.age >= 20) { ac.remove(p); notes.add("${p.name} (${p.ovr}/${p.pot}) dejó la cantera por edad; asciéndelos antes de los 20.") }
+            if (p.age >= 20 && heroIdF != 0 && p.id == heroIdF - 1) { ac.remove(p); p.clubId = userClub.id; p.contract = 4; p.youth = false; p.mood = 6; p.fitness = 100; p.wage = Economy.wageFor(p); userClub.players.add(p); notes.add("🌟 ${p.name}, tu leyenda, sube al primer equipo (${p.ovr}/${p.pot}).") }
+            else if (p.age >= 20) { ac.remove(p); notes.add("${p.name} (${p.ovr}/${p.pot}) dejó la cantera por edad; asciéndelos antes de los 20.") }
             else if (p.age >= 19 && p.pot - p.ovr > 0) p.ovr = min(p.pot, p.ovr + 1 + rnd.nextInt(0, 3))
         }
         // plantilla corta: la cantera sube a los mejores para que el club pueda competir
@@ -3018,6 +3022,108 @@ class Game(seed: Long) : Serializable {
     }
 
     fun debugRetireForTest(p: Player) { retireTribute(p, ArrayList()) }
+
+    // ------------------------------------------------------------------ tu leyenda: un crack creado por ti dentro de tu club
+    private var heroIdF = 0            // id + 1 (0 = sin leyenda)
+    var heroFocus = 0; private set     // 0 equilibrado, 1 entrenamiento, 2 imagen
+    var heroFame = 0; private set
+    var heroLoyal = 0; private set
+    var heroRetired = false; private set
+    var heroName = ""; private set
+    private var heroSeasonsF: ArrayList<IntArray>? = null
+
+    fun heroActive(): Boolean = heroIdF != 0
+    fun hero(): Player? {
+        if (heroIdF == 0) return null
+        val id = heroIdF - 1
+        userClub.players.firstOrNull { it.id == id }?.let { return it }
+        academy().firstOrNull { it.id == id }?.let { return it }
+        for (c in clubs) c.players.firstOrNull { it.id == id }?.let { return it }
+        return freeAgents.firstOrNull { it.id == id }
+    }
+    fun heroSeasons(): List<IntArray> = heroSeasonsF ?: emptyList()
+    fun heroMul(p: Player): Double = if (heroIdF != 0 && p.id == heroIdF - 1) 1.2 + (if (heroFocus == 1) 0.25 else 0.0) else 1.0
+    fun heroClubName(): String { val h = hero() ?: return "—"; return if (h.clubId in clubs.indices) clubs[h.clubId].name else if (academy().any { it.id == h.id }) "${userClub.name} (cantera)" else "Sin club" }
+    fun heroAwards(): Int = awardHistory().sumOf { s -> s.entries.count { it.pid == heroIdF - 1 && heroIdF != 0 } }
+    fun heroTotals(): IntArray { val s = heroSeasons(); return intArrayOf(s.sumOf { it[3] }, s.sumOf { it[4] }, s.sumOf { it[5] }) }
+    fun heroLegacy(): Int { val t = heroTotals(); return t[1] * 2 + t[2] + t[0] / 5 + heroFame / 2 + heroAwards() * 40 + heroLoyal * 10 }
+    fun heroLegacyTitle(): String { val l = heroLegacy(); return when { l >= 600 -> "Mito eterno"; l >= 350 -> "Leyenda"; l >= 180 -> "Ídolo"; l >= 80 -> "Estrella"; else -> "Promesa" } }
+    fun heroWeekly(): Int { val h = hero() ?: return 0; if (h.clubId != userClubId) return 0; return (heroFame * 0.4 * (if (heroFocus == 2) 1.5 else 1.0) * Economy.scale[userClub.tier - 1]).toInt() }
+
+    fun createHero(name: String, pos: Pos): OfferResult {
+        if (heroIdF != 0) return OfferResult(false, "Ya tienes una leyenda en marcha.")
+        val nm = name.trim().take(24)
+        if (nm.length < 3) return OfferResult(false, "Ponle un nombre de al menos 3 letras.")
+        if (academyF == null) seedAcademy()
+        if (acad().size >= academyCap()) return OfferResult(false, "La cantera está llena. Libera o asciende a alguien primero.")
+        val pot = 90 + rnd.nextInt(0, 7)
+        val p = Player(nextPlayerId++, nm, 16, pos, 44 + rnd.nextInt(0, 6), pot, 0, 3, -2)
+        p.nat = country; p.youth = true; p.wage = Economy.wageFor(p)
+        acad().add(p)
+        heroIdF = p.id + 1; heroName = nm; heroFocus = 0; heroFame = 5; heroLoyal = 0; heroRetired = false
+        heroSeasonsF = ArrayList()
+        pushPress("🌟", "Nace una promesa: $nm", "La cantera de ${userClub.name} presenta a $nm (16 años, ${pos.label}). Dicen que puede ser el mejor de su generación.")
+        log("Tu leyenda: $nm entra en la cantera")
+        return OfferResult(true, "$nm (16 años) entra en tu cantera. Cuídalo: su potencial es enorme.")
+    }
+
+    fun setHeroFocus(f: Int): OfferResult { if (heroIdF == 0) return OfferResult(false, "No tienes leyenda."); heroFocus = f.coerceIn(0, 2); return OfferResult(true, "Enfoque cambiado.") }
+
+    private fun heroRecord(notes: MutableList<String>) {
+        val h = hero() ?: return
+        val s = heroSeasonsF ?: ArrayList<IntArray>().also { heroSeasonsF = it }
+        s.add(intArrayOf(season, h.age, h.ovr, h.apps, h.goals, h.assists, h.clubId))
+        val gain = (h.goals * 2 + h.assists + max(0, h.ovr - Economy.tierMean[userClub.tier - 1].toInt()) / 2) * (if (heroFocus == 2) 2 else 1)
+        heroFame = (heroFame + gain + 2).coerceIn(0, 300)
+        notes.add("🌟 ${h.name}: ${h.apps} partidos, ${h.goals} goles, ${h.assists} asistencias · media ${h.ovr}/${h.pot} · fama $heroFame")
+        // eventos de carrera (solo si está en tu club)
+        if (h.clubId == userClubId && h.age >= 18) {
+            if (h.ovr >= Economy.tierMean[userClub.tier - 1].toInt() + 8 && rnd.nextDouble() < 0.6)
+                pushMsg(8, "🌟", "${h.name} tiene una oferta de un gigante", "Un club enorme quiere llevarse a tu leyenda. ¿Qué haces?", h.id, listOf("Pedirle que se quede (proyecto deportivo)", "Subirle el sueldo 30% por lealtad", "Dejarlo marchar (traspaso millonario)"))
+            else if (rnd.nextDouble() < 0.5)
+                pushMsg(9, "🎙", "Presión mediática sobre ${h.name}", "Todos hablan de él. ¿Lo proteges o aprovechas su imagen?", h.id, listOf("Protegerlo de la prensa", "Aprovechar su imagen (patrocinios y entrevistas)"))
+        }
+    }
+
+    private fun answerHeroOffer(m: InboxMsg, choice: Int): String {
+        val h = hero() ?: return "Tu leyenda ya no está."
+        if (h.clubId != userClubId) return "Ya no está en tu club."
+        return when (choice) {
+            0 -> { heroLoyal++; h.mood = (h.mood + 3).coerceIn(-50, 30); hypeDev = (hypeDev + 3).coerceIn(-50, 50); "${h.name} se queda: \"Aquí construyo mi historia\". La afición lo adora (+lealtad)." }
+            1 -> { h.wage = (h.wage * 1.3).toInt(); heroLoyal++; h.mood = (h.mood + 6).coerceIn(-50, 30); "Sueldo subido a ${money(h.wage)}. ${h.name} firma su lealtad." }
+            else -> {
+                val fee = (Economy.value(h) * 1.6).toInt()
+                userClub.players.remove(h)
+                val dest = clubs.filter { !it.isUser && it.tier == 1 }.maxByOrNull { it.reputation } ?: clubs.first { !it.isUser }
+                h.clubId = dest.id; h.contract = 4; dest.players.add(h)
+                userClub.money += fee
+                hypeDev = (hypeDev - 6).coerceIn(-50, 50)
+                pushPress("✈️", "${h.name} se marcha a ${dest.name}", "La leyenda deja ${userClub.name} por ${money(fee.toLong())}. Seguirás viendo sus números desde tu panel.")
+                "${h.name} se va a ${dest.name} y el club ingresa ${money(fee.toLong())}. Podrás seguir su carrera."
+            }
+        }
+    }
+
+    private fun answerHeroMedia(m: InboxMsg, choice: Int): String {
+        val h = hero() ?: return "Tu leyenda ya no está."
+        return if (choice == 0) { h.mood = (h.mood + 5).coerceIn(-50, 30); "Lo proteges: ${h.name} rinde tranquilo (+moral)." }
+        else { val inc = (heroFame * 12 * Economy.scale[userClub.tier - 1]).toInt(); userClub.money += inc; heroFame = (heroFame + 6).coerceAtMost(300); h.mood = (h.mood - 2).coerceIn(-50, 30); "Entrevistas y anuncios: ingresas ${money(inc.toLong())} y sube su fama, aunque está algo cansado." }
+    }
+
+    private fun heroRetire(p: Player, notes: MutableList<String>) {
+        heroRetired = true
+        notes.add("🌟 ¡${p.name}, tu leyenda, se retira a los ${p.age}! Legado: ${heroLegacyTitle()} (${heroLegacy()} puntos).")
+        pushPress("🌟", "Se retira ${p.name}", "Fin de una era: tu leyenda cuelga las botas como «${heroLegacyTitle()}».")
+        if (p.clubId == userClubId) {
+            val sl = starsF ?: ArrayList<RetiredStar>().also { starsF = it }
+            val st = RetiredStar(sl.size + 1, p.name, p.number, Spots.primary(p).label, p.ovr, season)
+            st.jerseyRetired = p.number > 0; st.ambassador = true
+            sl.add(st)
+            hypeDev = (hypeDev + 6).coerceIn(-50, 50)
+        }
+    }
+
+    fun debugHeroRetireForTest() { hero()?.let { heroRetire(it, ArrayList()); it.age = 99 } }
 
     private fun retireTribute(p: Player, notes: MutableList<String>) {
         if (p.ovr < 62 && p.caps == 0 && p.age < 37) return
@@ -4103,6 +4209,8 @@ class Game(seed: Long) : Serializable {
             }
             3 -> if (choice == 0) { userClub.money += boardBonus(); res = "La junta ingresa ${money(boardBonus())} para fichajes." } else { boardConfidence = (boardConfidence + 2).coerceAtMost(100); res = "La junta valora tu gesto (+2 de confianza)." }
             6 -> res = answerStar(m, choice)
+            8 -> res = answerHeroOffer(m, choice)
+            9 -> res = answerHeroMedia(m, choice)
             7 -> res = answerRivalry(m, choice)
             else -> res = "Hecho."
         }

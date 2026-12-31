@@ -784,6 +784,7 @@ fun matchCalibrationSafe() {
     sponsorBrandsCheck()
     loansFilialCheck()
     mentorsBondsCheck()
+    heroCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -2222,4 +2223,38 @@ fun mentorsBondsCheck() {
     val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
     val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
     check(g2.retiredStars().size == g.retiredStars().size && g2.bonds().size == g.bonds().size, "todo se guarda")
+}
+
+
+fun heroCheck() {
+    println("== Tu leyenda ==")
+    val g = Game.create(99); g.startOwnClub("H", 1, "Leyenda FC", 1_000_000_000_000L)
+    g.userClub.money = 1_000_000_000_000L
+    check(!g.createHero("Al", Pos.FWD).accepted, "nombre demasiado corto")
+    check(g.createHero("Nico Estrella", Pos.FWD).accepted && g.heroActive(), "crea su leyenda")
+    check(!g.createHero("Otro Crack", Pos.MID).accepted, "solo una leyenda")
+    val h = g.hero()!!
+    check(h.age == 16 && h.pot >= 90 && g.academy().any { it.id == h.id }, "entra a la cantera")
+    check(!g.releaseYouth(h.id).accepted, "no se puede echar a la leyenda")
+    check(g.setHeroFocus(1).accepted && g.heroMul(h) > 1.3, "enfoque de entrenamiento")
+    val ovr0 = h.ovr
+    var n = 0
+    var seasons = 0
+    val startSeason = g.season
+    while (g.season < startSeason + 5 && n++ < 1500) {
+        g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }
+        g.advance()
+        for (m in g.inbox().filter { (it.kind == 8 || it.kind == 9) && !it.answered }) check(g.answerMsg(m.id, 0).accepted, "responde evento de la leyenda")
+    }
+    val h2 = g.hero()
+    check(h2 != null, "la leyenda sigue en el juego")
+    println("   ovr ${ovr0} -> ${h2!!.ovr}/${h2.pot} edad ${h2.age} · club ${g.heroClubName()} · fama ${g.heroFame} · legado ${g.heroLegacy()} ${g.heroLegacyTitle()} · temporadas ${g.heroSeasons().size}")
+    check(h2.ovr > ovr0 + 8, "crece con los años")
+    check(g.heroSeasons().size >= 4, "registra temporadas")
+    check(g.heroLegacy() > 0 && g.heroWeekly() >= 0, "legado e ingresos")
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.heroActive() && g2.hero()?.name == "Nico Estrella" && g2.heroSeasons().size == g.heroSeasons().size, "se guarda")
+    g.debugHeroRetireForTest()
+    check(g.heroRetired, "se retira")
 }

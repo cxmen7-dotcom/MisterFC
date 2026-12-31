@@ -331,3 +331,57 @@ fun LockerBondsPage(vm: GameViewModel, g: Game) {
         Text("${s.pos} · media ${s.ovr} · se retiró en la temporada ${s.season}", color = C.Dim, fontSize = 12.sp)
     }
 }
+
+/** Tu leyenda: un crack creado por ti que crece dentro de tu club. */
+@Composable
+fun HeroPage(vm: GameViewModel, g: Game) {
+    var name by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var pos by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.example.misterfc.engine.Pos.FWD) }
+    if (!g.heroActive()) {
+        Panel {
+            Text("🌟 Tu leyenda", fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Text("Crea a un crack de 16 años con un potencial enorme y llévalo a la gloria desde tu cantera: sube al primer equipo, recibe ofertas de gigantes, atrae patrocinios y deja un legado (y su camiseta retirada). Solo puedes tener una.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+        Panel {
+            androidx.compose.material3.OutlinedTextField(value = name, onValueChange = { name = it.take(24) }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("Posición", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (p in com.example.misterfc.engine.Pos.values()) {
+                    if (p == pos) Button(onClick = { pos = p }) { Text(p.label, fontSize = 12.sp) }
+                    else androidx.compose.material3.OutlinedButton(onClick = { pos = p }) { Text(p.label, fontSize = 12.sp) }
+                }
+            }
+            Button(onClick = { vm.doAction { it.createHero(name, pos) } }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("Crear mi leyenda") }
+        }
+        return
+    }
+    val h = g.hero()
+    if (h == null) { Panel { Text("Tu leyenda ya no está en el juego.", color = C.Dim) }; return }
+    Panel {
+        Text("🌟 ${h.name}", fontWeight = FontWeight.Black, fontSize = 18.sp)
+        Text("${h.pos.label} · ${h.age} años · media ${h.ovr} / potencial ${h.pot}", color = C.Accent, fontSize = 13.sp)
+        Text("Club: ${g.heroClubName()}${if (g.heroRetired) " · 🏁 retirado" else ""}", color = C.Dim, fontSize = 12.sp)
+        Text("Legado: ${g.heroLegacyTitle()} (${g.heroLegacy()} pts) · fama ${g.heroFame} · lealtad ${g.heroLoyal} · premios ${g.heroAwards()}", color = C.Gold, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+        val t = g.heroTotals()
+        Text("Carrera: ${t[0]} partidos · ${t[1]} goles · ${t[2]} asistencias · +${g.heroWeekly().let { g.money(it) }}/semana para el club", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+    if (!g.heroRetired) {
+        SectionTitle("Enfoque")
+        Panel {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val names = listOf("Equilibrado", "Entrenar", "Imagen")
+                names.forEachIndexed { i, n ->
+                    if (g.heroFocus == i) Button(onClick = { vm.doAction { it.setHeroFocus(i) } }) { Text(n, fontSize = 12.sp) }
+                    else androidx.compose.material3.OutlinedButton(onClick = { vm.doAction { it.setHeroFocus(i) } }) { Text(n, fontSize = 12.sp) }
+                }
+            }
+            Text("Entrenar: crece más rápido. Imagen: duplica la fama que gana y trae más ingresos, pero crece al ritmo normal.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+    SectionTitle("Temporadas")
+    if (g.heroSeasons().isEmpty()) Panel { Text("Aún no hay temporadas completas.", color = C.Dim) }
+    for (s in g.heroSeasons().reversed()) Panel {
+        Text("Temporada ${s[0]} · ${s[1]} años · media ${s[2]}", fontWeight = FontWeight.Medium)
+        Text("${s[3]} partidos · ${s[4]} goles · ${s[5]} asistencias", color = C.Dim, fontSize = 12.sp)
+    }
+}
