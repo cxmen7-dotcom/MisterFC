@@ -105,8 +105,9 @@ fun PressPage(vm: GameViewModel, g: Game) {
 /** Seleccionador: elige los convocados de tu país y la táctica de tu selección para las copas de naciones. */
 @Composable
 fun SelectorPage(vm: GameViewModel, g: Game) {
-    val mine = com.example.misterfc.engine.Countries.get(g.country)
+    val mine = com.example.misterfc.engine.Countries.get(g.natCountry())
     var posTab by rememberSaveable { mutableIntStateOf(0) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     val poss = Pos.values()
     val called = g.callUpPlayers()
     val ids = called.map { it.id }.toHashSet()
@@ -117,11 +118,29 @@ fun SelectorPage(vm: GameViewModel, g: Game) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Seleccionador de ${mine?.name ?: "tu país"}", fontWeight = FontWeight.Black, fontSize = 17.sp)
-                Text("Elige a los 22 convocados (de todas las divisiones de tu país) para la próxima Copa de Naciones. Los huecos sin cubrir los completa el mejor jugador disponible.", color = C.Dim, fontSize = 12.sp)
+                Text(if (g.natIsOwn()) "Elige a los 22 convocados (de todas las divisiones de tu país) para la próxima Copa de Naciones. Los huecos sin cubrir los completa el mejor jugador disponible."
+                     else "Diriges una selección extranjera: tus jugadores de esa nacionalidad y un plantel propio de la federación. Elige a los 22 para la próxima Copa de Naciones.", color = C.Dim, fontSize = 12.sp)
             }
         }
+        TextButton(onClick = { picking = !picking }) { Text(if (picking) "Cerrar la lista de selecciones" else "🔄 Cambiar de selección (${g.natCountry().let { com.example.misterfc.engine.Countries.flag(it) }} ahora)") }
         Spacer(Modifier.height(6.dp))
         Text("Próxima: ${if (g.nextNationsIsWorld()) "🏆 Mundial Legend + Copa de Naciones" else "Copa de Naciones"} · al terminar la temporada ${g.season}", color = C.Accent, fontSize = 13.sp)
+        if (picking) {
+            Spacer(Modifier.height(6.dp))
+            Text(if (g.natCanSwitch()) "Elige tu selección (solo puedes cambiar una vez por temporada). Se arma una convocatoria nueva." else "Ya cambiaste de selección esta temporada: podrás hacerlo otra vez en la próxima.", color = C.Dim, fontSize = 12.sp)
+            for (ct in com.example.misterfc.engine.Countries.all.sortedByDescending { g.natLevel(it.id) }) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(ct.flag, fontSize = 24.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(ct.name + if (ct.id == g.country) " (tu país)" else "", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Nivel ${g.natLevel(ct.id).toInt()} · ${g.natRealPlayers(ct.id)} jugadores en tus ligas", color = C.Dim, fontSize = 11.sp)
+                    }
+                    if (ct.id == g.natCountry()) Text("✓ Diriges", color = C.Accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    else Button(onClick = { vm.doAction { it.setNatCountry(ct.id) }; picking = false }, enabled = g.natCanSwitch()) { Text("Dirigir", fontSize = 12.sp) }
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             for (p in poss) {

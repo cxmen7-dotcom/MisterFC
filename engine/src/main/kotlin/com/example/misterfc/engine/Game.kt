@@ -1680,6 +1680,7 @@ class Game(seed: Long) : Serializable {
     private fun endSeason(): SeasonSummary? {
         val notes = ArrayList<String>()
         heroRecord(notes)
+        natPoolEndSeason()
         val tables = HashMap<Int, List<Standing>>()
         for (t in 1..4) tables[t] = standings(t)
         val uc = userClub
@@ -2794,7 +2795,73 @@ class Game(seed: Long) : Serializable {
     private var natStyleF = 0
     fun callUpLimit(pos: Pos) = when (pos) { Pos.GK -> 3; Pos.DEF -> 7; Pos.MID -> 7; Pos.FWD -> 5 }
     fun callUpIds(): List<Int> = callUpF ?: emptyList()
-    fun callUpPool(): List<Player> = clubs.flatMap { it.players }.filter { it.nat == country && country != 0 }.sortedByDescending { it.ovr }
+    // --- elegir qué selección diriges
+    private var natCountryF = 0
+    private var natJobSeasonF = 0
+    private var natPoolF: ArrayList<Player>? = null
+    private var natPoolSeq = 0
+    /** País de la selección que diriges (por defecto, el de tu club). */
+    fun natCountry(): Int = if (natCountryF != 0 && Countries.get(natCountryF) != null) natCountryF else country
+    fun natIsOwn(): Boolean = natCountry() == country
+    fun natPool(): List<Player> = natPoolF ?: emptyList()
+    private fun ownHomeLevel(): Double = clubs.flatMap { it.players }.filter { it.nat == country }.sortedByDescending { it.ovr }.take(11).map { it.ovr }.average().let { if (it.isNaN()) 60.0 else it }
+    /** Nivel aproximado de la selección de un país. */
+    fun natLevel(id: Int): Double = if (id == country) ownHomeLevel() else ownHomeLevel() + java.util.Random(id * 7919L).nextGaussian() * 2.5 - 2.0
+    fun natRealPlayers(id: Int): Int = clubs.sumOf { c -> c.players.count { it.nat == id } }
+    fun natCanSwitch(): Boolean = natJobSeasonF != season
+
+    private fun natPlayer(nc: Int, pos: Pos, level: Double, young: Boolean): Player {
+        val age = if (young) 19 + rnd.nextInt(4) else 22 + rnd.nextInt(13)
+        val ovr = (level + gauss() * 4.0).roundToInt().coerceIn(35, 92)
+        val pot = if (age < 25) min(95, ovr + 2 + rnd.nextInt(7)) else ovr
+        val c = Countries.get(nc)
+        val nm = c?.let { it.first[rnd.nextInt(it.first.size)] + " " + it.last[rnd.nextInt(it.last.size)] } ?: "Jugador"
+        val p = Player(-1_000_000 - (++natPoolSeq), nm, age, pos, ovr, pot, 0, 1, -1 - nc)
+        p.nat = nc
+        return p
+    }
+
+    private fun fillNatPool(nc: Int) {
+        val l = natPoolF ?: ArrayList<Player>().also { natPoolF = it }
+        val plan = listOf(Pos.GK to 3, Pos.DEF to 8, Pos.MID to 8, Pos.FWD to 5)
+        val level = natLevel(nc)
+        for ((pos, n) in plan) repeat(n - l.count { it.pos == pos }) { l.add(natPlayer(nc, pos, level, false)) }
+    }
+
+    private fun natPoolEndSeason() {
+        val l = natPoolF ?: return
+        val it = l.iterator()
+        while (it.hasNext()) {
+            val p = it.next()
+            p.age++
+            when {
+                p.age < 25 -> p.ovr = min(p.pot, p.ovr + rnd.nextInt(0, 4))
+                p.age >= 32 -> p.ovr = max(30, p.ovr - rnd.nextInt(0, 3))
+            }
+            if (p.age >= 37 || (p.age >= 34 && rnd.nextDouble() < 0.4)) it.remove()
+        }
+        val nc = natCountryF
+        if (nc != 0) {
+            val plan = listOf(Pos.GK to 3, Pos.DEF to 8, Pos.MID to 8, Pos.FWD to 5)
+            for ((pos, n) in plan) repeat(n - l.count { it.pos == pos }) { l.add(natPlayer(nc, pos, natLevel(nc), true)) }
+        }
+    }
+
+    fun setNatCountry(id: Int): OfferResult {
+        val c = Countries.get(id) ?: return OfferResult(false, "País no válido.")
+        if (id == natCountry()) return OfferResult(false, "Ya diriges a ${c.name}.")
+        if (!natCanSwitch()) return OfferResult(false, "Solo puedes cambiar de selección una vez por temporada.")
+        natCountryF = if (id == country) 0 else id
+        natJobSeasonF = season
+        natPoolF = null
+        if (natCountryF != 0) fillNatPool(id)
+        callUpF = ArrayList(); natFormF = 0; natStyleF = 0
+        autoCallUp()
+        log("🎽 Nuevo cargo: seleccionador de ${c.name}")
+        return OfferResult(true, "Ahora diriges a la selección de ${c.name} ${c.flag}. Convocatoria armada automáticamente: ajústala a tu gusto.")
+    }
+
+    fun callUpPool(): List<Player> { val nc = natCountry(); return (clubs.flatMap { it.players }.filter { it.nat == nc && nc != 0 } + (if (nc != country) natPool() else emptyList())).sortedByDescending { it.ovr } }
     fun callUpPlayers(): List<Player> { val ids = callUpIds().toHashSet(); return callUpPool().filter { it.id in ids } }
     fun natFormation(): Formation = if (natFormF > 0) Formation.values()[(natFormF - 1).coerceIn(0, Formation.values().size - 1)] else Formation.F442
     fun natStyle(): Style = if (natStyleF > 0) Style.values()[(natStyleF - 1).coerceIn(0, Style.values().size - 1)] else Style.BALANCED
@@ -5018,15 +5085,16 @@ class Game(seed: Long) : Serializable {
     /** Convocatoria: los mejores de cada puesto con esa nacionalidad (todas las divisiones); si faltan, se completa con jugadores virtuales. */
     private fun nationalClub(nat: Int, homeLevel: Double, r: java.util.Random): Club {
         val club = Club(-1 - nat, Countries.get(nat)?.name ?: "Selección", 1)
+        val nc = natCountry()
         val pool = clubs.flatMap { it.players }.filter { it.nat == nat }
         val offset = java.util.Random(nat * 7919L).nextGaussian() * 2.5
-        val level = if (nat == country) homeLevel else homeLevel + offset - 2.0
+        val level = if (nat == nc) homeLevel else homeLevel + offset - 2.0
         val plan = listOf(Pos.GK to 3, Pos.DEF to 7, Pos.MID to 7, Pos.FWD to 5)
         var vid = -1000 * (nat + 1)
         val squad = ArrayList<Player>()
         for ((pos, n) in plan) {
-            val called = if (nat == country) callUpPlayers().filter { it.pos == pos }.take(n) else emptyList()
-            val rest = pool.filter { it.pos == pos && it !in called && (nat == country || it.ovr >= level - 6) }.sortedByDescending { it.ovr }
+            val called = if (nat == nc) callUpPlayers().filter { it.pos == pos }.take(n) else emptyList()
+            val rest = pool.filter { it.pos == pos && it !in called && (nat == nc || it.ovr >= level - 6) }.sortedByDescending { it.ovr }
             val real = called + rest.take(n - called.size)
             squad.addAll(real)
             repeat(n - real.size) {
@@ -5038,7 +5106,8 @@ class Game(seed: Long) : Serializable {
             }
         }
         club.players.addAll(squad)
-        club.formation = Formation.values()[r.nextInt(Formation.values().size)]
+        club.formation = if (nat == nc && hasNatTactics()) natFormation() else Formation.values()[r.nextInt(Formation.values().size)]
+        if (nat == nc && natStyleF > 0) club.style = natStyle()
         return club
     }
 
@@ -5055,9 +5124,11 @@ class Game(seed: Long) : Serializable {
         val cup = NationsCup(kind, season)
         val rs = java.util.Random(season * 7919L + kind * 53L + country)
         val nTeams = if (kind == 1) 12 else 6
-        val ids = listOf(country) + Countries.all.map { it.id }.filter { it != country }.shuffled(rs).take(nTeams - 1)
-        val topXI = clubs.flatMap { it.players }.filter { it.nat == country }.sortedByDescending { it.ovr }.take(11)
-        val homeLevel = if (topXI.isEmpty()) 60.0 else topXI.map { it.ovr }.average()
+        val nc = natCountry()
+        cup.managedNat = nc
+        val ids = listOf(nc) + Countries.all.map { it.id }.filter { it != nc }.shuffled(rs).take(nTeams - 1)
+        val topXI = (if (nc == country) clubs.flatMap { it.players }.filter { it.nat == country } else callUpPool()).sortedByDescending { it.ovr }.take(11)
+        val homeLevel = if (topXI.isEmpty()) natLevel(nc) else topXI.map { it.ovr }.average()
         val r = java.util.Random(season * 1009L + kind * 31L + clubs.size)
         val teams = ids.map { NT(it, nationalClub(it, homeLevel, r)) }.shuffled(rnd)
         val gCount = nTeams / 3
@@ -5132,10 +5203,10 @@ class Game(seed: Long) : Serializable {
         val runner = if (fin === s1) s2 else s1
         cup.champion = fin.nat; cup.runnerUp = runner.nat
         cup.userNationFinish = when {
-            fin.nat == country -> "Campeón"
-            runner.nat == country -> "Finalista"
-            semi.contains(country) -> "Semifinales"
-            quarter.contains(country) -> "Cuartos"
+            fin.nat == nc -> "Campeón"
+            runner.nat == nc -> "Finalista"
+            semi.contains(nc) -> "Semifinales"
+            quarter.contains(nc) -> "Cuartos"
             else -> "Fase de grupos"
         }
         cup.scorers.addAll(scorers.entries.sortedByDescending { it.value }.take(6).map { "${it.key}: ${it.value}" })
@@ -5158,6 +5229,13 @@ class Game(seed: Long) : Serializable {
         }
         // premio de cesión por jugador convocado
         userClub.money += bonus; cup.bonus = bonus
+        // cargo de seleccionador: sueldo de la federación, experiencia y prestigio
+        val fin2 = cup.userNationFinish
+        val mult = when (fin2) { "Campeón" -> 1.0; "Finalista" -> 0.6; "Semifinales" -> 0.4; "Cuartos" -> 0.25; else -> 0.15 }
+        val fed = (b * 0.25 * mult * (if (kind == 1) 3 else 1)).toLong()
+        userClub.money += fed; cup.bonus += fed
+        addCoachXp(when (fin2) { "Campeón" -> 60; "Finalista" -> 35; "Semifinales" -> 20; "Cuartos" -> 10; else -> 5 })
+        if (fin2 == "Campeón") { hypeDev = (hypeDev + 3).coerceIn(-50, 50); pushMsg(0, "🏆", "¡Campeón con ${Countries.get(nc)?.name}!", "Ganaste la ${cup.title} como seleccionador de ${Countries.get(nc)?.name}. La federación te paga ${money(fed)} y tu prestigio como técnico sube.") }
         val lst = ArrayList(nationsCups()); lst.add(cup); while (lst.size > 8) lst.removeAt(0)
         nationsF = lst
         val champName = Countries.get(champNat)?.name ?: ""

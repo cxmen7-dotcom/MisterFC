@@ -304,7 +304,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
         ))
         MenuGroup("Competición", listOf(
             MenuItem("📅", "Calendario", "Partidos automáticos y avisos") { page = "calendar" },
-            MenuItem("🎽", "Seleccionador", "Convocatoria de tu país · ${g.callUpSize()}/22") { page = "selector" },
+            MenuItem("🎽", "Seleccionador", "${com.example.misterfc.engine.Countries.flag(g.natCountry())} ${com.example.misterfc.engine.Countries.get(g.natCountry())?.name ?: ""} · ${g.callUpSize()}/22 convocados") { page = "selector" },
             MenuItem("⚡", "Torneos especiales", g.tournament()?.let { if (it.round < 3) "En curso: ${g.tournRoundName(it.round)}" else null } ?: "Bronce, Plata y Oro · 1 por día", if (g.tournCanStart(vm.today())) "Disponible" else "") { page = "tournament" },
             MenuItem("📊", "Clasificación y copa") { go(3, -1) },
             MenuItem("🛒", "Mercado") { go(2, -1) },
@@ -1024,7 +1024,8 @@ fun NationsPanel(g: Game) {
         Spacer(Modifier.height(6.dp))
         val worldNext = g.nextNationsIsWorld()
         Text("Próxima: ${if (worldNext) "🏆 Mundial Legend + Copa de Naciones" else "Copa de Naciones"} · al terminar la temporada ${g.season}", fontSize = 13.sp, color = C.Accent)
-        if (mine != null) Text("Tu país: ${mine.flag} ${mine.name}", fontSize = 13.sp, color = C.Dim)
+        if (mine != null) Text("Tu club: ${mine.flag} ${mine.name}", fontSize = 13.sp, color = C.Dim)
+        com.example.misterfc.engine.Countries.get(g.natCountry())?.let { Text("Diriges la selección: ${it.flag} ${it.name}", fontSize = 13.sp, color = C.Accent) }
     }
     if (cups.isEmpty()) { Text("Aún no se ha jugado ninguna copa. ¡Termina la temporada!", color = C.Dim, modifier = Modifier.padding(8.dp)); return }
     val c0 = g.userClub

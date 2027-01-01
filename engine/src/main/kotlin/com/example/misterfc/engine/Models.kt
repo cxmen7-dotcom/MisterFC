@@ -363,6 +363,8 @@ class NationsCup(val kind: Int, val season: Int) : Serializable {
     var champion = 0
     var runnerUp = 0
     var userNationFinish = ""                // "Campeón", "Final", "Semifinales", "Fase de grupos"
+    /** País cuya selección dirigías en ese torneo (0 = el de tu club, en partidas viejas). */
+    var managedNat = 0
     /** Jugadores de tu club convocados: id -> (nación, partidos). */
     val myCallups = ArrayList<IntArray>()    // [playerId, nat, partidos]
     val myNames = ArrayList<String>()

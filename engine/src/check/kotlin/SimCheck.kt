@@ -787,6 +787,7 @@ fun matchCalibrationSafe() {
     heroCheck()
     foreignCupCheck()
     injuryViceRivalCheck()
+    natManagerCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -2321,4 +2322,35 @@ fun injuryViceRivalCheck() {
     check(Player(1, "x", 20, Pos.MID, 60, 60, 0, 1, 0).also { it.fitness = 40 }.statusTag.contains("cansado"), "etiqueta de cansancio")
     val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
     java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+}
+
+
+fun natManagerCheck() {
+    println("== Dirigir otra selección ==")
+    val g = Game.create(103); g.startOwnClub("N", 1, "Seleccion FC", 1_700_000_000_000L)
+    check(g.natCountry() == 1 && g.natIsOwn(), "por defecto diriges tu país")
+    check(!g.setNatCountry(1).accepted, "ya diriges a tu país")
+    check(!g.setNatCountry(99).accepted, "país inválido")
+    val r = g.setNatCountry(26)
+    check(r.accepted && g.natCountry() == 26 && !g.natIsOwn(), "dirige Nigeria (${r.message})")
+    check(g.natPool().size == 24 && g.natPool().all { it.nat == 26 }, "plantel virtual de la selección (${g.natPool().size})")
+    check(g.callUpPool().size >= 24 && g.callUpSize() in 15..22, "convocatoria armada (${g.callUpSize()})")
+    check(!g.setNatCountry(23).accepted, "solo un cambio por temporada")
+    val cupsBefore = g.nationsCups().size
+    var n = 0
+    val s0 = g.season
+    while (g.season == s0 && n++ < 400) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    val cup = g.nationsCups().last()
+    check(g.nationsCups().size == cupsBefore + 1 && cup.managedNat == 26, "la copa se juega con tu selección (${cup.managedNat})")
+    check(cup.groups.flatten().contains(26) && cup.userNationFinish.isNotEmpty(), "Nigeria participa: ${cup.userNationFinish}")
+    check(g.natPool().size == 24, "el plantel se renueva (${g.natPool().size})")
+    check(g.natPool().all { it.age in 19..36 }, "edades razonables")
+    check(g.natCanSwitch(), "en la nueva temporada puedes cambiar")
+    check(g.setNatCountry(1).accepted && g.natIsOwn() && g.natPool().isEmpty(), "vuelves a tu país")
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.natCountry() == 1 && g2.nationsCups().size == g.nationsCups().size, "se guarda")
+    g2.setNatCountry(14)
+    for (k in 0 until 3) { var m = 0; val s = g2.season; while (g2.season == s && m++ < 400) { g2.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g2.advance() } }
+    check(g2.nationsCups().all { it.userNationFinish.isNotEmpty() }, "varias temporadas con otra selección sin errores")
 }
