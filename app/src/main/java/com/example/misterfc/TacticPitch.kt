@@ -71,6 +71,7 @@ fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, 
     val kit = Kits.of(g.userClub)
     val pos = remember(spots) { spotLayout(spots) }
     val cap = g.captain()
+    val vice = g.vice()
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF11221B))) {
         val w = maxWidth; val h = w * 1.78f
         Box(Modifier.fillMaxWidth().height(h)) {
@@ -110,11 +111,11 @@ fun TacticPitch(g: Game, xi: List<Player>, spots: List<Spot>, enabled: Boolean, 
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         Text(flagOf(p.nat), fontSize = 11.sp)
                         Text(
-                            (if (cap?.id == p.id) "© " else "") + p.name.substringAfterLast(' '), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            (if (cap?.id == p.id) "© " else if (vice?.id == p.id) "V " else "") + p.name.substringAfterLast(' '), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(start = 2.dp)
                         )
                     }
-                    Text(if (p.available) "${(fit * 100).toInt()}%" else "🩹 baja", color = col, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(if (p.available) "${(fit * 100).toInt()}%" + (if (p.statusTag.isNotEmpty()) " " + p.statusTag.take(2) else "") else p.statusTag, color = col, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Box(Modifier.width(56.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF2B3A34))) {
                         val f = (fat / 100.0).toFloat().coerceIn(0f, 1f)
                         Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(if (fat >= 70) Color(0xFF3DDC97) else if (fat >= 40) Color(0xFFF2C230) else Color(0xFFEF4444)))

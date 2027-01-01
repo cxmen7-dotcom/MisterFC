@@ -786,6 +786,7 @@ fun matchCalibrationSafe() {
     mentorsBondsCheck()
     heroCheck()
     foreignCupCheck()
+    injuryViceRivalCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -2280,4 +2281,44 @@ fun foreignCupCheck() {
     val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
     val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
     check(g2.foreignLeague(26, true)!!.cupHist().size == fl.cupHist().size, "copas extranjeras se guardan")
+}
+
+
+fun injuryViceRivalCheck() {
+    println("== Recaídas, vicecapitán e informe del rival ==")
+    val g = Game.create(102); g.startOwnClub("R", 1, "Rival FC", 1_700_000_000_000L)
+    g.userClub.money = 1_000_000_000_000L
+    val rep = g.rivalReport()
+    check(rep.size >= 5 && rep[0].contains("🆚"), "informe del rival (${rep.size} líneas)")
+    val cap = g.captain()!!
+    val v = g.vice()
+    check(v != null && v.id != cap.id, "vicecapitán automático distinto del capitán")
+    val other = g.userClub.players.first { it.id != cap.id && it.id != v!!.id }
+    check(g.setVice(other.id).accepted && g.vice()?.id == other.id && g.viceChosen(), "elige vicecapitán")
+    check(!g.setVice(cap.id).accepted, "el capitán no puede ser vice")
+    g.clearVice(); check(!g.viceChosen(), "vice automático otra vez")
+    val xi = g.userClub.lineup.filter { it != cap.id }.mapNotNull { id -> g.userClub.players.firstOrNull { it.id == id } }
+    val f1 = g.captainFactor(xi)
+    check(f1 in 0.99..1.01, "factor con capitán ausente razonable ($f1)")
+    // recaídas
+    val p = g.userClub.players.first()
+    p.injured = 1; p.injType = 6
+    g.userClub.players.forEach { if (it !== p) { it.injured = 0; it.fitness = 100 } }
+    g.advance()
+    check(p.injured == 0 && p.recov > 0 && p.statusTag.contains("recaída"), "tras lesión grave queda en riesgo de recaída (recov=${p.recov})")
+    val c0 = g.userClub.money
+    check(g.canRehab(p) && g.rehab(p.id).accepted && p.recov == 0 && g.userClub.money < c0, "la rehabilitación quita el riesgo")
+    p.injured = 3; p.injType = 2
+    check(g.injuryAdvice(p).contains("recaída"), "consejo médico")
+    p.injured = 0
+    var relapses = 0; var n = 0
+    while (g.season == 1 && n++ < 300) {
+        g.userClub.players.forEach { it.fitness = 100; if (it.injured == 0 && g.slotIndex % 2 == 0) it.recov = 3 }
+        val before = g.userClub.players.count { it.injured > 0 }
+        g.advance()
+    }
+    check(g.inbox().any { it.title.startsWith("Recaída") }, "aparecen recaídas si juegan en riesgo")
+    check(Player(1, "x", 20, Pos.MID, 60, 60, 0, 1, 0).also { it.fitness = 40 }.statusTag.contains("cansado"), "etiqueta de cansancio")
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
 }

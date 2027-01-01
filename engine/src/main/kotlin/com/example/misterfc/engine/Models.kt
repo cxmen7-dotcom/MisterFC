@@ -95,6 +95,8 @@ class Player(
     var treated = false
     /** Lesiones sufridas en su carrera en tu club. */
     var injCount = 0
+    /** Semanas de riesgo de recaída tras volver de una lesión. */
+    var recov = 0
     /** Caché de posiciones (no se guarda; se recalcula a partir del id). */
     @Transient var spotCode = 0
     /** Posición principal fijada a mano (índice de Spot + 1, 0 = se calcula sola). Se usa en jugadores regalados desde la consola. */
@@ -118,6 +120,14 @@ class Player(
     var youthLoan = 0
     val moral: Int get() = (70 + mood).coerceIn(0, 100)
     val available: Boolean get() = injured == 0 && suspended == 0
+    /** Aviso corto de estado para listas y campo ("" si está bien). */
+    val statusTag: String get() = when {
+        injured > 0 -> "🩹 $injured sem"
+        suspended > 0 -> "🟥 $suspended part."
+        recov > 0 -> "⚠ recaída"
+        fitness < 55 -> "😓 cansado"
+        else -> ""
+    }
 
     companion object { private const val serialVersionUID = 1L }
 }

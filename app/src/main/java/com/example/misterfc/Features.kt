@@ -271,7 +271,7 @@ fun TacticsScreen(vm: GameViewModel, g: Game, onBack: () -> Unit) {
                             SpotChip(p)
                             Spacer(Modifier.width(10.dp))
                             Text(p.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (p.available) "" else "🩹 ", fontSize = 13.sp)
+                            Text(if (p.statusTag.isEmpty()) "" else p.statusTag + " ", fontSize = 11.sp, color = C.Red)
                             Text("${(fit * 100).toInt()}%", color = if (fit >= 0.995) C.Accent else if (fit >= 0.955) C.Gold else C.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(6.dp))
                             RatingBadge(p.ovr, 32.dp)

@@ -209,6 +209,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
                 "inbox" -> InboxPage(vm, g)
                 "scouttrip" -> ScoutTripPage(vm, g)
                 "bank" -> BankPage(vm, g)
+                "rival" -> RivalReportPage(g)
                 "hero" -> HeroPage(vm, g)
                 "lockerbonds" -> LockerBondsPage(vm, g)
                 "filial" -> FilialPage(vm, g)
@@ -262,6 +263,7 @@ fun MoreScreen(vm: GameViewModel, g: Game, go: (Int, Int) -> Unit) {
             MenuItem("📬", "Directiva y vestuario", if (g.inboxPending() > 0) "${g.inboxPending()} mensajes nuevos" else "Junta, peticiones de jugadores") { page = "inbox" },
             MenuItem("🔭", "Ojeadores por país", "Viajes de ojeo y promesas del mundo") { page = "scouttrip" },
             MenuItem("🌟", "Tu leyenda", if (g.heroActive()) (g.hero()?.let { "${it.name} · ${g.heroLegacyTitle()}" } ?: "Seguimiento") else "Crea un crack y llévalo a la gloria") { page = "hero" },
+            MenuItem("📋", "Informe del rival", "Forma, bajas y puntos débiles del próximo partido") { page = "rival" },
             MenuItem("🤝", "Vestuario: mentores y relaciones", "${g.mentorPairs().size} mentorías · ${g.bonds().size} relaciones") { page = "lockerbonds" },
             MenuItem("🏦", "Banco", if (g.bankDebt() > 0) "Deuda ${g.money(g.bankDebt())}" else "Créditos para fichar y ampliar") { page = "bank" },
             MenuItem("🌍", "Cantera filial", if (g.filialCountry != 0) "Nivel ${g.filialLevel} en ${com.example.misterfc.engine.Countries.get(g.filialCountry)?.name}" else "Academia afiliada en otro país") { page = "filial" },

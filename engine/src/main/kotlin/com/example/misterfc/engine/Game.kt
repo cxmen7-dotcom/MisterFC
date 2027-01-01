@@ -782,6 +782,14 @@ class Game(seed: Long) : Serializable {
         for (id in res.yellowIds) byId[id]?.let { it.yellows++; if (it.yellows % 4 == 0) it.suspended += 1 }
         for (id in res.redIds) byId[id]?.let { it.suspended += 1 + rnd.nextInt(3) }
         for ((id, weeks) in res.injuries) byId[id]?.let { hurt(it, weeks + 1) }
+        for (p in byId.values) if (p.clubId == userClubId && p.injured == 0 && (res.minutes[p.id] ?: 0) > 0) {
+            val r = (if (p.recov > 0) 0.10 else 0.0) + (if (p.injCount >= 3) 0.012 else 0.0)
+            if (r > 0 && rnd.nextDouble() < r * (1.0 - 0.12 * userClub.staffPhysio).coerceAtLeast(0.4) * (if (medPlan >= 1) 0.8 else 1.0)) {
+                val was = p.recov > 0
+                hurt(p, 2 + rnd.nextInt(3))
+                if (p.injured > 0 && was) pushMsg(0, "🔁", "Recaída de ${p.name}", "Volvió demasiado pronto y se lesionó otra vez (${injuryName(p)}, ${p.injured} sem). Con rehabilitación o descansando en las primeras semanas se evita.")
+            }
+        }
 
         fun mark(c: Club, ch: Char) { c.form.add(ch); if (c.form.size > 10) c.form.removeAt(0) }
         when {
@@ -1025,11 +1033,12 @@ class Game(seed: Long) : Serializable {
             }
             for (p in c.players) {
                 p.fitness = min(100, p.fitness + c.intensity.recovery + c.staffPhysio)
+                if (p.injured == 0 && p.recov > 0) p.recov--
                 if (p.injured > 0) {
                     p.injured--
                     if (p.injured > 0 && c.staffPhysio > 0 && rnd.nextDouble() < 0.12 * c.staffPhysio) p.injured--
                     if (p.injured > 0 && c.isUser && medPlan >= 2 && rnd.nextDouble() < 0.15) p.injured--
-                    if (p.injured == 0) { p.treated = false; p.injType = 0 }
+                    if (p.injured == 0) { p.treated = false; p.recov = if (p.injType >= 5) 4 else if (p.injType >= 3) 3 else 2; p.injType = 0 }
                 }
             }
             for (sp2 in listOf(c.sponsor2, c.sponsor3)) {
@@ -2881,6 +2890,76 @@ class Game(seed: Long) : Serializable {
 
     private fun coachBoost(c: Club): Double = when (coachOf(c).traitId) { 0 -> 1.008; 1 -> 1.005; else -> 1.0 }
 
+
+    // ------------------------------------------------------------------ rehabilitación, vicecapitán e informe del rival
+    fun rehabCost(p: Player): Int = p.wage * 3 + 1500
+    fun canRehab(p: Player) = p.clubId == userClubId && p.injured == 0 && p.recov > 0
+    fun rehab(id: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == id } ?: return OfferResult(false, "Jugador no encontrado.")
+        if (!canRehab(p)) return OfferResult(false, "${p.name} no necesita rehabilitación.")
+        val c = rehabCost(p)
+        if (userClub.money - blockedMoney() < c) return OfferResult(false, "No tienes fondos (${money(c)}).")
+        userClub.money -= c; p.recov = 0
+        return OfferResult(true, "${p.name} completa su rehabilitación y ya no tiene riesgo de recaída.")
+    }
+    fun injuryAdvice(p: Player): String = when {
+        p.injured > 0 -> "Baja ${p.injured} semana(s); después tendrá ${if (p.injType >= 5) 4 else if (p.injType >= 3) 3 else 2} semanas de riesgo de recaída."
+        p.recov > 0 -> "Recuperándose: ${p.recov} semana(s) con riesgo de recaída si juega. Mejor rehabilitarlo o darle descanso."
+        p.injCount >= 3 -> "Propenso a lesiones (${p.injCount} en tu club)."
+        else -> ""
+    }
+
+    private var viceIdF = 0
+    fun vice(): Player? {
+        val uc = userClub; val cap = captain()
+        uc.players.firstOrNull { it.id == viceIdF - 1 && it.id != cap?.id }?.let { return it }
+        val xi = uc.lineup.toSet()
+        return uc.players.filter { it.id != cap?.id }.maxByOrNull { leadership(it) + (if (it.id in xi) 15 else 0) }
+    }
+    fun viceChosen(): Boolean = userClub.players.any { it.id == viceIdF - 1 }
+    fun setVice(playerId: Int): OfferResult {
+        val p = userClub.players.firstOrNull { it.id == playerId } ?: return OfferResult(false, "Jugador no encontrado")
+        if (p.id == captain()?.id) return OfferResult(false, "${p.name} ya es el capitán.")
+        viceIdF = p.id + 1
+        return OfferResult(true, "${p.name} es el nuevo vicecapitán (liderazgo ${leadership(p)}).")
+    }
+    fun clearVice() { viceIdF = 0 }
+
+    /** Resumen del próximo rival de liga para decidir la táctica. */
+    fun rivalReport(): List<String> {
+        val ni = nextInfo() ?: return emptyList()
+        if (ni.opponentId < 0) return listOf("Partido de copa: el rival se define en el sorteo.")
+        val opp = clubs.getOrNull(ni.opponentId) ?: return emptyList()
+        val me = userClub
+        val out = ArrayList<String>()
+        val tab = standings(me.tier)
+        val rank = tab.indexOfFirst { it.clubId == opp.id } + 1
+        val st = tab.firstOrNull { it.clubId == opp.id }
+        out.add("🆚 ${opp.name} · ${if (ni.home) "juegas en casa" else "juegas de visita"}")
+        if (rank > 0 && st != null) out.add("📊 Va ${rank}º con ${st.points} pts (${st.won}G ${st.drawn}E ${st.lost}P, goles ${st.gf}-${st.ga})")
+        val form = opp.form.takeLast(5).joinToString(" ") { when (it) { 'W' -> "🟢"; 'D' -> "🟡"; else -> "🔴" } }
+        out.add("📈 Últimos 5: ${if (form.isEmpty()) "sin partidos" else form}")
+        val mine = teamStrength(me); val theirs = teamStrength(opp)
+        val diff = mine - theirs
+        out.add("⚖ Fuerza: tú ${"%.1f".format(mine)} · ellos ${"%.1f".format(theirs)} → ${when { diff > 4 -> "eres claro favorito"; diff > 1 -> "eres ligero favorito"; diff > -1 -> "partido parejo"; diff > -4 -> "ellos son ligeros favoritos"; else -> "ellos son claros favoritos" }}")
+        val ok = opp.players.filter { it.available }
+        val star = opp.players.maxByOrNull { it.ovr }
+        if (star != null) out.add("⭐ Su mejor jugador: ${star.name} (${Spots.primary(star).label}, ${star.ovr})${if (!star.available) " · ${star.statusTag}" else ""}")
+        val sc = opp.players.maxByOrNull { it.goals }
+        if (sc != null && sc.goals > 0) out.add("⚽ Goleador: ${sc.name} con ${sc.goals}")
+        val out2 = opp.players.count { !it.available }
+        if (out2 > 0) out.add("🩹 Bajas del rival: $out2 (${opp.players.filter { !it.available }.sortedByDescending { it.ovr }.take(3).joinToString { it.name }})")
+        fun line(c: Club, pos: Pos, n: Int) = c.players.filter { it.pos == pos }.sortedByDescending { it.ovr }.take(n).map { it.ovr }.average().let { if (it.isNaN()) 0.0 else it }
+        val lines = listOf(Triple("defensa", line(me, Pos.DEF, 4), line(opp, Pos.DEF, 4)), Triple("medio campo", line(me, Pos.MID, 3), line(opp, Pos.MID, 3)), Triple("ataque", line(me, Pos.FWD, 3), line(opp, Pos.FWD, 3)))
+        val best = lines.maxByOrNull { it.second - it.third }!!; val worst = lines.minByOrNull { it.second - it.third }!!
+        if (best.second - best.third >= 2) out.add("✅ Ventaja en ${best.first} (${best.second.toInt()} vs ${best.third.toInt()}): explótala.")
+        if (worst.second - worst.third <= -2) out.add("⚠ Desventaja en ${worst.first} (${worst.second.toInt()} vs ${worst.third.toInt()}): refuérzala o cuídate.")
+        val conc = st?.let { if (it.won + it.drawn + it.lost > 0) it.ga.toDouble() / (it.won + it.drawn + it.lost) else 1.3 } ?: 1.3
+        val sco = st?.let { if (it.won + it.drawn + it.lost > 0) it.gf.toDouble() / (it.won + it.drawn + it.lost) else 1.3 } ?: 1.3
+        out.add("💡 " + when { conc >= 1.7 -> "Defiende mal (${"%.1f".format(conc)} goles en contra por partido): ataca con decisión."; sco >= 1.9 -> "Marca mucho (${"%.1f".format(sco)} por partido): no te descuides atrás."; ok.size < 11 -> "Llega con pocos jugadores disponibles."; else -> "Sin puntos débiles claros: mantén tu plan." })
+        return out
+    }
+
     // ------------------------------------------------------------------ retiros con homenaje
 
     private var legendsF: ArrayList<String>? = null
@@ -3999,7 +4078,11 @@ class Game(seed: Long) : Serializable {
 
     fun captainFactor(xi: List<Player>): Double {
         val cap = captain() ?: return 1.0
-        if (xi.none { it.id == cap.id }) return 1.0
+        if (xi.none { it.id == cap.id }) {
+            val v = vice() ?: return 1.0
+            if (xi.none { it.id == v.id }) return 1.0
+            return 1.0 + (leadership(v) - 50) / 50.0 * 0.002 - (if (v.moral < 45) 0.0015 else 0.0)
+        }
         var f = 1.0 + (leadership(cap) - 50) / 50.0 * 0.004
         if (cap.moral < 45) f -= 0.003
         return f

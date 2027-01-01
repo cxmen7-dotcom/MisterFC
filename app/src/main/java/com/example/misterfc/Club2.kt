@@ -141,11 +141,25 @@ fun MedicalPage(vm: GameViewModel, g: Game) {
                 Text("${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold)
                 Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.ovr} · ${g.injuryName(p)}", color = C.Dim, fontSize = 12.sp)
                 Text("🩹 ${p.injured} semana(s)${if (p.treated) " · ya tratado" else ""}", color = C.Red, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(g.injuryAdvice(p), color = C.Dim, fontSize = 11.sp)
             }
         }
         if (g.canTreat(p) || g.canSurgery(p)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
             if (g.canTreat(p)) Button(onClick = { vm.doAction { it.treatInjury(p.id) } }) { Text("💉 Tratar ${g.money(g.treatCost(p))}", fontSize = 12.sp) }
             if (g.canSurgery(p)) OutlinedButton(onClick = { vm.doAction { it.surgery(p.id) } }) { Text("🔪 Operar ${g.money(g.surgeryCost(p))}", fontSize = 12.sp) }
+        }
+    }
+    val recovering = c.players.filter { g.canRehab(it) }.sortedByDescending { it.recov }
+    if (recovering.isNotEmpty()) {
+        SectionTitle("Recuperándose (riesgo de recaída)")
+        for (p in recovering) Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold)
+                    Text(g.injuryAdvice(p), color = C.Gold, fontSize = 12.sp)
+                }
+                Button(onClick = { vm.doAction { it.rehab(p.id) } }) { Text("Rehabilitar ${g.money(g.rehabCost(p))}", fontSize = 11.sp) }
+            }
         }
     }
     SectionTitle("Riesgo de lesión")
@@ -206,6 +220,13 @@ fun LockerPage(vm: GameViewModel, g: Game) {
         Text("El capitán da un pequeño plus en el campo si juega (más cuanto mayor liderazgo) y ayuda a mediar en las peleas. Si está desanimado, resta.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         if (g.captainChosen()) TextButton(onClick = { g.clearCaptain(); vm.act { } }) { Text("Volver a capitán automático") }
     }
+    SectionTitle("Vicecapitán")
+    Panel {
+        val vc = g.vice()
+        if (vc != null) Text("V ${vc.name} · liderazgo ${g.leadership(vc)} · ${if (g.viceChosen()) "elegido por ti" else "automático"}", fontWeight = FontWeight.Bold)
+        Text("Toma el brazalete (con la mitad de efecto) cuando el capitán no juega por lesión, sanción o banquillo.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        if (g.viceChosen()) TextButton(onClick = { g.clearVice(); vm.act { } }) { Text("Volver a vicecapitán automático") }
+    }
     SectionTitle("Líderes del plantel")
     for (p in c.players.sortedByDescending { g.leadership(it) }.take(8)) Panel(onClick = { vm.doAction { it.setCaptain(p.id) } }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -215,10 +236,11 @@ fun LockerPage(vm: GameViewModel, g: Game) {
                 Text("${if (cap?.id == p.id) "© " else ""}${flagOf(p.nat)} ${p.name}", fontWeight = FontWeight.Bold)
                 Text("${com.example.misterfc.engine.Spots.primary(p).label} · ${p.ovr} · ${p.age} años · ánimo ${p.moral}", color = C.Dim, fontSize = 12.sp)
             }
+            if (cap?.id != p.id) TextButton(onClick = { vm.doAction { it.setVice(p.id) } }) { Text(if (g.vice()?.id == p.id) "V ✓" else "Vice", fontSize = 12.sp) }
             Text("${g.leadership(p)}", fontWeight = FontWeight.Black, fontSize = 18.sp, color = C.Gold)
         }
     }
-    Text("Toca a un jugador para nombrarlo capitán.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+    Text("Toca a un jugador para nombrarlo capitán, o usa «Vice» para el vicecapitán.", color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
 }
 
 // ================================================================ CLÁUSULAS DE VENTA

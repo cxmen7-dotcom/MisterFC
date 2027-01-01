@@ -385,3 +385,15 @@ fun HeroPage(vm: GameViewModel, g: Game) {
         Text("${s[3]} partidos · ${s[4]} goles · ${s[5]} asistencias", color = C.Dim, fontSize = 12.sp)
     }
 }
+
+
+/** Informe completo del próximo rival. */
+@Composable
+fun RivalReportPage(g: Game) {
+    val rr = g.rivalReport()
+    Panel {
+        Text("📋 Informe del rival", fontWeight = FontWeight.Black, fontSize = 16.sp)
+        if (rr.isEmpty()) Text("No hay próximo partido.", color = C.Dim, modifier = Modifier.padding(top = 4.dp))
+        for (line in rr) Text(line, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+    }
+}

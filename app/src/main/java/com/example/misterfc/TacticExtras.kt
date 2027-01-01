@@ -60,7 +60,7 @@ fun SetPiecesPanel(vm: GameViewModel, g: Game, locked: Boolean) {
                             SpotChip(p)
                             Spacer(Modifier.width(10.dp))
                             Text(p.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (!p.available) Text("🩹 ", fontSize = 13.sp)
+                            if (p.statusTag.isNotEmpty()) Text(p.statusTag + " ", fontSize = 11.sp, color = C.Red)
                             Text("${SetPieces.skill(p, k)}", fontWeight = FontWeight.Black, color = C.Gold)
                         }
                     }

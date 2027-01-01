@@ -338,6 +338,11 @@ private fun PreviewDialog(g: Game, opp: Club, oppRank: Int, myRank: Int, onClose
                 val out = me.players.count { !it.available }
                 if (out > 0) Text("Tienes $out baja(s) en tu plantilla.", color = C.Gold, fontSize = 13.sp,
                     modifier = Modifier.padding(top = 8.dp))
+                val rr = g.rivalReport()
+                if (rr.size > 1) {
+                    Text("📋 Informe del rival", fontWeight = FontWeight.Black, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+                    for (line in rr.drop(1)) Text(line, color = C.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                }
             }
         }
     )
@@ -460,6 +465,7 @@ private fun PlayerCard(g: Game, p: Player, inXI: Boolean, onClick: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (p.injured > 0) Tag("🩹 ${g.injuryName(p)} · ${p.injured} sem.", Color(0x33E5484D), C.Red)
+                else if (p.recov > 0) Tag("⚠ Riesgo de recaída", Color(0x33F5B83D), C.Gold)
                 if (p.suspended > 0) Tag("🟥 Sancionado ${p.suspended}", Color(0x33E5484D), C.Red)
                 if (p.contract <= 1) Tag("Contrato ${p.contract}t", Color(0x33F5B83D), C.Gold)
             }
