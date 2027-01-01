@@ -33,6 +33,10 @@ class ForeignLeague(val countryId: Int, startSeason: Int, pack: List<List<PackCl
     val sc = IntArray(N * 3)
     /** "temporada|división|campeón|subcampeón|goleador|goles" */
     val hist = ArrayList<String>()
+    /** Historial de la copa nacional: "temporada|campeón|finalista|resultado". Nulo en partidas antiguas. */
+    private var cupHistF: ArrayList<String>? = null
+    fun cupHist(): List<String> = cupHistF ?: emptyList()
+
     /** Cambios de división de la última temporada cerrada. */
     val moves = ArrayList<String>()
 
@@ -114,8 +118,32 @@ class ForeignLeague(val countryId: Int, startSeason: Int, pack: List<List<PackCl
 
     private fun pick(r: java.util.Random): Int { val x = r.nextDouble(); return if (x < 0.5) 0 else if (x < 0.8) 1 else 2 }
 
+    /** Copa nacional: eliminatoria de 16 equipos (toda la 1ª división y los 6 mejores de la 2ª). */
+    private fun playCup() {
+        val rc = java.util.Random(countryId * 15485863L + season * 49979687L)
+        var alive = ArrayList<Int>(table(1) + table(2).take(6)).also { it.shuffle(rc) }
+        var finalTxt = ""; var runner = -1
+        while (alive.size > 1) {
+            val next = ArrayList<Int>()
+            for (i in 0 until alive.size / 2) {
+                val a = alive[2 * i]; val b = alive[2 * i + 1]
+                val diff = str[a] - str[b]
+                val ga = poisson(rc, 1.3 * exp(0.045 * diff)); val gb = poisson(rc, 1.3 * exp(-0.045 * diff))
+                var pen = ""
+                val win = if (ga != gb) (if (ga > gb) a else b) else { pen = " (pen.)"; if (rc.nextDouble() < 0.5 + diff * 0.004) a else b }
+                next.add(win)
+                if (alive.size == 2) { runner = if (win == a) b else a; finalTxt = "$ga-$gb$pen" }
+            }
+            alive = next
+        }
+        val l = cupHistF ?: ArrayList<String>().also { cupHistF = it }
+        l.add("$season|${names[alive[0]]}|${names.getOrElse(runner) { "-" }}|$finalTxt")
+        while (l.size > 40) l.removeAt(0)
+    }
+
     private fun closeSeason() {
         moves.clear()
+        playCup()
         for (t in 1..4) {
             val tb = table(t)
             val top = topScorers(t, 1).firstOrNull()

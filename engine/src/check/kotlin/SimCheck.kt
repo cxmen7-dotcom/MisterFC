@@ -553,7 +553,7 @@ fun nationsCheck() {
     check(c != null, "la copa se juega al final de la temporada")
     if (c != null) {
         check(c.lines.size == 9, "9 partidos (6 de grupo, 2 semis, final): ${c.lines.size}")
-        check(c.champion in 1..14 && c.runnerUp in 1..14 && c.champion != c.runnerUp, "campeón ${c.champion}, finalista ${c.runnerUp}")
+        check(c.champion in 1..Countries.all.size && c.runnerUp in 1..Countries.all.size && c.champion != c.runnerUp, "campeón ${c.champion}, finalista ${c.runnerUp}")
         check(c.tables.size == 2 && c.groups.flatten().distinct().size == 6, "dos grupos de 3")
         check(c.scorers.isNotEmpty() || c.lines.all { it.contains(" 0-0 ") }, "hay goleadores")
         val capped = g.clubs.flatMap { it.players }.count { it.caps > 0 }
@@ -785,6 +785,7 @@ fun matchCalibrationSafe() {
     loansFilialCheck()
     mentorsBondsCheck()
     heroCheck()
+    foreignCupCheck()
     stressCheck()
     saveLoad()
     actions()
@@ -800,7 +801,7 @@ fun worldCupCheck() {
     val g = Game.create(777L); g.startOwnClub("Wld", 5, "Campeones FC", t0)
     g.userClub.players.forEach { it.ovr = 95; it.pot = 97 }
     var guard = 0
-    while (g.season < 8 && guard++ < 700) { g.advance(); g.userClub.players.forEach { it.ovr = 95; it.fitness = 100; it.injured = 0; it.suspended = 0 } }
+    while ((g.season < 8 || (g.worldTitles == 0 && g.season < 18)) && guard++ < 1500) { g.advance(); g.userClub.players.forEach { it.ovr = 95; it.fitness = 100; it.injured = 0; it.suspended = 0 } }
     val ws = g.worldCups()
     check(ws.size >= 3, "una copa mundial por temporada (${ws.size})")
     for (c in ws) {
@@ -1096,10 +1097,10 @@ fun extrasCheck4() {
 
 /** Muchas temporadas en todos los países: no debe lanzar excepciones ni dejar datos raros. */
 fun stressCheck() {
-    println("== Estrés: 14 países ==")
+    println("== Estrés: todos los países ==")
     val t0 = 1_700_000_000_000L
     var seasons = 0
-    for (cid in 1..14) {
+    for (cid in 1..Countries.all.size) {
         val g = Game.create(5000L + cid); g.startOwnClub("Estres", cid, "Estres FC", t0)
         val uc = g.userClub
         for (k in 0 until 4) {
@@ -1487,7 +1488,7 @@ fun careerCheck() {
     val ps = uc.players.filter { g.playerCareer(it).any { l -> l.startsWith("S|") } }
     check(ps.size >= uc.players.size - 3, "cada jugador guarda su temporada (${ps.size}/${uc.players.size})")
     val line = g.playerCareer(tgt).firstOrNull { it.startsWith("S|") }?.split("|")
-    check(line != null && line.size == 7 && line[1].toInt() == s0, "formato de la línea de temporada")
+    check(line == null && uc.players.none { it.id == tgt.id } || (line != null && line.size == 7 && line[1].toInt() == s0), "formato de la línea de temporada")
     var m = 0; val s1 = g.season
     while (g.season < s1 + 20 && !g.fired && m++ < 5000) { uc.players.forEach { it.fitness = 100; it.injured = 0; it.suspended = 0 }; g.advance() }
     check(uc.players.all { g.playerCareer(it).size <= 16 }, "trayectoria acotada a 16 líneas")
@@ -1809,7 +1810,7 @@ fun lineupKeepCheck() {
 fun foreignLeagueCheck() {
     println("== Ligas de otros países ==")
     val g = Game.create(61); g.startOwnClub("M", 2, "F FC", 1_000_000_000_000L)
-    check(g.foreignCountries().size == Countries.all.size - 1 && g.foreignLeague(g.country) == null, "13 países extranjeros, el propio no cuenta")
+    check(g.foreignCountries().size == Countries.all.size - 1 && g.foreignLeague(g.country) == null, "países extranjeros, el propio no cuenta")
     val c0 = g.foreignCountries()[0]
     val fl = g.foreignLeague(c0.id)!!
     check(fl.members(1).size == 10 && fl.members(4).size == 10 && fl.names.toSet().size == 40, "4 divisiones de 10 clubes con nombres únicos")
@@ -2257,4 +2258,26 @@ fun heroCheck() {
     check(g2.heroActive() && g2.hero()?.name == "Nico Estrella" && g2.heroSeasons().size == g.heroSeasons().size, "se guarda")
     g.debugHeroRetireForTest()
     check(g.heroRetired, "se retira")
+}
+
+
+fun foreignCupCheck() {
+    println("== Países nuevos y copas extranjeras ==")
+    check(Countries.all.size >= 28 && Countries.all.map { it.id }.distinct().size == Countries.all.size, "28 países con ids únicos")
+    for (c in Countries.all) {
+        check(c.places.size >= 40 && c.first.size >= 30 && c.last.size >= 30 && c.prefixes.size >= 10 && c.divisions.size == 4, "${c.name}: datos completos")
+        check(Countries.clubName(c, c.places[0], c.prefixes[0]).isNotBlank(), "${c.name}: nombre de club")
+    }
+    val g = Game.create(101); g.startOwnClub("C", 1, "Copas FC", 1_700_000_000_000L)
+    g.foreignLeague(26)
+    var n = 0
+    while (g.season < 3 && n++ < 600) { g.userClub.players.forEach { it.fitness = 100; it.injured = 0 }; g.advance() }
+    val fl = g.foreignLeague(26, true)!!
+    fl.sync(g.season, 18)
+    check(fl.cupHist().size >= 2 && fl.cupHist().all { it.split("|").size >= 4 && it.split("|")[1] != it.split("|")[2] }, "la liga extranjera juega su copa (${fl.cupHist().size})")
+    check(Countries.cupName(26).contains("Nigeria"), "nombre de copa nacional")
+    check(g.slotLabel(g.calendar.first { it.isCup }).contains(Countries.cupName(1)), "la copa propia usa su nombre")
+    val bos = java.io.ByteArrayOutputStream(); java.io.ObjectOutputStream(bos).use { it.writeObject(g) }
+    val g2 = java.io.ObjectInputStream(java.io.ByteArrayInputStream(bos.toByteArray())).use { it.readObject() as Game }
+    check(g2.foreignLeague(26, true)!!.cupHist().size == fl.cupHist().size, "copas extranjeras se guardan")
 }

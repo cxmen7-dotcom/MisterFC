@@ -503,7 +503,7 @@ class Game(seed: Long) : Serializable {
         )
     }
 
-    fun slotLabel(s: Slot): String = if (s.isCup) "Copa · " + Cup.roundNames[s.round] else "Liga · Jornada ${s.round + 1}"
+    fun slotLabel(s: Slot): String = if (s.isCup) Countries.cupName(country) + " · " + Cup.roundNames[s.round] else "Liga · Jornada ${s.round + 1}"
 
     fun currentSlotLabel(): String = if (slotIndex < calendar.size) slotLabel(calendar[slotIndex]) else "Fin de temporada"
 
@@ -4604,7 +4604,7 @@ class Game(seed: Long) : Serializable {
             val l = ArrayList<TrophyWin>()
             for (s in history) {
                 if (s.champion == userClub.name) l.add(trophyOfLeague(s.tier, s.season, s.prize.toLong()))
-                if (s.cupResult.startsWith("¡Campe")) l.add(TrophyWin(2, "Campeón de Copa", "Copa del país", s.season, 0L))
+                if (s.cupResult.startsWith("¡Campe")) l.add(TrophyWin(2, "Campeón de Copa", Countries.cupName(country), s.season, 0L))
             }
             trophiesF = l
         }
@@ -4736,7 +4736,7 @@ class Game(seed: Long) : Serializable {
         val used = HashSet<String>(clubs.map { it.name })
         val teams = ArrayList<IT>()
         teams.add(IT(champ, flagHome))
-        val others = Countries.all.filter { it.id != country }
+        val others = Countries.all.filter { it.id != country }.shuffled(java.util.Random(season * 104729L + country)).take(13)
         for ((i, c) in others.withIndex()) {
             val offset = java.util.Random(c.id * 7919L + 2).nextGaussian() * 2.0
             val fl = foreignLeague(c.id, true)

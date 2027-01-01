@@ -22,7 +22,7 @@ class Country(
 private fun l(s: String): List<String> = s.split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
 object Countries {
-    val all: List<Country> = listOf(
+    private val base: List<Country> = listOf(
         Country(
             1, "Colombia", "🇨🇴", "Liga Colombiana", listOf("Primera A", "Primera B", "Segunda", "Tercera"),
             "Talento, garra y mucha pasión", false,
@@ -136,6 +136,11 @@ object Countries {
             l("Martin,Bernard,Dubois,Thomas,Robert,Richard,Petit,Durand,Leroy,Moreau,Simon,Laurent,Lefebvre,Michel,Garcia,David,Bertrand,Roux,Vincent,Fournier,Morel,Girard,André,Mercier,Dupont,Lambert,Bonnet,François,Martinez,Legrand,Garnier,Faure,Rousseau,Blanc,Guérin,Muller,Henry,Roussel,Nicolas,Perrin")
         )
     )
+
+    val all: List<Country> = base + CountriesMore.list
+
+    /** Nombre de la copa nacional de cada país. */
+    fun cupName(id: Int): String = "Copa de " + (get(id)?.name ?: "la liga")
 
     fun get(id: Int): Country? = all.firstOrNull { it.id == id }
     fun flag(id: Int): String = get(id)?.flag ?: ""

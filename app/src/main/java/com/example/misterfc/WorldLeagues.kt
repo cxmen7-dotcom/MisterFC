@@ -84,6 +84,17 @@ fun ForeignLeaguesPanel(g: Game) {
                 SectionTitle("Cambios de división de la última temporada")
                 Panel { for (m in fl.moves) Text(m, fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp)) }
             }
+            if (tier == 1) {
+                val cups = fl.cupHist().map { it.split("|") }.filter { it.size >= 4 }.reversed()
+                SectionTitle("🏆 ${com.example.misterfc.engine.Countries.cupName(co.id)}")
+                Panel {
+                    if (cups.isEmpty()) Text("Todavía no se ha jugado ninguna final.", color = C.Dim, fontSize = 13.sp)
+                    for (r in cups) Column(Modifier.padding(vertical = 4.dp)) {
+                        Text("T${r[0]} · 🏆 ${r[1]}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Final ante ${r[2]} · ${r[3]}", color = C.Dim, fontSize = 11.sp)
+                    }
+                }
+            }
             SectionTitle("Campeones · ${co.divisions.getOrNull(tier - 1) ?: "División $tier"}")
             Panel {
                 if (rows.isEmpty()) Text("Todavía no ha terminado ninguna temporada.", color = C.Dim, fontSize = 13.sp)
