@@ -3,43 +3,106 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0c11">
 <title>Next Legend · Consola de eventos</title>
 <style>
-  :root{--bg:#0b0d12;--card:#16181f;--hi:#1f222b;--line:#2a2e39;--acc:#3ddc97;--gold:#f5b83d;--dim:#8b91a0;--txt:#f2f4f8;--red:#e5484d}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px 16px 60px;max-width:720px;margin-inline:auto}
-  h1{font-size:26px;margin:8px 0 2px}
-  h2{font-size:17px;margin:22px 0 8px}
-  p.sub{color:var(--dim);margin:0 0 12px}
-  .card{background:var(--card);border-radius:20px;padding:14px;margin:8px 0}
-  label{display:block;color:var(--dim);font-size:13px;margin:10px 0 4px}
-  input,select,textarea{width:100%;background:var(--hi);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit}
-  textarea{min-height:64px;resize:vertical}
-  .row{display:flex;gap:8px;flex-wrap:wrap}
-  .row>*{flex:1 1 140px}
-  button{background:var(--hi);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer}
-  button.primary{background:var(--acc);color:#05120c;border-color:var(--acc)}
-  button.danger{color:var(--red)}
-  button:disabled{opacity:.5}
-  .chips{display:flex;gap:8px;flex-wrap:wrap}
-  .chips button{font-size:14px;padding:9px 12px;border-radius:50px}
-  .ev h3{margin:0;font-size:16px}
-  .tag{display:inline-block;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700;margin-right:6px}
-  .on{background:#173b2d;color:var(--acc)} .soon{background:#3a2c10;color:var(--gold)} .off{background:var(--hi);color:var(--dim)}
+  :root{
+    --bg:#0a0c11;--bg2:#10131a;--card:#151821;--hi:#1d212c;--line:#272c39;
+    --acc:#3ddc97;--acc2:#2bb8d6;--gold:#f5b83d;--red:#ef5358;--violet:#9b7bff;--blue:#4c9bff;--pink:#ff6fa8;
+    --dim:#8b92a3;--txt:#f3f5fa;--r:18px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:radial-gradient(1200px 500px at 50% -120px,#14302a 0%,transparent 70%),var(--bg);color:var(--txt);
+    font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:0 16px 120px;max-width:760px;margin-inline:auto}
+  /* cabecera */
+  header{display:flex;align-items:center;gap:12px;padding:22px 0 8px}
+  .logo{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:grid;place-items:center;font-size:24px;box-shadow:0 6px 24px #3ddc9733}
+  header h1{font-size:20px;margin:0;letter-spacing:-.3px;white-space:nowrap}
+  header>div:nth-child(2){min-width:0}
+  header p{margin:2px 0 0;color:var(--dim);font-size:12px;white-space:nowrap}
+  .pill{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;padding:7px 10px;border-radius:50px;background:var(--hi);color:var(--dim);border:1px solid var(--line);cursor:pointer;white-space:nowrap}
+  .pill i{width:8px;height:8px;border-radius:50%;background:var(--red);display:block}
+  .pill.ok{color:var(--acc)} .pill.ok i{background:var(--acc);box-shadow:0 0 10px var(--acc)}
+  /* tarjetas */
+  .card{background:var(--card);border:1px solid #1e2330;border-radius:var(--r);padding:16px;margin:10px 0}
+  h2{font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:var(--dim);margin:28px 4px 8px;display:flex;align-items:center;gap:8px}
+  h2::after{content:"";flex:1;height:1px;background:var(--line)}
   .dim{color:var(--dim);font-size:13px}
-  #msg{position:sticky;bottom:10px;margin-top:14px;padding:12px;border-radius:14px;display:none;font-weight:600}
-  #msg.ok{display:block;background:#173b2d;color:var(--acc)} #msg.err{display:block;background:#3b1a1c;color:#ff8a8e}
-  details summary{cursor:pointer;color:var(--dim)}
-  ol{padding-left:20px;color:var(--dim);font-size:14px}
+  /* estadísticas */
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 4px}
+  .stat{background:var(--card);border:1px solid #1e2330;border-radius:16px;padding:12px 14px}
+  .stat b{display:block;font-size:26px;letter-spacing:-.5px}
+  .stat span{font-size:12px;color:var(--dim);font-weight:600}
+  .stat.a b{color:var(--acc)} .stat.s b{color:var(--gold)} .stat.o b{color:var(--dim)}
+  /* formularios */
+  label{display:block;color:var(--dim);font-size:12px;font-weight:600;margin:14px 0 6px}
+  input,select,textarea{width:100%;background:var(--hi);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;outline:none;transition:border-color .15s,box-shadow .15s}
+  input:focus,select:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px #3ddc9722}
+  textarea{min-height:70px;resize:vertical}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .row>*{flex:1 1 140px;min-width:0}
+  button{background:var(--hi);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;transition:transform .08s,background .15s}
+  button:active{transform:scale(.97)}
+  button.primary{background:linear-gradient(135deg,var(--acc),#28c58a);color:#04130c;border-color:transparent;box-shadow:0 6px 20px #3ddc9730}
+  button.ghost{background:transparent}
+  button:disabled{opacity:.45;box-shadow:none;cursor:default}
+  /* atajos */
+  .presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .preset{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:12px;border-radius:14px;background:var(--hi);border:1px solid var(--line);position:relative;overflow:hidden}
+  .preset::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--c,var(--acc))}
+  .preset .ic{font-size:22px}
+  .preset b{font-size:13px}
+  .preset small{color:var(--dim);font-size:11px;font-weight:500}
+  .dur{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .dur button{padding:8px 12px;font-size:13px;border-radius:50px}
+  /* eventos */
+  .ev{position:relative;overflow:hidden;padding-left:20px}
+  .ev::before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:var(--c,var(--acc))}
+  .ev.finished{opacity:.6}
+  .ev .top{display:flex;align-items:flex-start;gap:12px}
+  .ev .badge{width:44px;height:44px;border-radius:14px;background:color-mix(in srgb,var(--c,var(--acc)) 18%,transparent);display:grid;place-items:center;font-size:22px;flex:none}
+  .ev h3{margin:0;font-size:16px;line-height:1.25}
+  .ev .meta{color:var(--dim);font-size:12.5px;margin-top:3px}
+  .ev .fx{margin-top:8px;font-weight:700;font-size:14px;color:var(--c,var(--acc))}
+  .ev .msgtxt{margin-top:4px;color:var(--dim);font-size:13px}
+  .chip{display:inline-block;border-radius:50px;padding:3px 10px;font-size:11px;font-weight:800;letter-spacing:.3px}
+  .chip.on{background:#173b2d;color:var(--acc)} .chip.soon{background:#3a2c10;color:var(--gold)} .chip.off{background:var(--hi);color:var(--dim)}
+  .bar{height:5px;border-radius:5px;background:var(--hi);margin-top:12px;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));border-radius:5px}
+  .x{margin-left:auto;background:transparent;border:0;color:var(--dim);font-size:18px;padding:4px 8px;border-radius:10px}
+  .x:hover{color:var(--red);background:#ef535818}
+  .empty{text-align:center;padding:26px 16px;color:var(--dim)}
+  .empty .big{font-size:34px;display:block;margin-bottom:6px}
+  /* conexión */
+  details summary{cursor:pointer;font-weight:700;list-style:none;display:flex;align-items:center;gap:8px}
+  details summary::-webkit-details-marker{display:none}
+  details summary::after{content:"▾";margin-left:auto;color:var(--dim)}
+  ol{padding-left:20px;color:var(--dim);font-size:13.5px;margin:14px 0 0}
+  ol li{margin:5px 0}
+  /* barra inferior */
+  .bottom{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(0deg,var(--bg) 60%,transparent);z-index:5}
+  .bottom .in{max-width:760px;margin:auto;display:flex;align-items:center;gap:12px;background:#151821f2;border:1px solid var(--line);border-radius:20px;padding:10px 10px 10px 16px;backdrop-filter:blur(10px)}
+  .bottom .st{font-size:13px;font-weight:700;color:var(--dim);flex:1}
+  .bottom .st.dirty{color:var(--gold)}
+  /* aviso */
+  #msg{position:fixed;left:16px;right:16px;bottom:96px;max-width:728px;margin:auto;padding:13px 16px;border-radius:14px;font-weight:700;z-index:9;display:none;box-shadow:0 10px 30px #0008}
+  #msg.ok{display:block;background:#173b2d;color:var(--acc);border:1px solid #2a6e52}
+  #msg.err{display:block;background:#3b1a1c;color:#ff9a9e;border:1px solid #7a2f33}
+  .hint{background:#101a16;border:1px solid #1d3a2e;color:#9ad9bd;border-radius:12px;padding:10px 12px;font-size:12.5px;margin-top:12px}
+  @media(min-width:640px){.stats{gap:14px}}
 </style>
 </head>
 <body>
-<h1>🎮 Consola de eventos</h1>
-<p class="sub">Controla los eventos de Next Legend (doble experiencia, taquilla, fichajes…). Los jugadores los reciben cuando abren el juego con internet.</p>
+<header>
+  <div class="logo">🎮</div>
+  <div><h1>Consola de eventos</h1><p>Next Legend</p></div>
+  <button class="pill" id="connPill" type="button"><i></i><span id="connState">Sin conectar</span></button>
+</header>
 
-<div class="card">
+<div class="card" id="connCard" style="display:none">
   <details id="conn">
-    <summary><b>Conexión</b> <span id="connState" class="dim"></span></summary>
+    <summary>🔌 Conexión con GitHub</summary>
     <label>Token de GitHub (solo se guarda en este navegador)</label>
     <input id="token" type="password" placeholder="github_pat_…" autocomplete="off">
     <div class="row">
@@ -47,7 +110,7 @@
       <div><label>Repositorio</label><input id="repo"></div>
       <div><label>Rama</label><input id="branch"></div>
     </div>
-    <div class="row" style="margin-top:12px"><button class="primary" id="btnConnect">Conectar y cargar eventos</button></div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="btnConnect">Conectar y cargar eventos</button></div>
     <ol>
       <li>En GitHub: <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>.</li>
       <li>En <i>Repository access</i> elige <b>Only select repositories</b> y marca solo <b>MisterFC</b>.</li>
@@ -57,22 +120,29 @@
   </details>
 </div>
 
+<div class="stats">
+  <div class="stat a"><b id="sA">0</b><span>🟢 Activos</span></div>
+  <div class="stat s"><b id="sS">0</b><span>🕒 Próximos</span></div>
+  <div class="stat o"><b id="sO">0</b><span>✔ Terminados</span></div>
+</div>
+
 <h2>Eventos</h2>
 <div id="list"></div>
-<div class="row"><button id="btnClean">Quitar los terminados</button></div>
+<div class="row" style="margin-top:8px"><button class="ghost" id="btnClean">🧹 Quitar los terminados</button></div>
 
 <h2>Nuevo evento</h2>
 <div class="card">
-  <div class="dim">Atajos:</div>
-  <div class="chips" style="margin-top:6px">
-    <button data-p="xp">⚡ Doble XP 24 h</button>
-    <button data-p="gate">🎟 Taquilla ×2 · 48 h</button>
-    <button data-p="prize">🏆 Premios ×2 · 24 h</button>
-    <button data-p="transfer">🏷 Fichajes −30% · 12 h</button>
-    <button data-p="ann">📢 Anuncio · 24 h</button>
-    <button data-p="gift">🎁 Regalo de dinero · 7 días</button>
-    <button data-p="gplayer">⭐ Jugador especial · 7 días</button>
+  <div class="dim" style="margin-bottom:10px">Elige un atajo para rellenar todo y ajusta lo que quieras:</div>
+  <div class="presets">
+    <button class="preset" data-p="xp" style="--c:var(--violet)"><span class="ic">⚡</span><b>Doble XP</b><small>24 h · entrenamiento</small></button>
+    <button class="preset" data-p="gate" style="--c:var(--blue)"><span class="ic">🎟</span><b>Taquilla ×2</b><small>48 h · estadios llenos</small></button>
+    <button class="preset" data-p="prize" style="--c:var(--gold)"><span class="ic">🏆</span><b>Premios ×2</b><small>24 h · liga y copa</small></button>
+    <button class="preset" data-p="transfer" style="--c:var(--acc2)"><span class="ic">🏷</span><b>Fichajes −30%</b><small>12 h · rebajas</small></button>
+    <button class="preset" data-p="ann" style="--c:var(--dim)"><span class="ic">📢</span><b>Anuncio</b><small>24 h · sin efecto</small></button>
+    <button class="preset" data-p="gift" style="--c:var(--pink)"><span class="ic">🎁</span><b>Regalo de dinero</b><small>7 días</small></button>
+    <button class="preset" data-p="gplayer" style="--c:var(--gold)"><span class="ic">⭐</span><b>Jugador especial</b><small>7 días</small></button>
   </div>
+
   <label>Tipo</label>
   <select id="type">
     <option value="training_xp">⚡ Experiencia de entrenamiento (multiplicador)</option>
@@ -83,9 +153,10 @@
     <option value="gift_money">🎁 Regalo de dinero a un jugador</option>
     <option value="gift_player">⭐ Regalar un jugador especial</option>
   </select>
-  <label>Título</label><input id="title" maxlength="60">
-  <label>Mensaje (opcional)</label><textarea id="message" maxlength="140"></textarea>
+  <label>Título</label><input id="title" maxlength="60" placeholder="Ej: Fin de semana de estadios llenos">
+  <label>Mensaje (opcional)</label><textarea id="message" maxlength="140" placeholder="Lo verán los jugadores en el juego"></textarea>
   <div id="multBox"><label id="multLabel">Multiplicador (2 = doble)</label><input id="mult" type="number" step="0.1" value="2"></div>
+
   <div id="giftBox" style="display:none">
     <div id="amountBox">
       <label>Cantidad de dinero (€, máximo 10.000.000)</label><input id="amount" type="number" step="1000" min="1" value="50000">
@@ -99,7 +170,12 @@
             <option value="4">🇧🇷 Brasil</option><option value="5">🇪🇸 España</option><option value="6">🇬🇧 Inglaterra</option>
             <option value="7">🇺🇾 Uruguay</option><option value="8">🇨🇱 Chile</option><option value="9">🇵🇪 Perú</option>
             <option value="10">🇪🇨 Ecuador</option><option value="11">🇵🇹 Portugal</option><option value="12">🇮🇹 Italia</option>
-            <option value="13">🇩🇪 Alemania</option><option value="14">🇫🇷 Francia</option>
+            <option value="13">🇩🇪 Alemania</option><option value="14">🇫🇷 Francia</option><option value="15">🇳🇱 Países Bajos</option>
+            <option value="16">🇧🇪 Bélgica</option><option value="17">🇹🇷 Turquía</option><option value="18">🇵🇾 Paraguay</option>
+            <option value="19">🇻🇪 Venezuela</option><option value="20">🇧🇴 Bolivia</option><option value="21">🇨🇷 Costa Rica</option>
+            <option value="22">🇺🇸 Estados Unidos</option><option value="23">🇯🇵 Japón</option><option value="24">🇰🇷 Corea del Sur</option>
+            <option value="25">🇲🇦 Marruecos</option><option value="26">🇳🇬 Nigeria</option><option value="27">🇵🇱 Polonia</option>
+            <option value="28">🇪🇬 Egipto</option>
           </select></div>
         <div><label>Posición</label>
           <select id="ppos">
@@ -114,21 +190,30 @@
         <div><label>Media (20–99)</label><input id="povr" type="number" min="20" max="99" value="75"></div>
         <div><label>Potencial (20–99)</label><input id="ppot" type="number" min="20" max="99" value="90"></div>
       </div>
-      <div class="dim">Su sueldo semanal lo calcula el juego según su media: un jugador muy bueno cobra mucho. Si la plantilla del jugador está llena (30), se une cuando libere un hueco.</div>
+      <div class="hint">Su sueldo semanal lo calcula el juego según su media: un jugador muy bueno cobra mucho. Si la plantilla del jugador está llena (30), se une cuando libere un hueco.</div>
     </div>
     <label>Código del jugador (déjalo vacío para regalar a todos)</label><input id="target" maxlength="8" placeholder="Ej: K7M2QX" autocapitalize="characters">
-    <div class="dim">El jugador ve su código en el juego: Más → «Código, copia y carrera». Cada regalo se cobra una sola vez, al abrir el juego con internet dentro de las fechas.</div>
+    <div class="hint">El jugador ve su código en el juego: Más → «Código, copia y carrera». Cada regalo se cobra una sola vez, al abrir el juego con internet dentro de las fechas.</div>
   </div>
+
   <div class="row">
     <div><label>Empieza</label><input id="start" type="datetime-local"></div>
     <div><label>Termina</label><input id="end" type="datetime-local"></div>
   </div>
-  <div class="row" style="margin-top:12px"><button id="btnAdd">➕ Agregar a la lista</button></div>
+  <div class="dur" id="dur">
+    <button type="button" data-h="6">6 h</button><button type="button" data-h="12">12 h</button><button type="button" data-h="24">1 día</button>
+    <button type="button" data-h="48">2 días</button><button type="button" data-h="168">1 semana</button><button type="button" data-h="720">1 mes</button>
+  </div>
+  <div class="row" style="margin-top:18px"><button class="primary" id="btnAdd">➕ Agregar a la lista</button></div>
 </div>
 
-<div class="row" style="margin-top:16px"><button class="primary" id="btnSave" disabled>💾 Guardar y publicar</button></div>
-<p class="dim">Al guardar, el cambio queda en tu repositorio. Los celulares lo reciben en unos minutos (GitHub guarda una copia temporal de hasta 5 min).</p>
+<p class="dim" style="margin:14px 4px">Al guardar, el cambio queda en tu repositorio. Los celulares lo reciben en unos minutos (GitHub guarda una copia temporal de hasta 5 min).</p>
 <div id="msg"></div>
+
+<div class="bottom"><div class="in">
+  <div class="st" id="saveState">Todo guardado</div>
+  <button class="primary" id="btnSave" disabled>💾 Guardar y publicar</button>
+</div></div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -141,8 +226,10 @@ const cfg = {
 let events = [], sha = null, dirty = false;
 
 $('#token').value = cfg.token; $('#owner').value = cfg.owner; $('#repo').value = cfg.repo; $('#branch').value = cfg.branch;
-if (!cfg.token) $('#conn').open = true;
+if (!cfg.token) { $('#connCard').style.display = 'block'; $('#conn').open = true; }
+$('#connPill').onclick = () => { const c = $('#connCard'); c.style.display = c.style.display === 'none' ? 'block' : 'none'; $('#conn').open = c.style.display === 'block'; };
 
+function setConn(ok, text) { $('#connPill').classList.toggle('ok', ok); $('#connState').textContent = text; }
 function say(text, ok = true) {
   const m = $('#msg'); m.textContent = text; m.className = ok ? 'ok' : 'err';
   clearTimeout(say.t); say.t = setTimeout(() => { m.className = ''; }, 6000);
@@ -152,7 +239,10 @@ const headers = () => ({ 'Authorization': 'Bearer ' + cfg.token, 'Accept': 'appl
 const b64enc = s => btoa(unescape(encodeURIComponent(s)));
 const b64dec = s => decodeURIComponent(escape(atob(s.replace(/\n/g, ''))));
 
-function setDirty(v) { dirty = v; $('#btnSave').disabled = !v || !cfg.token; }
+function setDirty(v) {
+  dirty = v; $('#btnSave').disabled = !v || !cfg.token;
+  const s = $('#saveState'); s.textContent = v ? '● Cambios sin publicar' : 'Todo guardado'; s.className = 'st' + (v ? ' dirty' : '');
+}
 
 async function load() {
   cfg.token = $('#token').value.trim(); cfg.owner = $('#owner').value.trim();
@@ -162,18 +252,18 @@ async function load() {
   if (!cfg.token) { say('Pega tu token de GitHub primero.', false); return; }
   try {
     const r = await fetch(api('events.json') + '?ref=' + encodeURIComponent(cfg.branch), { headers: headers(), cache: 'no-store' });
-    if (r.status === 404) { events = []; sha = null; render(); setDirty(false); $('#connState').textContent = '· conectado (archivo nuevo)'; say('Conectado. Aún no hay eventos.'); return; }
-    if (r.status === 401 || r.status === 403) { say('El token no es válido o no tiene permiso sobre el repositorio.', false); return; }
+    if (r.status === 404) { events = []; sha = null; render(); setDirty(false); setConn(true, 'Conectado (archivo nuevo)'); say('Conectado. Aún no hay eventos.'); return; }
+    if (r.status === 401 || r.status === 403) { setConn(false, 'Token inválido'); say('El token no es válido o no tiene permiso sobre el repositorio.', false); return; }
     if (!r.ok) { say('Error de GitHub: ' + r.status, false); return; }
     const j = await r.json();
     sha = j.sha;
     const data = JSON.parse(b64dec(j.content));
     events = Array.isArray(data.events) ? data.events : [];
     render(); setDirty(false);
-    $('#connState').textContent = '· conectado';
-    $('#conn').open = false;
+    setConn(true, 'Conectado');
+    $('#connCard').style.display = 'none'; $('#conn').open = false;
     say('Eventos cargados (' + events.length + ').');
-  } catch (e) { say('No se pudo conectar: ' + e.message, false); }
+  } catch (e) { setConn(false, 'Sin conexión'); say('No se pudo conectar: ' + e.message, false); }
 }
 
 async function save() {
@@ -186,7 +276,7 @@ async function save() {
   $('#btnSave').disabled = true;
   try {
     const r = await fetch(api('events.json'), { method: 'PUT', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (r.status === 409 || r.status === 422) { say('El archivo cambió desde otro lugar. Pulsa «Conectar y cargar» y vuelve a intentar.', false); setDirty(true); return; }
+    if (r.status === 409 || r.status === 422) { say('El archivo cambió desde otro lugar. Pulsa el estado de conexión, «Conectar y cargar» y vuelve a intentar.', false); setDirty(true); return; }
     if (!r.ok) { say('No se pudo guardar (' + r.status + '). Revisa el permiso «Contents: Read and write».', false); setDirty(true); return; }
     const j = await r.json(); sha = j.content.sha;
     setDirty(false); say('✔ Publicado. Los jugadores lo recibirán en unos minutos.');
@@ -194,8 +284,8 @@ async function save() {
 }
 
 const TYPE = {
-  training_xp: ['⚡', 'Entrenamiento'], gate_income: ['🎟', 'Taquilla'], prize_money: ['🏆', 'Premios'],
-  transfer_discount: ['🏷', 'Fichajes'], announcement: ['📢', 'Anuncio'], gift_money: ['🎁', 'Regalo'], gift_player: ['⭐', 'Jugador especial']
+  training_xp: ['⚡', 'Entrenamiento', '#9b7bff'], gate_income: ['🎟', 'Taquilla', '#4c9bff'], prize_money: ['🏆', 'Premios', '#f5b83d'],
+  transfer_discount: ['🏷', 'Fichajes', '#2bb8d6'], announcement: ['📢', 'Anuncio', '#8b92a3'], gift_money: ['🎁', 'Regalo', '#ff6fa8'], gift_player: ['⭐', 'Jugador especial', '#f5b83d']
 };
 const POSN = {POR:'Portero',LTI:'Lateral izquierdo',DFC:'Defensa central',LTD:'Lateral derecho',MCD:'Mediocentro defensivo',MI:'Mediocentro izquierdo',MC:'Mediocentro',MD:'Mediocentro derecho',MCO:'Mediocentro ofensivo',EI:'Extremo izquierdo',ED:'Extremo derecho',DC:'Delantero centro',GK:'Portero',DEF:'Defensa',MID:'Mediocampista',FWD:'Delantero'};
 function effect(e) {
@@ -207,20 +297,51 @@ function effect(e) {
   return (TYPE[e.type] ? TYPE[e.type][1] : e.type) + ' ×' + m;
 }
 const fmt = t => new Date(t).toLocaleString('es', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function span(ms) {
+  const h = Math.round(ms / 3600000);
+  if (h < 1) return 'menos de 1 h';
+  if (h < 48) return h + ' h';
+  return Math.round(h / 24) + ' días';
+}
 
 function render() {
   const now = Date.now(), box = $('#list'); box.innerHTML = '';
-  if (!events.length) { box.innerHTML = '<div class="card dim">No hay eventos. Crea uno abajo.</div>'; return; }
-  [...events].sort((a, b) => a.start - b.start).forEach(e => {
+  let a = 0, s = 0, o = 0;
+  events.forEach(e => { if (now >= e.end) o++; else if (now >= e.start) a++; else s++; });
+  $('#sA').textContent = a; $('#sS').textContent = s; $('#sO').textContent = o;
+  if (!events.length) { box.innerHTML = '<div class="card empty"><span class="big">🗓</span>No hay eventos todavía.<br>Crea el primero más abajo.</div>'; return; }
+  const rank = e => now >= e.end ? 2 : now >= e.start ? 0 : 1;
+  [...events].sort((x, y) => rank(x) - rank(y) || x.start - y.start).forEach(e => {
     const st = now >= e.end ? ['off', 'Terminado'] : now >= e.start ? ['on', 'Activo'] : ['soon', 'Programado'];
-    const d = document.createElement('div'); d.className = 'card ev';
-    const h = document.createElement('h3'); h.textContent = (TYPE[e.type] ? TYPE[e.type][0] : '❓') + ' ' + (e.title || 'Evento');
-    const tag = document.createElement('span'); tag.className = 'tag ' + st[0]; tag.textContent = st[1];
-    const p = document.createElement('div'); p.className = 'dim'; p.textContent = effect(e) + ' · ' + fmt(e.start) + ' → ' + fmt(e.end);
-    const m = document.createElement('div'); m.className = 'dim'; m.textContent = e.message || '';
-    const del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Eliminar'; del.style.marginTop = '8px';
+    const T = TYPE[e.type] || ['❓', e.type, '#8b92a3'];
+    const d = document.createElement('div'); d.className = 'card ev' + (st[0] === 'off' ? ' finished' : ''); d.style.setProperty('--c', T[2]);
+
+    const top = document.createElement('div'); top.className = 'top';
+    const badge = document.createElement('div'); badge.className = 'badge'; badge.textContent = T[0];
+    const info = document.createElement('div');
+    const h = document.createElement('h3'); h.textContent = e.title || 'Evento';
+    const chip = document.createElement('span'); chip.className = 'chip ' + st[0]; chip.textContent = st[1];
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.textContent = fmt(e.start) + ' → ' + fmt(e.end);
+    info.append(h, meta);
+    const del = document.createElement('button'); del.className = 'x'; del.title = 'Eliminar'; del.textContent = '✕';
     del.onclick = () => { events = events.filter(x => x.id !== e.id); render(); setDirty(true); };
-    d.append(h, tag, p, m, del); box.append(d);
+    top.append(badge, info, del);
+
+    const fx = document.createElement('div'); fx.className = 'fx'; fx.textContent = effect(e);
+    const tagline = document.createElement('div'); tagline.style.marginTop = '8px';
+    const when = document.createElement('span'); when.className = 'dim'; when.style.marginLeft = '8px';
+    when.textContent = st[0] === 'on' ? 'Termina en ' + span(e.end - now) : st[0] === 'soon' ? 'Empieza en ' + span(e.start - now) : 'Duró ' + span(e.end - e.start);
+    tagline.append(chip, when);
+    d.append(top, fx);
+    if (e.message) { const m = document.createElement('div'); m.className = 'msgtxt'; m.textContent = '“' + e.message + '”'; d.append(m); }
+    d.append(tagline);
+    if (st[0] === 'on') {
+      const bar = document.createElement('div'); bar.className = 'bar';
+      const fill = document.createElement('i'); fill.style.width = Math.max(3, Math.min(100, (now - e.start) / (e.end - e.start) * 100)) + '%';
+      bar.append(fill); d.append(bar);
+    }
+    box.append(d);
   });
 }
 
@@ -249,6 +370,11 @@ document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
   const p = PRESETS[b.dataset.p];
   $('#type').value = p[0]; $('#title').value = p[1].replace(/^\S+\s/, ''); $('#message').value = p[2]; $('#mult').value = p[3];
   fillDates(p[4]); syncLabel();
+  $('#title').scrollIntoView({ block: 'center', behavior: 'smooth' });
+});
+document.querySelectorAll('#dur [data-h]').forEach(b => b.onclick = () => {
+  const s = new Date($('#start').value).getTime() || Date.now();
+  $('#end').value = local(s + (+b.dataset.h) * 3600000);
 });
 $('#type').onchange = syncLabel;
 
@@ -278,13 +404,15 @@ $('#btnAdd').onclick = () => {
   events.push(ev);
   render(); setDirty(true); say('Agregado. Falta pulsar «Guardar y publicar».');
   $('#title').value = ''; $('#message').value = '';
+  $('#list').scrollIntoView({ behavior: 'smooth' });
 };
 $('#btnClean').onclick = () => { const n = events.length; events = events.filter(e => e.end > Date.now()); render(); if (events.length !== n) setDirty(true); };
 $('#btnConnect').onclick = load;
 $('#btnSave').onclick = save;
 
 fillDates(24); syncLabel(); render();
-if (cfg.token) load();
+if (cfg.token) { setConn(false, 'Conectando…'); load(); }
+setInterval(() => { if (events.length) render(); }, 60000);
 </script>
 </body>
 </html>
